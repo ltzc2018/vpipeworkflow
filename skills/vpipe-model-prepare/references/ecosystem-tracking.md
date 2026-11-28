@@ -77,3 +77,47 @@
 - **★★ 「`_class_name` 第三方白名单」是新一轮拒载首因（K325）**：第 42 轮首见 `MiniMaxH3PrunedTransformer3DModel`（ibyteohdear 的 `config.json`），本机白名单（`:734/759`）只有两个名字 ⇒ **第一层 fail**。⇒ 与 K304（`MiniMaxH3DiTModel`）、K303（candle `MiniMaxH3Transformer3DModel`）合看：**`_class_name` 已见 3 种拼写，本机收 2 个。**（第 4 种拼写是社区自己 fork diffusers 后另起的名，`auto_map` 指向 `modeling_minimax_h3_pruned.MiniMaxH3PrunedTransformer3DModel`。）
 - **★ 官方与 MS 全零增量（K326）**：`MiniMaxAI/MiniMax-H3` `11-24T04:56:04Z` / **5,974,796 dl（逐位相同，5 日不动）** / 7,463 like（+14）；`Comfy-Org/MiniMax-H3` `11-15T09:54:16Z` / **33,871,716 dl（逐位相同）** / 2,902 like（+3）；`MiniMaxAI/MiniMax-H3-Image` 仍 `11-16T10:00:08Z` / 1,102,421 dl；`QuantFunc/…-4bit` `11-27T15:40:43Z` / 6,725 dl。MS `lightx2v` 仍 **31 项**，`LastUpdatedTime 2026-11-24T14:36:39Z`（**5 日**），`8step_v1.2_768p_bf16` 仍 **1,543,291,302 B**。⚠️ MS 的 `Downloads` 从 67,119 涨到 **67,760**（+641），但**文件与时间戳一字未动** ⇒ 下载量与内容更新解耦。
 - **★ sd.cpp 11-28 再看（K327）**：`per_page=10` 与第 41 轮 6 条**逐位相同**，最新仍是 `3d0df004 perf: extend CUDA fusions for Wan (#2458)`；**11-29 尚无新提交**；H3 面仍停在 `439e77a5`（11-26）⇒ **4 日零增量**。
+
+## 第 43 轮（2026-11-29 06:30）—— 判「新件」的三层口径与三档 gated
+
+### 跨仓判等必须三层（本轮新增第三层）
+
+| 层 | 手段 | 成本 | 判什么 |
+|---|---|---|---|
+| 1 | `x-linked-size`（`curl -sIL`，**不用 `content-length`**） | 1 HEAD | 体积相同 ⇒ 候选 |
+| 2 | 键集（**先归一前缀** `model.diffusion_model.` / `diffusion_model.` / `transformer.`） | 1 Range（读 header） | 键与 shape 全同 ⇒ 高度可疑 |
+| 3 | **dtype 表**（本轮新增） | 0（header 已有） | **正是这一层决定能不能加载** |
+
+**反例（本轮最贵）**：`Jx2567:Ultima_120…` 与 `haipv0203:…fl2va_pruned_int8_convrot`
+三层只做到第 2 层时会判「同一件」，实际差 **55 处 dtype**（51 处 AdaLN 权重 BF16→F16），
+而**前者拒载、后者可读**。
+
+**另一类反例（第 42 轮 K325）**：两件**四片字节全同**、仓名不同 ⇒ 层 1 就判出同件。
+⇒ 三层是「逐层收紧」，不是「任一层即可」。
+
+### 三档 gated（补第 2 档）
+
+| 档 | 表现 | 处理 |
+|---|---|---|
+| 1 | `api/models` 404 或 `siblings` 空 | 判空壳 |
+| **2** | **`api/models` 能列文件，`resolve` 返回 403 + 纯文本 `Access to model … is restricted`** | **标注「结构未知」，禁止计入能力矩阵** |
+| 3 | 连 README 都 403 | 同上，且不计入「新形态」统计 |
+
+### 社区面三种假信号（本轮定稿）
+
+1. **空壳**：有仓无权（K288 `RunningHubAI/rh-*` 5/5、K316）
+2. **别名**：多仓同一份（K325 四片 md5 同）
+3. **洪水**：单组织批量上传 0 下载（K316 `AI-KSK` 139 仓）
+4. **（本轮新增）挂名**：仓名是「量化/蒸馏」但实际是 **workflow JSON 或 embedding 包**（`Plaguekind` 13 版 JSON、`haipv0203` 9 个 embedding）
+
+### 元数据是叙述区（第 3 例，本轮）
+
+| 字段 | 写法 | 它在说什么 |
+|---|---|---|
+| `quantization.bits = "INT8 Row-wise ConvRot (runtime)"` | **自由文本**，不是数字 | 工艺 |
+| `_quantization_metadata` | 200 层逐层 JSON，与 `.comfy_quant` **重复** | 工艺（冗余第二份） |
+| `h3_graviton_rank = -1` | 显式「无秩」 | 工艺（**不是 LoRA**） |
+| `overlay_model` / `base_model` | 指向**别的文件** | **来源**，不是自身 |
+
+**纪律**：读任何 metadata 字段前，先问它在说 **自身 / 来源 / 对标 / 工艺** 四类中的哪一类。
+（前两例：K314 `nvfp4_reference_vessel` 指别处、K283 `alpha` 四义。）

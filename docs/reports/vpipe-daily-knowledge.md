@@ -3134,3 +3134,71 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **P59（优先度维持高位）**：sd.cpp H3 面已 **4 日**零增量（K327），但 11-28 的 `#2452/#2454`（GGML→INT8 线性）仍在 ⇒ **追更时仍优先 diff `fp8-layout` 与 `minimax-h3-transformer`**。
 - **P43（仍未建）`safetensors-peek.py`**：本轮又手写 **4 次**读头 + 1 次手写 GGUF 解析。**第十九项需求**：**GGUF 头解析器**（KV + tensor info，`general.architecture` 标注「可能是模板名」）；**第二十项需求**：**`_class_name` 白名单比对**内置 3 种已知拼写 + 明确标注「哪个本机收」。
 - **SOP（仍未改）**：累计 **44 条**待写入（本轮新增 5 条：先查 `_class_name` / pruned 看 shape 不看前缀 / GGUF 禁用 arch 字段 / 文件数三面 / 镜像一律 `curl -sL`）。
+
+---
+
+## 第 43 轮（2026-11-29 06:30 · 上游第 7 日静默 ≈137 h（`pushed_at`/`updated_at` 双双两日未动）＋ ★★★ 首例「带回前缀 + 无 config」的 pruned int8 ConvRot 件，卡在 **AdaLN weight/bias dtype 不配对**（BF16 + F16）＋ ★★★ 同键集两件唯一差异就是 55 处 dtype，其中 51 处是 AdaLN 权重 ＋ ★★ 第 8 种量化声明形态 `runtime_mixed`（同一事实三处声明）＋ ★★ `graviton` 对角能量 overlay 是第 3 个「权重后处理」家族 ＋ ★ VAE 侧 convrot_groupsize=256 与本机 VAE 通路零交集 ＋ ★ sd.cpp 两个 H3 issue 关闭但无对应合并提交）
+
+> 编号 K328–K336。主报告对应第 **18.53** 节。检索窗口 06:30–06:52（22 min），0 下载（全部 Range 读头，实际流量 ≈3.1 MB）。
+
+### 检索范围与来源
+
+| # | 源 | 端点 | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub `tgo-app-dev/vpipe` | `commits?per_page=5` / repo / releases | 2026-11-29 | HEAD 仍 `41a694a2`（2026-11-26T22:40:05Z）；**第 7 日无后继** |
+| 2 | 同上 | `search/issues is:open` + `pulls` | 2026-11-29 | 14 open / **PR=0**；`#59/#58/#56/#55/#17` 全部 `updated_at == created_at` |
+| 3 | HF 镜像 | `api/models?search=MiniMax-H3&sort=lastModified` / `createdAt` ×2 | 2026-11-29 | 新增 12 仓（11-28）；`Jx2567/minimax-h3` 为当轮唯一新结构 |
+| 4 | 同上 | `api/models/{Jx2567,haipv0203,linkqpsfa,…}` | 2026-11-29 | `linkqpsfa` 为 **gated 403**（第 3 档） |
+| 5 | 同上 | `resolve/main` Range 读头 ×6 | 2026-11-29 | 见 K329–K333 |
+| 6 | ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files?Root=` | 2026-11-29 | 仍 **31 项**、字节逐位相同（`1,383,677,808` / `1,543,291,302` 等）⇒ 第 4 日零增量 |
+| 7 | GitHub `leejet/stable-diffusion.cpp` | `commits?per_page=12` / `search/issues?q=minimax` | 2026-11-29 | **H3 面首次有实质动作**：`#1951`/`#1952` 双双 closed |
+| 8 | 本机源码 | `minimax-h3-transformer.cc` / `-video-vae.cc` / `fp8-layout.cc` / `-diffusers-layout.cc` | 2026-11-29 | 定位 4 个精确拒载位 |
+
+### 新增知识
+
+| 编号 | 等级 | 结论 | 来源 / 日期 | 与本机实测 |
+|---|---|---|---|---|
+| **K328** | ★★ | **上游第 7 日静默，且首次「两字段同时两日未动」**：HEAD `41a694a2`（≈**137 h**）；`pushed_at` 仍 `2026-11-26T23:20:21Z`；**`updated_at` 仍 `2026-11-28T14:25:33Z`（连续两日未变，前 5 轮每天都跳）**；277 star / 28 fork / 38,535 KB / 14 issue / **PR=0** / release v0.1.110（2026-11-01）**落后 28 天** | GitHub API ×3 | 2026-11-29 | 印证 K319/K309 的「静默」判断，**但性质升级**：从「代码停、star 动」变成「代码停、star 也停」⇒ 该仓**已进入无人维护的稳态**，追更价值继续下调 |
+| **K329** | ★★★ | **首例「带 `model.diffusion_model.` 前缀 + 无 `config.json`」的 pruned int8 ConvRot 单文件**：`Jx2567/minimax-h3:Ultima_120_Hybrid_pruned_Turbo_int8-convrot_.safetensors` = **`x-linked-size` 20,967,647,456 B / 932 tensors / header 115,768 B / 无 `__metadata__`**。结构全合规：`adaln_t_table F32 [1025,8]`、`blocks.0.attn.qkv_proj.weight I8 [21504,5376]` + `weight_scale F32 [21504,1]`、`comfy_quant = {"format":"int8_tensorwise","convrot":true,"convrot_groupsize":256}`、50 主块 + 2 refiner 块 + `final_layer`。**本机可过第一关**：`is_comfy_saved_dit_file()` 只查 `comfy_prefix_()` 非空（`minimax-h3-diffusers-layout.cc:179-185`）⇒ 前缀在 ⇒ `comfy_saved=true` ⇒ 不被 `:659-663` 的 "is neither a Comfy-Org H3 component…" 拒 | HF 镜像 Range 读头 + 本机 `-diffusers-layout.cc` | 2026-11-29 | **修正 K321 的口径**：前轮把「无前缀」当成 pruned 单文件的普遍特征（K311/K282/K211），本件证明**前缀有无与 pruned 与否正交**，真正决定 `comfy_saved` 的是**前缀是否存在**，第二个条件是 `adaln_t_table`（本机 `:653`） |
+| **K330** | ★★★ | **新的拒载位：AdaLN 的 weight 与 bias **dtype 不配对**（BF16 + F16），不是缺字段、不是改拼写**。`blocks.0.adaln_proj.linear.weight BF16 [96768,8]` + `.bias F16 [96768]`；51 组全同（50 块 + `final_layer`）。本机 `metal-minimax-h3-transformer.cc:6113-6122` 的 `held()` 硬条件含 `wi->dtype != bi->dtype` ⇒ **直接 `return false`** ⇒ 落到 `:6144-6150` 的 `"the pruned DiT's AdaLN projections are not [D, 8] F32 / F16 / BF16 pairs"`（**响亮失败，非静默**） | HF Range 读头 + 本机 `:6108-6152` | 2026-11-29 | **★★★ 第 7 种 AdaLN 形态的第四个变体**（K283 静默 / K303 半份 / K321 `folded_bias` / K322 曲线改名 / **本件 dtype 不配**）。⇒ **AdaLN 判据必须四查：键名 → 拼写 → 曲线表名 → weight/bias dtype 是否同**。本机内核其实能跑 BF16 与 F16（`p.dtype` 三分支 `:6123-6126`），**卡在它要求两者相同**——这是**实现选择而非物理约束**，属于「一行可解」的缺口 |
+| **K331** | ★★★ | **同键集两件的唯一差异是 55 处 dtype，51 处正好是 AdaLN 权重**：`Jx2567` Ultima 与 `haipv0203/minimax-h3-studio:diffusion_models/minimax_h3_fl2va_pruned_int8_convrot`（**20,970,284,192 B / 932 tensors**）**归一前缀后 932 键逐一相同、shape 全同**，dtype 差 **55 处 = 51×(`BF16`→`F16`) AdaLN 权重 + 4×(`BF16`→`F32`) 顶/末层**。⇒ 前者 AdaLN = BF16/F16（**拒载**），后者 = **F16/F16（合规）** | HF Range 读头 ×2 + 键集归一化逐张量对比 | 2026-11-29 | **「同键集 ≠ 同件」第 3 例**：K325 是「仓名不同、字节全同」，本条反过来「键集全同、dtype 不同」。⇒ **判同件必须三层：分片字节 → 键集 → dtype 表**。同时给出**零下载的 P44 对照件**：haipv0203 这件是本机结构上**完全可读**的 pruned int8 ConvRot（AdaLN F16/F16 配对、group 256 合法） |
+| **K332** | ★★ | **第 8 种量化声明形态 `runtime_mixed`：同一事实三处声明，且顶层字段是自由文本**。`dasiwa_minimax_h3_ref2va_v5xs_pruned_graviton_int8_row-wise_convrot_runtime_mixed.safetensors`（**20,967,668,928 B / 932 tensors**）的 metadata 同时带：① **`quantization.bits = "INT8 Row-wise ConvRot (runtime)"`（字符串，非数字）**；② **`_quantization_metadata` = 200 层的逐层 JSON 表**（每层 `format`/`orig_dtype`/`convrot`/`convrot_groupsize`）；③ 每张量独立的 `.comfy_quant` 记录（与 ② 内容一致）。另 `overlay_model = …Singularity_ref2va_v2_pruned_bf16.safetensors`、`base_model = …v5_pruned_graviton_bf16.safetensors` | HF Range 读头（metadata 全量）+ 本机 `fp8-layout.cc:36-72` | 2026-11-29 | **本机只读 ③**（`declared_format_` 走 `layer + ".comfy_quant"`），①②**全不读** ⇒ 若某件只写 ①/② 而省 ③，本机判「无量化」⇒ **按 BF16 读 I8 码 = 静默错值**。⇒ 与 K314（`nvfp4_reference_vessel` 说别处）、K283（alpha 四义）同族：**metadata 是自由叙述区，不可作为判据唯一来源** |
+| **K333** | ★★ | **`graviton` 是「对角能量 overlay」，第 3 个「权重后处理」家族（非量化 / 非 LoRA / 非换解码器）**。metadata：`minimax_h3_graviton = baked`、`h3_graviton_variant = pruned`、`h3_graviton_rank = -1`、**`h3_graviton_strength = 0.15`**、`h3_graviton_preserve_structural = 1`、**`h3_graviton_energy = {"attn":{"avg_captured":0.516594,"avg_gamma":0.958672,"tensors":100},"mlp":{"avg_captured":0.394495,"avg_gamma":0.96844,"tensors":100}}`**；`quantization.tool = darksidewalker/dasiwa-quant-station` | HF Range 读头 metadata + README | 2026-11-29 | **`rank = -1` ⇒ 不是 LoRA**（第 2 个「拒绝用 rank 描述」的工艺，前一个是 K247 q_norm graft）；**`avg_gamma ≈ 0.96` ⇒ 缩放接近恒等**，`avg_captured` 0.52/0.39 才是它自报的「捕获能量」——**这是首个把对角缩放写成可复算指标的件**。本机**零消费点**（`grep graviton` = 0）⇒ 但因为它 `baked` 进权重，**本机读到的就是已缩放权重** ⇒ 不构成拒载，只构成「不知道它改了什么」 |
+| **K334** | ★ | **本机 video-VAE 对 int8 ConvRot 是「响亮失败」（空 Linear），且组大小声明位与 VAE 通路零交集**：`Jx2567:minimax_h3_video_vae_int8_convrot.safetensors` = **2,811,105,184 B / 850 tensors**，`decoder.transformer_blocks.0.attn.to_out.comfy_quant = {"format":"int8_tensorwise","convrot":true,"convrot_groupsize":256}`（**注意：与 K254 的 fast-VAE 组 64 不同，这份是 256**）。本机 `metal-minimax-h3-video-vae.cc:851-870` 只认 `.scales`/`.biases` + `config.json` 的 `quantization.bits/group_size`，**`grep convrot` 在该文件 = 0**；且 `to_bf16_()` 对非 F32/F16/BF16 直接 `return {}`（`:121-122`） | HF Range 读头 + 本机 `-video-vae.cc` | 2026-11-29 | **补齐 K254/K255 的第三格**：fast-VAE = 「读之前按 dtype 拒」（`with_tensor_`），video-VAE = 「读到 `to_bf16_` 才返空」⇒ **两个组件、两个失败位、两种日志**。⚠️ **组大小在 VAE 侧也不统一**（64 vs 256）⇒ 「VAE 组大小是 64」这条（R36 记忆）**只对 fast-VAE 成立** |
+| **K335** | ★ | **sd.cpp 首次出现「H3 issue 关闭但无对应合并提交」**：`#1951`（Ref2VA 参考视频分辨率 + 分块尾接续）与 `#1952`（把参考图作为 `<Picture N>` 喂给 Qwen 文本编码器）**双双于 2026-11-28T13:46/13:49Z 关闭**，但 11-27→11-28 的 12 条提交里**没有一条**涉及这两项（`#2458` CUDA fusion / `#2457` server / `#2454`+`#2452` K-quant-INT8 / `#2431` fp8 LoRA 运行时 / `#2339` 文档 / `#2450` vulkan）⇒ 疑 **wontfix / stale-close**。另 `#2440`（H3 AV continuation **DGL example**，`docs/dgl/minimax_h3/`）**仍 open**，正文自述「supersedes the CLI-flag implementation of #2414, which is closed」 | GitHub API commits + issues ×3 | 2026-11-29 | **口径警示（本轮最容易误读的一条）**：**issue `closed` ≠ 能力已实现**。⇒ 追更纪律加一条：**任何「上游已支持 X」的说法，必须指到具体 commit sha，不能只引 issue 状态**。这与「release 落后 main 29 天」（K328）是同一类风险的两种表现 |
+
+### 印证 / 冲突
+
+- **★★★ 冲突①（本轮最贵，推翻「pruned 单文件 = 无前缀」的普遍化）**：K321 记的 `ibyteohdear` 件、K282 的 hybrid 件、K311 的 WaveCut 件都**无前缀**，于是前几轮把「无前缀 + 有 `adaln_t_table`」当成 pruned 单文件的签名。本轮 `Jx2567` 这件**带 `model.diffusion_model.` 前缀且同样是 pruned int8 ConvRot**（932 键、`adaln_t_table`、group 256）。⇒ **`comfy_saved` 的两条判据是「或」关系**（`is_comfy_saved_dit_file(前缀)` ∨ `has(adaln_t_table) && has(qkv_proj.weight)`，`:651-654`），**不是「且」**；前轮把它们读成「且」才得出错误普遍化。
+- **★★★ 印证 K321 的失败位分级，并给出第 4 个变体**：AdaLN 这一族现在有 **5 个已知变体、4 个不同失败位**：① K283 静默错值（alpha 折进 lora_B）、② K303 半份 config 静默、③ K321 `folded_bias`（缺字段 ⇒ 响亮）、④ K322 曲线表改名（⇒ pruned 判据失效 ⇒ 响亮）、⑤ **本轮 dtype 不配（⇒ 响亮，但原因在「两者不同」而非「缺一个」）**。⇒ **「响亮失败」不是一种，是三种**（缺 / 名不对 / 不配对）。
+- **★★ 冲突②（「同键集 = 同件」被推翻）**：K325 教的是「仓名不同 ≠ 不同件」，本轮反例是「键集全同 ≠ 同件」（K331，55 处 dtype 差）。⇒ **跨仓判等必须三层：`x-linked-size` → 键集（归一前缀）→ dtype 表**。只做前两层会把 BF16/F16 与 F16/F16 判成同一件，而**恰好是这一处差异决定能不能加载**。
+- **★★ 印证「metadata 是叙述区，不是判据区」（第 3 例）**：K332 的 `quantization.bits` 是**自由文本** `"INT8 Row-wise ConvRot (runtime)"`，`_quantization_metadata` 是**冗余的第二份**，`h3_graviton_rank = -1` 是**「无秩」的显式写法**。⇒ 与 K314（`nvfp4_reference_vessel` 指向别处）、K283（alpha 四义）合看：**读 metadata 必须逐字段问「它在说谁」**（自身 / 来源 / 对标 / 工艺 / 无）。
+- **★ 印证 K327（第 2 次）：ModelScope `lightx2v` 第 4 日逐位不变**（31 项、`4step_v1.0_768p_bf16` 仍 `1,383,677,808`）。⇒ 与上游静默同步，**两处独立信号指向「11-26 之后无人推进」**。
+
+### 本轮实验
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0）。**
+
+1. **本轮四条硬结论全部只需读头 + 读本机源码**：K329/K330/K331 只需 2 个 115 KB / 95 KB 的头（实际各读了 1 个 Range 段）；K332/K333 只需 1 个 95 KB 头；K334 只需 1 个 99 KB 头。**合计实际流量 ≈3.1 MB。**
+2. **磁盘 3.4 GiB（100%，比上轮又少 0.1 GiB）** ⇒ 连 15 GiB 红线的 1/4 都不到。K331 给出的「本机结构上完全可读」件是 **20.97 GB**，**下载即失败**，只能做 P44 的**登记不下载**对照。
+3. **时间**：06:30 起动、06:52 收（≈22 min），余下要装三份报告 + 技能包双源 + sync + release。任何 >20 min 的实验都会压掉最小闭环。
+4. **本轮没有「零下载可跑通」的新能力**：K330 的 dtype 缺口虽「一行可解」，但改的是 C++ 内核 + 需重编译 212 MB 工程 ⇒ 不在夜间窗口；K332 的 `runtime_mixed` 需要新增 metadata 读取通路 ⇒ 写代码级投入。
+
+### 坑
+
+- **坑①（新，本轮最贵）「或」被读成「且」**：`comfy_saved` 是 `is_comfy_saved_dit_file(前缀) || (has(adaln_t_table) && has(qkv_proj))`（`:651-654`），前几轮只观察了「无前缀但有 `adaln_t_table`」的样本，便把「无前缀」写成 pruned 的**必要条件**。⇒ **纪律：任何「签名 / 特征」在写成判据前，必须在源码里找到它**是 **`||` 还是 `&&`**，不要从样本反推。**（与第 42 轮坑①「先查 `_class_name`」互补：那条说「先看最外层字段」，这条说「看该字段在源码里的连接符」。）**
+- **坑②（新）「dtype 不同」与「dtype 缺失」在日志上是同一句**：`held()` 的 `||` 链里 `wi==nullptr || bi==nullptr || wi->dtype != bi->dtype || shape 不符` 全落到同一个 `return false` ⇒ 日志只有 `"are not [D, 8] F32 / F16 / BF16 pairs"`，**看不出是哪一条**。本轮是靠**自己读头对比**才定位到 `BF16 vs F16`。⇒ **纪律：见到这条日志，必须自己读那三个张量的 dtype+shape，不能靠日志措辞推断。**（与 K321 坑①同级：**日志的措辞粒度决定了它能不能当判据**。）
+- **坑③（新）`_quantization_metadata` 体积可观，会撑大 header**：dasiwa 件的 header **95,416 B** 里有一大块是 200 层逐层 JSON。若按「header 大小推张量数」会判错（932 张量只用 95 KB，而同规模其他件 header 约 99–116 KB）。⇒ **纪律：header 大小与张量数无单调关系，metadata 越长 header 越大。**
+- **坑④（复现）`x-linked-size` 仍是唯一可信体积字段**：本轮 6 次 `curl -sIL`，`content-length` 全是 `1,0xx`（重定向体），只有 `x-linked-size` 给出 20,967,647,456 等真值。**第 3 次印证**（K290 / R36 记忆）。
+- **坑⑤（复现）`linkqpsfa/minimax-h3-image-edit-weights` 是 gated 403**：`api/models` 能列 5 个文件（含 `diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors`），但 `resolve` 返回 `403` + 纯文本 `Access to model … is restricted`（**不是 404，也不是空体**）⇒ 与 K316 的 `Harsha001` 同档（**gated 第 2 档：api 可列、resolve 全拒**）。**判「新件」时 gated 件必须标注「结构未知」，不能计入能力矩阵。**
+
+### 下一步
+
+- **P78（新，★★★ 最高，零下载）「AdaLN weight/bias dtype 配对检查器」**：在 `has()` 之外加一条**诊断**（不改语义）：三查 `wi->dtype`、`bi->dtype`、两者是否相等，失败时日志分别点名 **`missing weight` / `missing bias` / `dtype mismatch (BF16 vs F16)` / `shape [96768,8] vs [96768]`** 四类。**验收负例**：`Jx2567` Ultima 件的报错必须含 `dtype mismatch`，`ibyteohdear` 件的报错必须含 `missing bias`（`folded_bias`）。**收益**：把 5 个 AdaLN 变体压成 4 条可机读诊断。
+- **P79（新，★★ 高，一行改动）「AdaLN 混合 dtype 容忍」**：`held()` 的 `wi->dtype != bi->dtype` 是否可放宽到「两者各自 ∈ {F32,F16,BF16}」？**注意本机内核已按 `wi->dtype` 选 `p.dtype`（`:6123-6126`），偏置只靠 `p.b` 同 dtype 解释** ⇒ 若放宽，**必须同时把 bias 转成与 weight 同 dtype**（否则内核按 `p.dtype` 解 F16 的位 = 错值）。⇒ **这是「一行可解」的陷阱：改判据容易，改内核解析才是不出错的那一半。** 先做 P78，P79 需一并改 `h3_adaln_pruned_f16` 的调用点。
+- **P80（新，★★ 中，零下载）「量化声明三源交叉校验」**：对任何件同时读 ① `.comfy_quant`（张量级）② `_quantization_metadata`（metadata 表）③ `quantization.bits`（顶层自由文本），**三者不一致时拒绝加载**。**负例**：dasiwa 件三者一致（应通过）；构造一个只写 ② 不写 ① 的件（应响亮失败而非当 BF16 读）。⇒ 这是 K332 的直接防御，也补 P43 的第二十一项需求。
+- **P81（新，★ 低，登记）「graviton overlay 登记」**：`h3_graviton_strength 0.15` / `rank -1` / `avg_captured 0.52/0.39`。**本机零消费点**，且 `baked` 意味着不需要消费点——但**需要一条 QC 判据**：与同 prompt 同 seed 的未烘件比，若纹理细节下降 >X% 则归因于 graviton。**当前无对照件 ⇒ 只登记。**
+- **P44（口径更新，零下载）**：`haipv0203/minimax-h3-studio` 的 `diffusion_models/minimax_h3_{fl2va,ref2va}_pruned_int8_convrot.safetensors`（各 **20,970,284,192 B**、AdaLN **F16/F16 配对**、group 256）**是本机结构上完全可读的 pruned int8 基座**，比 `Comfy-Org` 官方件少一层不确定性（官方件 `adaln_t_table F32 [1025,8]` + AdaLN F16 亦有，但本仓另附 VAE + 9 个 embedding + LoRA，一次拉全）。**仍需 ≥25 GiB 磁盘**，当前 3.4 GiB ⇒ **登记不下载**。
+- **P59（优先度上调）**：sd.cpp 的 H3 面**从「零增量」变成「有动作但方向存疑」**（K335）：`#1951/#1952` 关闭无对应提交 ⇒ **`#2440`（AV continuation DGL）成为唯一在推进的 H3 项**，它走的是 **DGL 脚本**而非 CLI flag ⇒ 与本机 `doc/` 管线形态可对照。**追更时优先看 `docs/dgl/minimax_h3/`。**
+- **P43（仍未建）`safetensors-peek.py`**：本轮又手写 **5 次**读头。**第二十一项需求**：**量化声明三源读取**（`.comfy_quant` / `_quantization_metadata` / `quantization.bits`）+ **不一致即报警**；**第二十二项需求**：**AdaLN 三查诊断**（dtype 相等 / 拼写 / 曲线表名）。
+- **SOP（仍未改）**：累计 **49 条**待写入（本轮新增 5 条：源码里看 `||` 还是 `&&` / dtype 日志粒度不足要自读 / header 大小与张量数无关 / gated 403 要标注结构未知 / issue closed ≠ 已实现）。

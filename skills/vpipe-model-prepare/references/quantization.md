@@ -371,3 +371,69 @@ GGUF 头（`magic GGUF / ver 3 / 535 tensors / 54 KV`）三个要点：
 - `comfy.gguf.orig_shape.blocks.N.adaln_proj.linear.weight = [96768, 2688]` ⇒ 这是 **released 形态**的量化（pruned 应为 `[96768, 8]`）。
 
 **本机**：`grep -rn gguf repo/vpipe/generative-models/minimax-h3/` = **0**（H3 loader 完全不读 GGUF，GGUF 通路只服务 llama/qwen/gemma 系）⇒ 明确不支持，且 `general.architecture = "wan"` 会被判成 Wan。
+
+---
+
+## 第 43 轮（2026-11-29）pruned int8 ConvRot 的真实失败位：AdaLN 的 weight/bias **dtype 不配对**
+
+> 来源：`hf-mirror.com` Range 读头（2026-11-29）+ 本机源码 `repo/vpipe/generative-models/minimax-h3/`。
+> 全部零下载，四件合计读头 ≈1.0 MB。
+
+### 三个新事实
+
+**① pruned 单文件 **不一定** 无前缀（推翻旧归纳）**
+`Jx2567/minimax-h3:Ultima_120_Hybrid_pruned_Turbo_int8-convrot_.safetensors` = `x-linked-size` **20,967,647,456 B** / 932 tensors / header 115,768 B / 无 `__metadata__`；键名带 `model.diffusion_model.` 前缀，且 `adaln_t_table F32 [1025,8]` / `qkv_proj I8 [21504,5376]` / `comfy_quant {"format":"int8_tensorwise","convrot":true,"convrot_groupsize":256}` 全在。
+
+本机 `comfy_saved` 判据是 **`||`**（`metal-minimax-h3-transformer.cc:651-654`）：
+```
+comfy_saved = !split && ( is_comfy_saved_dit_file(path)      // 前缀存在
+                       || ( has("adaln_t_table") && has("blocks.0.attn.qkv_proj.weight") ) )
+```
+`is_comfy_saved_dit_file()` 自身只判 `comfy_prefix_()` 非空（`-diffusers-layout.cc:179-185`）。
+⇒ **「无前缀」从来不是 pruned 的必要条件**。旧结论（K321/K282/K311 的样本归纳）作废。
+
+**② 新失败位：AdaLN weight 与 bias 的 dtype 不配对**
+
+| 张量 | 本件（Jx2567） | 可读对照（haipv0203） |
+|---|---|---|
+| `blocks.{0..49}.adaln_proj.linear.weight` | **BF16** `[96768, 8]` | **F16** `[96768, 8]` |
+| `blocks.{0..49}.adaln_proj.linear.bias` | **F16** `[96768]` | **F16** `[96768]` |
+| `final_layer.adaln_proj.linear.weight` | BF16 `[10752, 8]` | F16 `[10752, 8]` |
+| `final_layer.adaln_proj.linear.bias` | F16 `[10752]` | F16 `[10752]` |
+
+`held()`（`:6113-6122`）的硬条件：
+```
+wi == nullptr || bi == nullptr || wi->dtype != bi->dtype ||
+wi->shape.size() != 2 || wi->shape[0] != D || wi->shape[1] != cfg.time_dim ||
+bi->shape.size() != 1 || bi->shape[0] != D     ⇒ return false
+```
+失败后统一报 `"the pruned DiT's AdaLN projections are not [D, 8] F32 / F16 / BF16 pairs"`（`:6144-6150`）。
+
+⚠️ **内核本身支持 BF16 与 F16**（`p.dtype` 三分支 `:6123-6126` 分别给 0/1/2），
+**卡在「要求两者相同」这一条**——这是**实现选择，不是物理约束**。
+但若放宽，**必须同时把 bias 转成与 weight 同 dtype**（内核按 `p.dtype` 解释 `p.b` 的位），
+否则 F16 的位被当 BF16 解 = **静默错值**。⇒ 「一行可解」的陷阱。
+
+**③ 同键集两件唯一差异是 dtype 表（55 处，51 处正是 AdaLN）**
+归一前缀后 `Jx2567` 与 `haipv0203/minimax-h3-studio:diffusion_models/minimax_h3_fl2va_pruned_int8_convrot`（20,970,284,192 B）**932 键逐一相同、shape 全同**；
+dtype 差 **55 = 51×(BF16→F16) AdaLN 权重 + 4×(BF16→F32) 顶/末层**（`audio_patch_proj.weight` 等）。
+
+### 判同件 / 判可读的两个清单
+
+**判「是否同件」必须三层**（缺一层会误判）：
+1. `x-linked-size`（唯一可信体积字段；`content-length` 在 302 下是 `1,0xx` 的重定向体）
+2. 键集（**先归一前缀**：`model.diffusion_model.` / `diffusion_model.` / `transformer.`）
+3. **dtype 表**（本轮新增：正是这一层决定能不能加载）
+
+**判「本机能不能读一个 pruned int8 ConvRot」按此顺序**：
+1. `comfy_quant.format` ∈ 白名单（`int8_tensorwise` / `asym_w4a8_int8` / `nvfp4` / `fp8`…）
+2. `convrot_groupsize` 过 `convrot_group_ok`（2 的偶次幂、4–1024、整除 K）— 见 `fp8.h:178`
+3. `weight_scale` 是 2-D 列向量（`shape[1]==1`）或 1-D — 见 `fp8-layout.cc:436-440`
+4. `adaln_t_table` 存在 **或** comfy 前缀存在（二者其一）
+5. **AdaLN 的 weight/bias dtype 相等**，且 shape 为 `[D,8]`/`[D]`
+6. （若为 pruned）`curve_grid` 能推出 `>0`
+
+### 待复现 / 未验证
+
+- **`runtime_mixed` 三源声明**（`dasiwa_…` 20,967,668,928 B）：`quantization.bits` 是**自由文本** `"INT8 Row-wise ConvRot (runtime)"`、`_quantization_metadata` 是 200 层逐层表、`.comfy_quant` 是第三份。**本机只读第三份**（`fp8-layout.cc:74-92` 只拼 `layer + ".comfy_quant"`）⇒ 只写前两份的件会被当 BF16 读 I8 码。**此为读码推断，未构造负例实测 —— 待复现。**
+- **`graviton` overlay**：`h3_graviton_rank = -1`（不是 LoRA）、`strength 0.15`、`avg_captured attn 0.5166 / mlp 0.3945`、`avg_gamma 0.96`、`baked`。本机 `grep graviton` = 0，但 `baked` 进权重 ⇒ 不需消费点。**改了什么未知，缺对照件 —— 待复现。**

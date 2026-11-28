@@ -850,3 +850,55 @@ README 自报（**待复现，社区单源**）：16 GB M4 Air / 1024² / 6 步 
   - ⚠️ **唯一分辨点就是 `shape[1]` 是否等于 `K`**：两件的 `comfy_quant` 都是 72/89 B 的小 JSON，**`format` 字段是唯一分清 `int8_tensorwise`（整字节）与 `asym_w4a8_int8`（半字节）的东西**；同为 `I8`、同为 `convrot 256`、同样 4 个块是 FP8。**只看 dtype + 体积判断会错**。
   - ⚠️ 但**两件都要求 `comfy_quant` 记录在**；若某转换器像 K303 那样把它剥掉，两件会同时落入「I8 有 scale 无记录 ⇒ 明确拒载」，而不是静默错值。
   - ⇒ 这两件是**目前唯一「结构上本机直接可读」的 pruned + 混合量化 + LoRA 已融合**件，但体积 13.2 / 21.0 GB，**本机 3.4 GiB 可用 ⇒ 登记不下载**（P67）。
+
+---
+
+## 第 43 轮增量（2026-11-29 06:30）—— 上游第 7 日静默 + 4 个新仓 + 1 个 gated
+
+> 来源：`hf-mirror.com/api/models?search=MiniMax-H3&sort=lastModified|createdAt`（2026-11-29 06:33-06:38）+ 各仓 `resolve/main` Range 读头。
+> 检索窗口内新增 **12 仓**（全部 2026-11-28 创建/更新）。**只记与既有条目去重后的增量。**
+
+### 上游与官方（零增量）
+
+| 对象 | 状态 | 与上次对比 |
+|---|---|---|
+| `tgo-app-dev/vpipe` | HEAD 仍 `41a694a2`（11-26T22:40:05Z，≈**137 h**） | **第 7 日**；`pushed_at` 与 `updated_at` **双双连续两日未动**（首次） |
+| 同上 star / fork / issue / PR | 277 / 28 / 14 / **0** | 与第 42 轮逐位相同 |
+| release | `v0.1.110`（2026-11-01） | **落后 28 天** |
+| `MiniMaxAI/MiniMax-H3` | 5,974,796 dl / 7,463 like / 280 文件 / `lastModified 11-24T04:56Z` | 逐位不变 |
+| MS `lightx2v/Minimax-h3-Turbo` | 仍 **31 项** | **第 4 日**；`4step_v1.0_768p_bf16` 仍 1,383,677,808 B / `8step_v1.2` 仍 1,543,291,302 B |
+
+### 新仓（按价值排序）
+
+| 仓 / 文件 | 体积 | 形态 | 本机 |
+|---|---|---|---|
+| **`Jx2567/minimax-h3`**（8 文件，`created 11-10`、`mod 11-28T16:18Z`）<br>`Ultima_120_Hybrid_pruned_Turbo_int8-convrot_.safetensors` | **20,967,647,456 B**（932 tensors） | pruned int8 ConvRot，**带 `model.diffusion_model.` 前缀** | **AdaLN BF16/F16 不配对 ⇒ 拒载**（详见 `quantization.md`） |
+| 同上仓 `Ultima_Hybrid pruned Turbo int8-convrot_.safetensors` | **20,967,647,456 B**（同体积） | 同上 | 抽段 md5 与 `_120` 版**不同**（`c1c21c84…` vs `9c1f533f…`）⇒ **同名不同件**，需全量比对 |
+| 同上仓 `dasiwa_…_pruned_graviton_int8_row-wise_convrot_runtime_mixed.safetensors` | **20,967,668,928 B** | `runtime_mixed`（三源声明）+ **graviton overlay `baked`** | 三源只读一 ⇒ **待复现** |
+| 同上仓 `minimax_h3_video_vae_int8_convrot.safetensors` | **2,811,105,184 B**（850 tensors） | VAE int8 ConvRot，**`convrot_groupsize 256`** | 本机 `to_bf16_()` 非三型返空 ⇒ 响亮失败 |
+| 同上仓 `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` | **15,687,142,551 B** | TE NVFP4 AWQ | 本机 TE 侧无 NVFP4 |
+| **`haipv0203/minimax-h3-studio`**（34 文件，`mod 11-28T13:03Z`）<br>`diffusion_models/minimax_h3_{fl2va,ref2va}_pruned_int8_convrot.safetensors` | 各 **20,970,284,192 B** | pruned int8 ConvRot，**AdaLN F16/F16** | **结构上完全可读**（P44 对照件，登记不下载） |
+| 同上仓其他 | — | VAE ×3 / 9 个 `minimaxh3_*` embedding / 7 个 LoRA（含 `pika_h3_flex` ×2）/ `minimax_h3_fun_controlnet_union_2.0` | 整机套装（第 7 例） |
+| **`wongteE/Qwen3.5-9B-Minimax-H3`**（58 文件，`created 11-28T16:00Z`） | — | Qwen3.5-**9B** 换 TE：`lora` + `projection` 成对，20+ 个 `experimental/v3_p2_step{1250,2750,3000,4200}` | **待复现**；注意 K268 的 TePK 也走"投到 text_dim" |
+| **`kamahara/Qwen3-VL-PK-MiniMax-H3`**（8 文件，`created 11-28T11:51Z`） | — | Plato's Key 变体：`minimax_h3_32b_pk_ridge_{qwen3vl_2b,4b,4layer}.safetensors` + `encode_prompt.py` | TE 侧闭式 Ridge，本机无钩子 |
+| **`vienduong88/Minimax-H3-DDMix`**（3 文件） | — | 单文件 `.safetensors`，**0 dl / 0 like**，无 tags ⇒ 疑空壳/新发 | 未读头（低优先） |
+| **`SOLRICKS/MiniMax-H3-Upscaler`**（20 文件，6,419 dl / 8 like） | — | 视频超分：`MiniMax_H3_Upscaler(_API).json` + **V3 全工作流目录**（T2V/I2V/FLF/R2V Motion Transfer）+ 2 个 mp4 示例 + `SHA256SUMS` | 关注 **V3 工作流**（R2V Motion Transfer 是新类型） |
+| **`linkqpsfa/minimax-h3-image-edit-weights`**（`created 11-28T21:11Z`） | — | `diffusion_models/minimax_h3_image_pruned_int8_convrot` + `vae/minimax_h3_image_vae_fp16` | **gated 403**（api 可列、resolve 全拒）⇒ **结构未知，不计入能力矩阵** |
+| `Plaguekind/Minimax-H3`（98 like / 0 dl） | — | **纯 workflow 仓**：`PlagueKind-MinimaxH3-V13.json` + `old/` 12 个历史版本 | 已见 2 次，非新形态 |
+| `Goghor/TE-PK-Minimax-H3`（`created 11-28T18:35Z`） | — | Plato's Key 第 3 个镜像（前两个 `Alissonerdx` / `kamahara`） | 别名嫌疑，需 md5 判等 |
+
+### 三档 gated 口径（本轮补第 2 档）
+
+| 档 | 表现 | 例 |
+|---|---|---|
+| 第 1 档 | `api/models` 404 或 siblings 空 | K288 空壳 |
+| **第 2 档（本轮）** | **`api/models` 可列文件，`resolve` 返回 403 + 纯文本 `Access to model … is restricted`** | `linkqpsfa` / K316 `Harsha001` |
+| 第 3 档 | 连 README 都 403 | K316 记的 ROCmFPX |
+
+**纪律**：第 2 档件必须标注**「结构未知」**，不得计入「本机可读」清单，也不得用于判「新量化形态」。
+
+### sd.cpp（口径修正）
+
+- `#1951`（Ref2VA 参考视频分辨率 + 分块尾接续）/ `#1952`（参考图作为 `<Picture N>` 喂 Qwen TE）**于 2026-11-28T13:46 / 13:49Z closed**，但 11-27→11-28 的 12 条提交**无一涉及** ⇒ 疑 wontfix/stale-close。
+- `#2440`（H3 AV continuation **DGL 脚本**，`docs/dgl/minimax_h3/`）**仍 open**，自述 supersedes `#2414`（已 closed）。
+- ⚠️ **issue `closed` ≠ 能力已实现**。追更必须指到 commit sha。

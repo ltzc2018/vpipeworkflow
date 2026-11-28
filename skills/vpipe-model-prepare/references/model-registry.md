@@ -165,3 +165,32 @@ $VPIPE --list-pipelines | head -50        # 列出可用流水线
 | `Alissonerdx/TE-PK-Minimax-H3` | 70 文件；`R F16 [19200,5120]` ≈ 196.6 MB；`pk_lora` 459,006,628 B / `pk_ridge_4layer` 196,705,868 B | ❌ 无「换 TE + 投影」钩子（只换条件信号，DiT 不动） | 登记（社区单源，待复现） |
 
 **体积换算纪律（第 42 轮复现）**：`api/models` 的 `siblings[].size` 在镜像上**仍全 `None`**（连续 4 日）；`x-linked-size` / `Content-Length` 本轮 **11/11 全准**；多分片仓用 `index.json` 的 `metadata.total_size` 最快；**GGUF 没有 index，只能逐片 HEAD 再相加**。
+
+## 第 43 轮补（2026-11-29 06:30）—— 判据「连接符」纪律
+
+> 来源：本机源码 `repo/vpipe/generative-models/minimax-h3/`（2026-11-29 复核）。
+
+**为什么记这条**：前几轮从样本反推，把 `comfy_saved` 写成「**有前缀 且 有 `adaln_t_table`**」，实际源码是「**有前缀 或 有 `adaln_t_table`**」。一个连接符错了，整轮结论方向就反了。
+
+### 三处必须记住连接符的判据
+
+| 位置 | 源码 | 连接符 | 含义 |
+|---|---|---|---|
+| `metal-minimax-h3-transformer.cc:651-654` | `comfy_saved = !split && (is_comfy_saved_dit_file(path) \|\| (has("adaln_t_table") && has("blocks.0.attn.qkv_proj.weight")))` | **`\|\|`** | 前缀 **或** 曲线表 ⇒ 二者其一即可 |
+| `metal-minimax-h3-transformer.cc:6113-6122` | `held()` 的 `wi==nullptr \|\| bi==nullptr \|\| wi->dtype != bi->dtype \|\| shape 不符` | **`\|\|`** | 任一不满足即拒（但日志只有一句，看不出是哪条） |
+| `-diffusers-layout.cc` `is_diffusers_layout()` | 三个张量 **同时**存在 | **`&&`** | 少一个就不翻译 |
+
+### 纪律
+
+1. **任何「签名 / 特征」写成判据前，先在源码里找到它，看清是 `||` 还是 `&&`。**
+2. **不要从样本反推连接符**：样本只覆盖「出现过的那一种组合」，`||` 的另一种分支永远在样本外。
+3. **日志粒度也是判据**：`||` 链的日志若只有一句，就不能拿它区分原因，必须自己读张量（本轮 `BF16 vs F16` 就是这样才定位到的）。
+
+### 已知 `_class_name` 拼写（累计 4 种，本机收 2 种）
+
+| 拼写 | 出处 | 本机 |
+|---|---|---|
+| `MiniMaxH3Transformer3DModel` | candle / 官方 transformer | ✅ |
+| `MiniMaxH3DiTModel` | 官方 H3-Image | ✅ |
+| `MiniMaxH3PrunedTransformer3DModel` | `ibyteohdear` pruned 件（第 42 轮 K320） | ❌ |
+| （diffusers 单文件无 `_class_name`，改读 `image_model == "minimax_h3"`） | Comfy-Org 单件 | ✅ |
