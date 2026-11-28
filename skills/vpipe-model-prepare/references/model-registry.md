@@ -153,3 +153,15 @@ $VPIPE --list-pipelines | head -50        # 列出可用流水线
 运行日志里每一次 `model registry: '<key>' -> '<path>'` 都说明这次查表命中了。
 **如果日志里出现 `matches 0 of the N models published from ...`，就是 `model_variant` 写错了**
 （见 §3）。
+
+## 2026-11-29（第 42 轮）新增登记 · 均未下载
+
+| 仓 | 体积 / 关键量 | 本机判据 | 状态 |
+|---|---|---|---|
+| `ibyteohdear/MiniMax-H3-Pruned-LightX8-hybrid-Fused` | 4 分片合计 **40,235,536,512 B = 37.47 GiB**，1423 siblings（其中 **1412 是 diffusers 源码 + pycache**，真权重 4 个） | ❌ 双层失败：`_class_name=MiniMaxH3PrunedTransformer3DModel` 不在白名单；`.folded_bias` 不认（详见 quantization §8.1） | 登记 |
+| `ibyteohdear/MiniMax-H3-Pruned-DMD-FL2VA-Turbo-Fused` | 与上一行**四片字节完全相同**（md5 抽段一致） | 同上 | 登记（同件别名） |
+| `pocis/MiniMax-H3-Video-PixelHead` | bf16 **47,958,296 B** / fp32 **95,858,352 B**，92 张量，rollouts 1800，PSNR 31.97 | ❌ 无像素解码通路（无 `feat_proj` / `s*_blocks` 消费点） | 登记（低显存预览路线） |
+| `vantagewithai/MiniMax-H3-comfyUI-GGUF` | Q4_K_M **19,898,614,976 B** / Q8_0 **36,035,216,576 B**，535 张量，KV `general.architecture="wan"` | ❌ H3 loader 零 GGUF 支持；且会被判成 Wan | 登记 |
+| `Alissonerdx/TE-PK-Minimax-H3` | 70 文件；`R F16 [19200,5120]` ≈ 196.6 MB；`pk_lora` 459,006,628 B / `pk_ridge_4layer` 196,705,868 B | ❌ 无「换 TE + 投影」钩子（只换条件信号，DiT 不动） | 登记（社区单源，待复现） |
+
+**体积换算纪律（第 42 轮复现）**：`api/models` 的 `siblings[].size` 在镜像上**仍全 `None`**（连续 4 日）；`x-linked-size` / `Content-Length` 本轮 **11/11 全准**；多分片仓用 `index.json` 的 `metadata.total_size` 最快；**GGUF 没有 index，只能逐片 HEAD 再相加**。

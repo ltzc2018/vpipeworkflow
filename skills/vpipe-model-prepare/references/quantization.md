@@ -317,3 +317,57 @@ DiT residency ended at 24 of 50 blocks (9717 MB)
 | `.weight_scale` 但**无** `comfy_quant` | 无 | 未知 | ❌ **明确拒载**（`fp8-layout.cc:415-421`：`I8 with a scale beside it -- not an FP8 encoding`） |
 
 ⇒ 第三条正是 MLX w8a8 件的落点：**「无记录」被正确拒载**，比「补一条错记录」安全。**修复方向必须是补「基 + 组大小 + 逐行」三件套，缺一即拒。**
+
+---
+
+## 2026-11-29（第 42 轮）新增：`folded_bias` = 第 6 种 AdaLN 形态；曲线表改名会让 pruned 识别失效
+
+### 8.1 `adaln_proj.folded_bias` 是「权重与偏置分家」的第 6 种 AdaLN 存储
+
+`ibyteohdear/MiniMax-H3-Pruned-LightX8-hybrid-Fused`（`diffusion_pytorch_model-0000N-of-00004.safetensors`，4 分片，合计 **40,235,536,512 B = 37.47 GiB**）每块的 AdaLN 是**两张张量**：
+
+| 键 | dtype | shape |
+|---|---|---|
+| `transformer_blocks.N.adaln_proj.linear.weight` | BF16 | `[96768, 8]` |
+| `transformer_blocks.N.adaln_proj.folded_bias` | **F32** | `[96768]` |
+| `norm_out.linear.weight` | BF16 | `[10752, 8]` |
+| `norm_out.folded_bias` | **F32** | `[10752]` |
+| `time_embedder.table` | F32 | `[1025, 8]` |
+
+⇒ **偏置不叫 `.bias`，叫 `.folded_bias`**（因为它在导出时已被折叠进曲线基，publisher 要标出这个来源）。本机 `grep -rn folded_bias repo/vpipe/` = **0 命中**。
+
+**本机的两条失败位（本轮实测定论）**：
+
+1. **更早的一条（实际挡路的）**：`config.json` 的 `_class_name = MiniMaxH3PrunedTransformer3DModel`，而 `metal-minimax-h3-transformer.cc:734/759` 的白名单只认 `MiniMaxH3Transformer3DModel` 与 `MiniMaxH3DiTModel` ⇒ `fail("not a MiniMaxH3DiTModel config (_class_name=MiniMaxH3PrunedTransformer3DModel)")`。**在 config 解析第一层就停**，连张量都没读。
+2. **若绕过 config（单文件嗅探路径）**：`:6108-6128` 的 `held()` 硬要求 `nm + ".bias"` 存在且 **`wi->dtype == bi->dtype`**；件里只有 `.folded_bias` ⇒ `bi == nullptr` ⇒ 返回 false ⇒ `load` 返回 `nullptr`。**仍是明确拒载，不是静默错值**（这点与 K283/K303 不同，值得记）。
+
+⇒ **纪律**：判 AdaLN 件不能只找 `adaln_proj.linear.weight`，必须同时确认偏置的**拼写**（`.bias` / `.folded_bias` / 无偏置）。当前生态已见三种：`.bias`（Fusion/Kijai）、无偏置只靠 `adaln_t_table`（Comfy 官方 pruned）、`.folded_bias`（ibyteohdear）。
+
+### 8.2 曲线表换名字 ⇒ `pruned()` 判定整体失效
+
+本机 `Config::pruned()` 的实现是 `curve_grid > 0`（`metal-minimax-h3-transformer.h:143`），而 `curve_grid` 只有两个来源：
+
+- config 的 `adaln_curve_grid` 字段；
+- 单文件嗅探时 `dim("adaln_t_table", 0)`（`metal-minimax-h3-transformer.cc:691`）。
+
+ibyteohdear 件的表叫 **`time_embedder.table [1025,8]`**，不叫 `adaln_t_table` ⇒ `dim(...) = -1` ⇒ `curve_grid = 0` ⇒ **按 released 处理** ⇒ 随后去读 `time_embedder.proj_in.weight`（released 形态才有）不存在 ⇒ `m->_time_in_w` 空 ⇒ 构模型失败。
+
+⇒ **「曲线表改名」是 pruned 识别的单点故障**。本机应把「表存在性」从 `adaln_t_table` 一个名字扩到 `{adaln_t_table, time_embedder.table}`（后者 shape 同为 `[1025, 8]`，语义相同：`[grid, width]`）。
+
+### 8.3 第 7 种量化形态：GGUF（ComfyUI 侧转换）
+
+`vantagewithai/MiniMax-H3-comfyUI-GGUF`（35 文件 / 10,701 dl / 29 like / `lastModified 11-26T12:40:29Z`）提供 fl2va/ref2va 各 11 档 + 4 个 LoRA + 7 个 workflow。实测体积：
+
+| 档 | 字节 | GiB |
+|---|---|---|
+| `fl2va-Q4_K_M` | **19,898,614,976** | 18.53 |
+| `ref2va-Q4_K_M` | **19,898,614,976** | 18.53 |
+| `fl2va-Q8_0` | **36,035,216,576** | 33.56 |
+
+GGUF 头（`magic GGUF / ver 3 / 535 tensors / 54 KV`）三个要点：
+
+- **`general.architecture = "wan"`** ⇒ Comfy 侧转换器打的**通用标签**，不是真实架构。判架构只能看 KV `config`（完整 JSON，含 `"image_model": "minimax_h3"`）或 `comfy.gguf.orig_shape.*` 的键前缀。
+- `general.file_type = 15`（Q4_K_M）；ggml types = **F32 275 / Q4_K 250 / Q8_0 10**。
+- `comfy.gguf.orig_shape.blocks.N.adaln_proj.linear.weight = [96768, 2688]` ⇒ 这是 **released 形态**的量化（pruned 应为 `[96768, 8]`）。
+
+**本机**：`grep -rn gguf repo/vpipe/generative-models/minimax-h3/` = **0**（H3 loader 完全不读 GGUF，GGUF 通路只服务 llama/qwen/gemma 系）⇒ 明确不支持，且 `general.architecture = "wan"` 会被判成 Wan。

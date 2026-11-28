@@ -7268,3 +7268,158 @@ if (!f) { return fail("cannot open " + p.string()); }
 2. **「错误静默」有两个等级**：K303/K283 是**数值级静默**（乘错一个常数，画质崩但形状对）；本轮 K311 是**算子级静默**（换了一个正交基，权重直接变噪声）。后者更危险，因为**任何形状/范围校验都发现不了**。
 3. **键名契约的不对称（只拆不合）是第二大类缺口**，且它的「正确做法」不难（写逆映射），难在**行序未知**——融合件的行序（q 全部头 → k 全部头 → v 全部头 vs 逐头 q,k,v）**必须从 publisher 侧求证，不能猜**。
 4. **上游在替我们走这条路**：K317 说明 sd.cpp 已把 GGML K-quant 接进 INT8 线性层。⇒ **P59（追更）的价值第一次超过「防冲突」，变成「捡现成」**：若 `41a694a2` 之后跟同一路线，K302 的「不投入」结论应被重新评估。
+
+### 18.52 2026-11-29 04:30 —— 第 42 轮：★★★ 拒载「最外层」是第一层（`_class_name` 第三方 fork 名 `MiniMaxH3PrunedTransformer3DModel` 连张量都没读）＋ ★★★ 第 6 种 AdaLN 形态 `.folded_bias`（改名即拒载，且是**响亮失败**）＋ ★★★「曲线表改名 ⇒ `pruned()` 失效」（`time_embedder.table [1025,8]` ≡ `adaln_t_table`）＋ ★★ 第 7 种量化形态 GGUF（`general.architecture="wan"` 是假标签）＋ ★★ PixelHead 47.96 MB 直出像素（8.5× 快、纹理过平滑）＋ ★★ 两个仓名不同、四片字节全同
+
+> 编号说明：本轮为第 **42** 轮，章节号沿既有序列续为 **18.52**（18.42 已被第 33 轮占用），下文「18.42.x」即本轮 `.1`–`.6` 子节。
+
+#### 18.52.1 检索范围
+
+| 源 | 抓取内容 | 结论 |
+|---|---|---|
+| GitHub `tgo-app-dev/vpipe` | `repos` metadata / `commits?per_page=5` / `releases?per_page=3` / `issues?state=open` / `pulls?state=open` | HEAD 仍 `41a694a2`；**277 star / 28 fork / 14 issue / 评论 9 / PR=0**；release 仍 v0.1.110（落后 **29 天**） |
+| HF（`hf-mirror.com`） | `api/models?search=minimax-h3` 按 `lastModified` 与 `createdAt` 各 40/15 条 | 新首见 5 件：ibyteohdear 双仓、`pocis/…PixelHead`、`vantagewithai/…GGUF`、`Alissonerdx/TE-PK` |
+| safetensors 头（Range） | 4 次 GET 头（512 KB ×4）+ 2 次抽段 md5 + 8 次 `x-linked-size` | 得到 K320/K321/K324/K325/K326 的结构结论 |
+| GGUF 头 | 196,608 B 手写 struct 解析（magic/ver/KV/tensor info） | 得到 K323（535 张量 / 54 KV / arch=wan / 3 种 ggml type） |
+| ModelScope | `lightx2v/Minimax-h3-Turbo` `repo/files` + `api/v1/models` | 仍 31 项；`LastUpdatedTime 11-24T14:36:39Z`（5 日）；dl +641 但文件未动 |
+| sd.cpp | `commits?per_page=10` | 与第 41 轮逐位相同，11-29 尚无提交 |
+| 官方 | `MiniMaxAI/MiniMax-H3` / `-Image` / `Comfy-Org/MiniMax-H3` / `QuantFunc` | 全零结构变化 |
+| 本机 | 源码树 `d72c22f`：`metal-minimax-h3-transformer.cc`（`config_from_json` / `held()` / `pruned()`）/ `.h:143` / `minimax-h3-diffusers-layout.cc`（`kTop` / `kBlock` / `is_diffusers_layout`） | 得到 K320/K321/K322/K323 的失败位定位 |
+
+**未使用 WebSearch**（长期不可用）。**0 下载**：实际落的只有 4 个 512 KB 头 + 1 个 196 KB GGUF 头 + 2 个 1 KB 抽段 ≈ **2.2 MB**。
+
+#### 18.52.2 新增知识
+
+**K319 上游第 6 日静默，且首次「`updated_at` 一日未动」。** HEAD 仍 `41a694a2`、`pushed_at` 仍 `2026-11-26T23:20:21Z`（≈**130 小时**）；`updated_at` 本轮仍 `2026-11-28T14:25:33Z`——前 4 轮它每天都跳，**本轮首次不跳**。⇒ 静默从「代码静默」升级成「全维度静默」（连 star/fork 都停了）。277 star / 28 fork / 38,535 KB / 14 open issue / 评论合计 9 / PR=0；`#59/#58/#56/#53/#48/#17/#15` 的 `updated_at == created_at`。
+
+**K320 ★★★ `_class_name` 第 4 种拼写，挡在 config 解析第一层。** `ibyteohdear/MiniMax-H3-Pruned-LightX8-hybrid-Fused` 的 `config.json`：
+
+| 字段 | 值 | 本机态度 |
+|---|---|---|
+| `_class_name` | **`MiniMaxH3PrunedTransformer3DModel`** | ❌ 不在白名单（`:734` 收 `MiniMaxH3Transformer3DModel`、`:759` 收 `MiniMaxH3DiTModel`） |
+| `auto_map.AutoModel` | `modeling_minimax_h3_pruned.MiniMaxH3PrunedTransformer3DModel` | 社区 fork 的 diffusers 模块 |
+| `_diffusers_version` | `0.40.0.dev0` | — |
+| `hidden_size / num_layers / num_attention_heads` | 5376 / 50 / 56 | ✅ |
+| `ffn_dim` | 14336 | ✅ |
+| `time_embed_dim / time_table_size` | 2688 / **1025** | ✅（curve grid 的来源之一） |
+| `adaln_rank` | **8** | ✅（与 `[96768,8]` 一致） |
+| qkv 形态 | `attn.to_q/.k/.v` **独立**（未融合） | diffusers 命名 |
+
+失败行：`return fail("not a MiniMaxH3DiTModel config (_class_name=" + cls + ")")`。⇒ **连 `w.has()` 都没执行**。
+
+**K321 ★★★ 第 6 种 AdaLN 形态：`.folded_bias`。** 该件每块的 AdaLN 是**两张**张量：
+
+| 键 | dtype | shape | 字节 |
+|---|---|---|---|
+| `transformer_blocks.N.adaln_proj.linear.weight` | BF16 | `[96768, 8]` | 1,548,288 |
+| `transformer_blocks.N.adaln_proj.folded_bias` | **F32** | `[96768]` | **386,688** |
+| `norm_out.linear.weight` | BF16 | `[10752, 8]` | 172,032 |
+| `norm_out.folded_bias` | **F32** | `[10752]` | **43,008** |
+| `time_embedder.table` | F32 | `[1025, 8]` | 32,800 |
+
+本机 `grep -rn folded_bias repo/vpipe/` = **0**。失败位（若绕过 config 走单文件嗅探）：`:6108-6128` 的 `held()` 硬检查
+
+```
+wi = info(nm + ".weight"); bi = info(nm + ".bias");
+if (wi == nullptr || bi == nullptr || wi->dtype != bi->dtype || ...) return false;
+```
+
+⇒ `bi == nullptr` ⇒ `load()` 返回 `nullptr`。**这是「响亮失败」，与 K283/K303 的「静默错值」是两个等级。**
+
+**K322 ★★★ 曲线表改名 ⇒ `pruned()` 整体失效。** 本机定义：`Config::pruned() ≡ curve_grid > 0`（`.h:143`）。`curve_grid` 来源只有两处——config 的 `adaln_curve_grid`，或单文件嗅探 `dim("adaln_t_table", 0)`（`:691`）。本件的表叫 `time_embedder.table`，`dim()` 返回 `-1` ⇒ `curve_grid = 0` ⇒ **按 released 处理** ⇒ 进入 `:4229` 去读 `time_embedder.proj_in.weight`（只有 released 有）⇒ 不存在 ⇒ `_time_in_w` 空 ⇒ 构模型失败。
+
+**两张表完全同构**：`adaln_t_table F32 [1025, 8]` ↔ `time_embedder.table F32 [1025, 8]`，语义都是 `[grid, width]`，`width == 8` 正是本机 `:831` 断言要求的「8-wide curve」。
+
+**K323 ★★ 第 7 种量化（存储）形态：GGUF，且 `general.architecture = "wan"` 是假标签。**
+
+| 项 | 值 |
+|---|---|
+| magic / ver | `GGUF` / **3** |
+| tensors / KV | **535** / **54** |
+| `general.file_type` | 15（Q4_K_M） |
+| `general.architecture` | **`wan`**（Comfy 转换器的模板名，**非真架构**） |
+| GGML types 分布 | F32 **275** / Q4_K **250** / Q8_0 **10** |
+| 真身份所在 | KV `config`（完整 JSON，含 `"image_model": "minimax_h3"`）+ `comfy.gguf.orig_shape.*` 键前缀 |
+| `orig_shape.blocks.0.adaln_proj.linear.weight` | `[96768, **2688**]` ⇒ **released 形态**（pruned 应为 `[96768,8]`） |
+| `has adaln_t_table` | **false**；`has time_embedder` = true |
+
+体积：`fl2va-Q4_K_M` = `ref2va-Q4_K_M` = **19,898,614,976 B（18.53 GiB）**；`fl2va-Q8_0` = **36,035,216,576 B（33.56 GiB）**。本机 `grep -rn gguf repo/vpipe/generative-models/minimax-h3/` = **0**。
+
+**K324 ★★ PixelHead：绕开 Video VAE 的「逐 token 直出像素」头。** `pocis/MiniMax-H3-Video-PixelHead`：bf16 **47,958,296 B / 92 张量**、fp32 **95,858,352 B**。
+
+| 部件 | 形状 | 读法 |
+|---|---|---|
+| `feat_proj.weight` | BF16 `[768, 5376]` | DiT hidden 5376 → 768 |
+| `lat_proj.weight` | BF16 `[768, 96]` | latent 96 通道 → 768 |
+| `s4_blocks.0` | `dw.conv [256,1,3,3,3]` + `fc1 [1024,256]` + `fc2 [256,1024]` | 256 宽 |
+| `s8_blocks.0-1` | 384 宽（`fc1 [1536,384]`） | ×2 |
+| `s16_blocks.0-1` | 512 宽（`fc1 [2048,512]`） | ×2 |
+| `s32_blocks.0-1` | 768 宽（`fc1 [3072,768]`） | ×2 |
+| `t1_proj` / `t4_proj` | `[256,256]` / `[1024,256]` | 时间上采样 |
+| `out_proj.weight` | **F32 `[48, 256]`** | 48 = 3ch × 16 像素（patch `1×2×2`→4 像素？→ 实为 3ch × 16） |
+
+metadata：`arch minimax_h3_video_pixel_head_v2`、`latent_input x0_hat_vid_1x2x2`、`frame_per_token "1,4,4,4,4"`、`d_feat 5376`、`d_lat 96`、`width 768`、`depth_s4 1 / s8 2 / s16 2 / s32 2`、`rollouts 1800`、`ls_init 1.0`、**`eval_psnr_db 31.97`**、`base_model Comfy-Org/MiniMax-H3`、`teacher_vae minimax_h3_video_vae_int8_convrot`、**`release_status experimental_preview_v0.2.0_not_recommended_for_production`**。README 自报 **29.59 ms vs 251.3 ms（8.5×）/ 45.7 MiB vs 2680.8 MiB**，但 `parallax_occlusion` 子集 **PSNR 25.91 / LPIPS 0.3677**（快前景遮挡过平滑）。
+
+**K325 ★★ 两个仓名不同、四片字节全同。** `…-Pruned-LightX8-hybrid-Fused` 与 `…-Pruned-DMD-FL2VA-Turbo-Fused`：
+
+| 分片 | content-length（两侧一致） |
+|---|---|
+| `-00001-of-00004` | 10,720,116,416 |
+| `-00002-of-00004` | 10,508,988,264 |
+| `-00003-of-00004` | 10,663,128,848 |
+| `-00004-of-00004` | 8,343,302,984 |
+| **合计** | **40,235,536,512 B = 37.47 GiB** |
+
+抽段 `bytes=1000000-1001023` 的 md5 两侧同为 `1d764c10749d6f51e30b99a6f0253f84` ⇒ **同一份权重挂了两个仓名**。README 暴露 `LORA_REPO = ibyteohdear/h3-turbo-diffusers`，注释名单含 `TURBO_LX2V_FUSION` / `TURBO_DMD` / `TURBO_FL2V_4S_768` ⇒ 「Fused」= LoRA 已烘进权重。附带：1423 siblings 中 **1412 是 diffusers 源码 + 双版本 `__pycache__`**（`.cpython-311.pyc` 与 `.cpython-314.pyc`）。
+
+**K326 ★ TE 侧「Plato's Key」跨模型族对齐（零 DiT 改动）。** `Alissonerdx/TE-PK-Minimax-H3`（70 文件 / 6,198 dl / **119 like**）：核心 = `R F16 [19200, 5120]`（196,608,000 B）+ `donor_mean F16 [19200]` + `target_mean F16 [5120]` + `scale F32 [1]` ⇒ **闭式 Ridge 把一个 donor 模型的 5 层 hidden 拼成 19200 维后投到 H3 的 `text_dim = 5120`**。`pk_lora_*` = 上述 + rank-32 TE LoRA（660 张量，`te_lora.layers.N.mlp.{down,gate,up}_proj.lora_{A,B}`），metadata `lora_rank 32` / `lora_alpha 32.0` / `alignment "forced_qwen_seg"` / `donor_layers "[0,-2,-12,-24,-36]"` / `val_h3_r2 0.88869`。`pk_ridge_4layer` = 196,705,868 B / 4 张量。
+
+**K327 ★ 官方 / MS / sd.cpp 全零增量。** `MiniMaxAI/MiniMax-H3` `11-24T04:56:04Z` / **5,974,796 dl（逐位相同，5 日不动）** / 7,463 like（+14）；`Comfy-Org/MiniMax-H3` `11-15T09:54:16Z` / **33,871,716 dl（逐位相同）** / 2,902 like；`MiniMaxAI/MiniMax-H3-Image` 仍 `11-16T10:00:08Z` / 1,102,421 dl；`QuantFunc/…-4bit` `11-27T15:40:43Z` / 6,725 dl。MS `lightx2v` 仍 **31 项**，`LastUpdatedTime 11-24T14:36:39Z`（5 日），`8step_v1.2_768p_bf16` 仍 **1,543,291,302 B**，**dl 67,760（+641）但文件未动**。sd.cpp 最新仍 `3d0df004 (#2458)`，H3 面仍 `439e77a5`（4 日）。
+
+#### 18.52.3 印证与冲突
+
+- **★★★ 冲突①：判据优先级必须重排。** 前 41 轮把拒载归成三类（量化声明 / 键名契约 / AdaLN 形态），但**真正挡路的往往是最外层一个字符串**。本轮三件（K320 类名 / K321 偏置拼写 / K322 表名）**全部落在「看张量」之前**。新顺序：**`_class_name` → 单文件/目录形态 → 表名 → 偏置拼写 → 量化声明 → 张量形状。**
+- **★★★ 冲突②：「改名」已成本机第一大类缺口（第 4 例）。** 与 K283（`alpha` 四义）、K315（`SCB`）、K320（类名三拼写）同族：**同一语义、多个名字**。⇒ 能力矩阵需加「**别名表**」一维，而不是逐个 patch。
+- **★★ 冲突③：「两个仓名不同」≠「两份权重」。** K325。与 K316（空壳）、K288（`≤2` 文件）合看，社区面有**三种假信号**：空壳 / 别名 / 洪水。判「新件」唯一可靠口径 = **分片字节 + 抽段 md5**。
+- **★★ 印证：元数据字段经常不描述自身。** K323 的 `general.architecture = "wan"`；与 K314 的 `nvfp4_reference_vessel` 指向别处、K283 的 `alpha` 四义同族。⇒ 读元数据必须逐字段判四类：**说自身 / 说来源 / 说对标 / 说工艺**。
+- **★★ 印证 K301（第 2 次）**：`updated_at` **首次一日未动** ⇒ 静默已从代码扩散到 star。
+- **★ 零增量（时效快照，须明日复查）**：官方 4 仓 + MS + sd.cpp 全部逐位不变（K327）。
+
+#### 18.52.4 本轮实验
+
+**无实验，仅知识同步。** 实际网络流量 ≈ **2.2 MB**（4×512 KB 头 + 196 KB GGUF 头 + 2×1 KB 抽段），磁盘增量 0，生成任务 0。
+
+四条理由：
+
+1. **本轮全部结论都是「读头 + 读本机源码」**：K320/K321/K322 只需一份 `config.json` + 一个分片头 + 三处 `grep -n`；K323 只需 196 KB GGUF 头；K324 只需 512 KB；K325 只需 4 次 HEAD + 2 次 1 KB 抽段。**没有一条需要权重落地。**
+2. **磁盘 3.5 GiB / 100% 占用**，连 15 GiB 红线都不到 ⇒ 37.47 GiB 的 pruned 件、18.53 GiB 的 GGUF 档**一个都下不了**。
+3. **本轮无「配置能开」的新能力**：K324 需新解码器通路、K326 需 TE 钩子、K323 需 GGUF loader —— **三者都是写代码级投入**，不在夜间窗口内。
+4. **时间**：04:30 起动、04:52 收（22 min），余下 38 min 要装三份报告 + 双源同步 + sync + release。
+
+#### 18.52.5 技能包脚本修改
+
+| 文件 | 改动 | 字节 |
+|---|---|---|
+| `skills/vpipe-model-prepare/references/quantization.md` | 新增 §8.1「`folded_bias` = 第 6 种 AdaLN 形态」（含本机两条失败位与「响亮失败 vs 静默错值」分级）、§8.2「曲线表改名 ⇒ `pruned()` 单点故障」、§8.3「GGUF 与 `general.architecture` 假标签」 | 20,618 → **24,733**（+4,115） |
+| `skills/vpipe-model-prepare/references/ecosystem-tracking.md` | 新增「2026-11-29（第 42 轮 · K319–K327）」9 条 | 13,449 → **18,017**（+4,568） |
+| `skills/vpipe-model-prepare/references/model-registry.md` | 新增 5 个仓的登记表 + 「体积换算纪律」小节（`siblings.size` 仍全 None、`x-linked-size` 11/11 准、GGUF 无 index） | 5,610 → **7,260**（+1,650） |
+
+**双源同步**：三份均 `cp` 至 `~/.workbuddy/skills/vpipe-model-prepare/references/` 后 `cmp -s` 校验 **IDENTICAL**（24,733 / 18,017 / 7,260）。
+
+**脚本未新增/未改**：`nightly_sync.sh` / `nightly_guard.sh` 本轮零改动（第 41 轮已验证可跑）。
+
+#### 18.52.6 踩坑与结论
+
+- **坑①（新，本轮最贵）「配置解析第一层」挡住后面所有判据**：先按老经验核张量（`adaln_proj [96768,8]` / 未融合 qkv / `time_table_size 1025` / `adaln_rank 8`）——**全部合规**，很容易写成「本机能读」；实际 `_class_name` 不在白名单，**`has()` 一次都没执行**。⇒ **纪律：新件先 `curl` `config.json` 并逐字比白名单，再谈张量。**（与第 40 轮坑①「目录先探 config 存不存在」互补：那条探「有没有」，这条探「里面写什么」。）
+- **坑②（新）`time_embedder.table` 看起来像 released 的 `time_embedder.*`**：前缀相同，直觉归到 released MLP。实际它是 **pruned 的曲线表**（`[1025,8]`，与 `adaln_t_table` 同构），只是导出脚本顺手挂了同名前缀。⇒ **纪律：判 pruned 看 `shape[0] == time_table_size && shape[1] == 8`，不看键名前缀。**
+- **坑③（新）GGUF 的 `general.architecture` 是转换器模板名**：Comfy 把 H3 套进 Wan 模板后只改 KV `config`，arch 仍写 `wan`。按 arch 分流会**直接判成 Wan**。⇒ **纪律：GGUF 判身份只用 KV `config` 的 `image_model` / `arch`。**
+- **坑④（复现 + 加重）文件数三面都要看**：1423 siblings 里 1412 是 diffusers 源码 + **双版本 `__pycache__`**。与 K298（1412 源码）、K288（`≤2` 空壳）合看，**过小 / 正常 / 过大三种假象齐了**。
+- **坑⑤（复现）镜像的 `308` 在 `urllib` 下不自动跟**：首轮 4 个 URL 全报 `HTTP Error 308: Permanent Redirect`；换 `curl -sL` 全通。⇒ **纪律：镜像一律 `curl -sL`**（第 2 次踩，前次是 301）。
+- **坑⑥（复现）技能包双源逐字节校验**：三份 `cmp -s` 全 IDENTICAL。
+
+**结论四条**：
+
+1. **「最外层字符串」比「最内层张量」更常挡路。** 本轮三件全部死在 config/命名层，一张权重都没读。⇒ 能力矩阵的判据顺序要**从外到内**，而不是从张量开始往外套。
+2. **「改名」已成为本机第一大类缺口**（第 4 例），且**每次都是一行字符串**（类名 / 表名 / 偏置名 / scale 名）。⇒ 修法应是**别名表 + 缺名即拒**，而不是逐件打补丁。
+3. **失败有等级，必须分级记录**：`.folded_bias` 缺失是**响亮失败**（`nullptr`），alpha 错值是**数值级静默**（K283），错 Hadamard 基是**算子级静默**（K311）。⇒ 只有前两级能靠日志发现；第三级必须靠「声明完整性断言」。
+4. **「仓名/README 标题」在这个生态里完全不可信**：已有空壳（K316）、别名（K325）、洪水（K316）三种假信号。⇒ 判新件的唯一口径 = **分片字节 + 抽段 md5**，成本 4 次 HEAD + 2 次 1 KB。
