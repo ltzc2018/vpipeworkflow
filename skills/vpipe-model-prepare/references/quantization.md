@@ -437,3 +437,30 @@ dtype 差 **55 = 51×(BF16→F16) AdaLN 权重 + 4×(BF16→F32) 顶/末层**（
 
 - **`runtime_mixed` 三源声明**（`dasiwa_…` 20,967,668,928 B）：`quantization.bits` 是**自由文本** `"INT8 Row-wise ConvRot (runtime)"`、`_quantization_metadata` 是 200 层逐层表、`.comfy_quant` 是第三份。**本机只读第三份**（`fp8-layout.cc:74-92` 只拼 `layer + ".comfy_quant"`）⇒ 只写前两份的件会被当 BF16 读 I8 码。**此为读码推断，未构造负例实测 —— 待复现。**
 - **`graviton` overlay**：`h3_graviton_rank = -1`（不是 LoRA）、`strength 0.15`、`avg_captured attn 0.5166 / mlp 0.3945`、`avg_gamma 0.96`、`baked`。本机 `grep graviton` = 0，但 `baked` 进权重 ⇒ 不需消费点。**改了什么未知，缺对照件 —— 待复现。**
+
+### MLX affine 位宽验算（第 50 轮，2026-12-01）
+
+**任何 affine 打包件（`*.weight` 为 U32 + `.scales` + `.biases`）先算一次位宽，别信文件里的 `bits` 字段**：
+
+```
+bits  = codes_cols * 32 / (scales_cols * group)
+K     = scales_cols * group
+校验   codes_cols * 32 == K * bits
+反校验 N * K == 逻辑元素数
+```
+
+实测（`Mrbizarro/minimax-h3-small-pack`，2026-11-30）：`qkv_proj.weight U32 [21504,1008]` + `.scales BF16 [21504,84]` ⇒ `1008*32/(84*64) = 32,256/5,376 = 6.0`；`adaln_proj.linear.weight [96768,16]` + `.scales [96768,1]` ⇒ `16*32/64 = 8.0`。
+
+**本机 H3 只认 `{4,8}`，三处同时钉死**：
+
+| 处 | 位置 | 行为 |
+|---|---|---|
+| 通用线性 | `metal-minimax-h3-transformer.cc:1119-1128` | `l.bits = (bits == 8) ? 8 : 4`（非 8 **静默塌成 4**） |
+| 快速 affine | 同文件 `:1697-1706` | `bits != 8 && bits != 4 → return Linear{}` |
+| GUI 量化器 | `model-quantize-stage.cc:103/118/137` | `bits ∈ {4,8,16}`、`group_size ∈ {32,64}`、`mixed` 仅 `4+8+g64` |
+
+**6-bit 件的失败链**：`config.json` 无 `quantization` 键 ⇒ `_quant_bits` 停 0 ⇒ 整体走 dense ⇒ `to_bf16_`（`:150-187`）dtype 白名单只有 `BF16/F32/F16` ⇒ `U32` 走 `else { return {}; }` ⇒ `load_block_` 判空 ⇒ `load()` 返 `nullptr` ⇒ stage 报 `MiniMax-H3 DiT load failed`（`generate-video-stage.cc:4167`）。**没有具名错误**，只有 stage 层一句。
+
+⚠️ **声明源分裂**：本机读侧只认 **`config.json` 的 `quantization`**（`model-detect.cc:576`、`transformer.cc:5659-5684`）与 **`.comfy_quant` 逐层键**（`fp8-layout.cc:74-92`）。`quant_config.json` 读侧 grep = **0**（`model-memory.cc:149` 认的是 `hf_quant_config.json`，且只喂 NVFP4 显存估算）。⇒ **作者只写 `quant_config.json` 的件一律视为「无量化声明」**。
+
+⚠️ **位宽栅栏按模型族**：`model-catalog.cc:445-465` 写 qwen3.8-flash 的 MLX 包「experts 4/5/6/8-bit」——那是 `metal-qwen-hc.cc` 的 LLM 加载器。仓库级 grep 会给假阳，**必须落到「哪族哪个加载器」**。

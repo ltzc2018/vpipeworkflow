@@ -1066,3 +1066,36 @@ README 自报（**待复现，社区单源**）：16 GB M4 Air / 1024² / 6 步 
 - **上游第 17 日静默（逐字段零变化）**：star **280** / fork 28 / 38,535 KB / open 14 / `pushed_at 11-26T23:20:21Z` / `updated_at 11-30T16:50:54Z` / HEAD **`41a694a2`** / release v0.1.110（**落后 30 天**）/ PR **0**；14 条 issue `updated_at` 逐条不变（#59 仍 11-16、0 评论）。
 - **双引擎零增量**：LightX2V H3 线仍 `81ad1560`（11-27 #1764）、relayvsr 仍 7 条（`8bbaabde` 11-19 #1735）、仓 3,040★/220 open；sd.cpp 无新 H3 提交（`a1e13e29`）、8,165★/137 open。**权重**：Turbo 26 safetensors 逐名不变（ModelScope `Recursive=false` = 31 项 = 26 sf + 5 元文件）、Fusion 仍 40 文件、QuantFunc 4 个 int4 主件字节不变。
 - **★ 检索通路补第 2 种重定向假信号**：`urllib.request.urlopen` 打 `hf-mirror.com/resolve/main/...` 与 `api/models/...` 会返回 **HTTP 308 Permanent Redirect**（`curl` 需 `-L`，`python` 需显式跟随）。与第 48 轮「`lightx2v/MiniMax-H3-Turbo` 大小写 → **307**」并列：**307/308 ≠ 404**。
+
+### 第 50 轮（2026-12-01 06:30）：6-bit 打包件 / 换编码器三合一 / 可变时钟 Stage-2
+
+**1. `Mrbizarro/minimax-h3-small-pack`（Phosphene，11-30，0 dl / 0 like）—— H3 首个 6-bit 打包件**
+
+- 全仓 46 文件 / **33,186,566,167 B（33.19 GB）**：`h3-dit-q6/` 35 分片 **16,694,408,386 B** + `text-encoder-q4/text_encoder.safetensors` **16,033,045,440 B** + `text-adapter/h3_text_adapter_gemma4_ltx25.safetensors` **459,006,620 B** + `qwen_token0_sink.npy` 20,608 B。
+- DiT 编码：208 个核心 attention / MLP 线性层 = **MLX affine 6-bit，group 64，带 zero-point（`biases`）**；50 个 AdaLN 投影 = **8-bit**；input/output 投影、norm、bias、time embedder 保持源精度。`MODIFICATIONS.md` 明确「没有重训 / 蒸馏 / 再剪枝」。
+- `config.json` 与原生 H3 **逐字段相同**（hidden 5376 / 50 层 / 56×128 / ffn 14336 / `latents_dim 24` / `audio_latents_dim 32` / `adaln_curve_grid 1001`）。`quant_config.json` = `{bits:6, group_size:64, quantize_adaln:true, adaln_bits:8}`；**`config.json` 里没有 `quantization` 键**。
+- **本机读不了**（详见 `quantization.md` 同轮条目）：失败位第 6 类「值编码位宽」。
+- 附带的文本编码器替换：`h3_text_adapter_gemma4_ltx25` 把 LTX-2.5 的 Gemma-4-12B 映到 H3 的 5120 维（替代 28.2 GB 原生 Qwen3-VL-32B）。
+
+**2. 换编码器「单文件三合一」（第 3 次方言不兼容）**
+
+`h3_text_adapter_gemma4_ltx25.safetensors` = **660 张量（F16 659 + F32 1）/ header 74,896 B**，metadata `method ridge_refit_ltx_gemma_r2` / `has_te_lora "true"` / `lora_rank "32"` / `donor_layers "[0, 47, 37, 25, 13]"`。
+
+- 四张功能张量：`scale F32 [1]` + `R F16 [19200,5120]` + `donor_mean [19200]` + `target_mean [5120]`。
+- 余 656 个：`te_lora.layers.N.{self_attn.{q,k,v,o}_proj, mlp.{gate,up,down}_proj}.lora_{A,B}`（donor = Gemma-4-12B，`gate_proj B [15360,32]`、`q_proj B [2048,32]`）。
+- `R [19200,5120]` 与 TE-PK **同形同宽** ⇒ 同一 donors→5120 方言，只 `donor_layers` 不同（TE-PK `[0,-2,-12,-24,-36]`）。
+- **仍不满本机 connector 六张量契约**（`minimax-h3-text-encoder.cc:683-690`：`input_mean / input_std / proj.weight / output_mean / output_std / sink_embedding`）：本件无两张 `std`，数学是 `(x−donor_mean)·R·scale+target_mean` 的仿射而非标准化。K237 / K299 之后**第 3 次**。
+- `qwen_token0_sink.npy` 20,608 B = npy 头 128 B + 5120×f32 ⇒ 与 TE-PK「运行时注入 20 KB Token-0」同尺寸；**`grep sink` 在文件里 = 0**，sink 永远靠运行时注入。
+
+**3. `MATLOWAI/MiniMax-H3-Variable-Clock` Stage-2（11-30，377 dl）：从 K=2 全步到 K=3 两遍 + RYS**
+
+- **`keep_fine_bands = 3`**：Band 0–2 留原生 temporal RoPE 栅格（3.8f / 6.7f / 11.9f），Band 3+（≥21.2f，比 17 帧 VAE 块更慢）走钟。K=2 时被扭曲的 Band 2 是「8 帧竖直相机抖动」来源。
+- **两遍 `handoff_sigma = 0.65`**：钟 + RYS + K=3 LoRA 只在 **Pass 1（σ≥0.80）**；**Pass 2（σ≤0.571）** 纯原生 stock + `euler` + `DisableNoise`。零额外步。
+- **RYS 阻尼中块环**：Pass 1 内中段块重跑一次（`SRP` 16–32 / 无 20–36），`h = h_save + 0.20*(h_loop − h_save)`，α=0.20；零训练。
+- **4 个 r16/α16 K=3 LoRA**（108 片段 / 27 源 / 864×480×124f / `hold=4` / `anchor_weight 30`）：`lateattn` 235 MiB（170/200 模块，最优）/ `flow_step400` 284 MiB（最平滑）/ `flow_step1000` 284 MiB（最锐）/ `repeat_step1000` 284 MiB（最稳）。附 4 个 SHA-256。
+- 附 80+ 次 DeRoPE 消融与 **8 条被证伪假说**：注意力度量偏置 / 运动掩码 / 去直流 / 光流拖影 / `scale>1.0` / token 对齐单点 / 4 帧 VAE 奈奎斯特纹 / 渐进窗口锚点。
+- **本机缺口（四缺三）**：`hold_map|keep_bands` = 0、`grep -riw rys` = 0、`self_refine|selfrefine` = 0。`refine_start_sigma`（`generate-video-stage.cc:6735-6750`）是**换 σ 起点重跑整片**，**不是块级重入**，也不能表达双栈。
+
+**4. 上游第 18 日静默（2026-12-01 06:3x 逐字段）**
+
+star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `updated_at 2026-11-30T16:50:54Z` / HEAD `41a694a2` / release v0.1.110（11-01，**落后 30 天**）/ open PR 0；14 条 issue `updated_at` 逐条不变（#59 仍 11-16、0 评论）。LightX2V 新 3 条（#1770 / #1769 / #1767）**均非 H3**，H3 线仍 `81ad1560`（11-27 #1764）；sd.cpp 新 3 条（#2473 LTX 音频时间步 / #2472 WebUI 预设 σ / SYCL PCH）**均非 H3**，8,165★ / 138 open。ModelScope Turbo 仍 31 项 / 26 safetensors 逐名零变化；QuantFunc 4 主件字节不变。

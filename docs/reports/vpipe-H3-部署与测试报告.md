@@ -7962,3 +7962,118 @@ HEAD 仍 `41a694a2`（2026-11-26T22:40:05Z，≈137 h）；`pushed_at` 仍 `2026
 - **坑⑤（复现）`WebSearch` 连续第 10 轮不可用**：全部改用 GitHub API + `hf-mirror` + ModelScope。YouTube/Reddit 仍不可达（`curl` 超时 / 000）⇒ **社区实测类证据本轮为空**，K373/K374 的性能数字**均为作者自报**，按「待复现」口径记录。
 
 **结论**：本轮最贵的发现是**H3 生态第一次把 FFN 换成稀疏 MoE**（`Agnes-AI` 11-20 已发、2,920 dl；`Winnougan` 11-30 把 5 个 experts 件做成「一行 Apply 就能用」的成品），而**本机连这条范式的大门都没有**——不是量化不认、不是前缀取错，而是**H3 路径只接受「整份 50 块检查点」**。反过来说，这个限制恰好让本机对这类件**不会静默出错**（缺块即 `not in the checkpoint`），与第 48 轮 Tela 的静默只读 25% 正好互补：**整体件怕取漏、覆盖件怕当整体**。第二个收获是**双机 H3 的逐位一致已在 Thor 上被证明**（像素/音频/MP4 SHA256 全同），而本机 TP 从未做过这条检查——这是一条零下载、可立即补上的判据缺口（P97）。下一步：P78（AdaLN 诊断粒度）仍最高；**P97 是本轮新增的最便宜可执行项**；P90（2× 1080p）与 P96（42 块件）次之。
+
+### 18.60 2026-12-01 06:30 —— 第 50 轮：★★★ H3 首个 **6-bit MLX affine** 打包件撞上本机 `{4,8}` 位宽栅栏（失败位第 6 类）＋ ★★★ 位宽集合三处源码钉死且**按模型族**（LLM 读 5/6-bit、DiT 不读）＋ ★★ 换编码器「R + TE-LoRA + token0」单文件仍不满本机六张量 connector ＋ ★★ 可变时钟 Stage-2 `K=3` 两遍 + RYS 中块环＝缺四层里的三层 ＋ ★ 上游第 18 日静默
+
+#### 18.60.1 检索范围
+
+| # | 源 | 入口 | 结果 |
+|---|---|---|---|
+| 1 | 上游仓 | `api.github.com/repos/tgo-app-dev/vpipe` | star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `updated_at 2026-11-30T16:50:54Z` |
+| 2 | 上游 commits | `commits?per_page=5` | 仍 `41a694a2` / `a6a1f53` / `d347808e` / `d72c22f` / `4dc36b7a`（**无第 6 条**） |
+| 3 | 上游 releases | `releases?per_page=3` | v0.1.110（2026-11-01）/ v0.1.109 / v0.1.104 —— **落后 30 天** |
+| 4 | 上游 issues | `search/issues?q=repo:…+is:issue+is:open` | 14 条，`updated_at` **逐条不变**（#59 仍 `11-16T09:12:21Z`、0 评论） |
+| 5 | 上游 PR | `pulls?state=open` | **0** |
+| 6 | 镜像搜索 | `hf-mirror/api/models?search=minimax_h3` + `minimax-h3` | 各 60 条；新面 `Mrbizarro/minimax-h3-small-pack` / `Winnougan/MiniMax-H3-MoE-Experts` / `MATLOWAI/…Variable-Clock` / `OliviaRossi/…TriPrism-TurboFusion` |
+| 7 | 逐仓 blobs | `api/models/<id>?blobs=true` | small-pack 46 文件 / 33,186,566,167 B；QuantFunc 4 主件字节不变；Turbo MS 31 项不变 |
+| 8 | Range 读头 | `resolve/main/<f>` `-r 0-7` → `8..8+HL-1` | small-pack `model-00001` header **3,542 B / 35 张量**；`text-adapter` header **74,896 B / 660 张量** |
+| 9 | 仓内元文件 | `raw/main/{config,quant_config}.json` / `MODIFICATIONS.md` / `merge_report.json` | small-pack `bits 6 / group 64 / adaln_bits 8`；`config.json` **无 `quantization` 键** |
+| 10 | ModelScope | `lightx2v/Minimax-h3-Turbo` `repo/files` | **31 项 / 26 safetensors**，逐名与体积零变化 |
+| 11 | LightX2V | `repos/ModelTC/LightX2V` + commits + search | 3,042★ / 220 open / `pushed 11-30T12:47Z`；新 3 条 **均非 H3**；H3 线仍 `81ad1560`（11-27 #1764） |
+| 12 | sd.cpp | `repos/leejet/stable-diffusion.cpp` + commits | 8,165★ / 138 open / `pushed 11-30T22:13Z`；新 3 条（#2473/#2472/SYCL PCH）**均非 H3** |
+| 13 | 生态补搜 | `search=HyperFlow / FlashGen / relayvsr / pi-H3` | 无 H3 新面（HyperFlow 最新 11-20、relayvsr 最新 11-29 `satan0505/RelayVSR`） |
+| 14 | 本机源码 | `repo/vpipe`（`d72c22f`） | 位宽栅栏三处、`to_bf16_` dtype 白名单、connector 六张量、`refine_start_sigma` 语义 |
+| 15 | 已装二进制 | `strings libvpipe.0.dylib` | `tela|h3_moe` 命中仅 3 条（与第 49 轮同）⇒ 仍无 MoE/Tela 消费点 |
+
+`WebSearch` 连续第 **11** 轮 `Authentication required`；YouTube / Reddit 仍不可达 ⇒ **社区实测类证据为空**，K379 的 cos 数字与 K380 的全部抖动指标均为**作者自报 / 待复现**。
+
+#### 18.60.2 新增知识
+
+**★★★ K377 —— H3 首个 6-bit 打包件，本机判据位宽集合不含 6。**
+
+仓 `Mrbizarro/minimax-h3-small-pack`（Phosphene，`MODIFICATIONS.md` 署名 `phosphene.video`，2026-11-30T14:29:06Z，**0 dl / 0 like**）自述：「`MiniMax-H3-FL2VA-pruned_bf16` 的 208 个核心 attention + MLP 线性层 → **MLX affine 6-bit，group 64**；50 个 per-block AdaLN 投影 → **8-bit**；input/output 投影、norm、bias、time embedder 保持源精度；没有重训 / 蒸馏 / 再剪枝。」
+
+实测结构（两次 Range，共 < 10 KB）：`model-00001.safetensors` header **3,542 B / 35 张量（BF16 22 + U32 8 + F32 5）**：
+
+| 张量 | dtype | shape | 说明 |
+|---|---|---|---|
+| `blocks.0.attn.qkv_proj.weight` | **U32** | `[21504, 1008]` | 打包码，21504 = 3×7168 |
+| `blocks.0.attn.qkv_proj.scales` | BF16 | `[21504, 84]` | 84 = 5376/64 |
+| `blocks.0.attn.qkv_proj.biases` | BF16 | `[21504, 84]` | **zero-point ⇒ 非对称 affine** |
+| `blocks.0.attn.out_proj.weight` | U32 | `[5376, 1344]` | 1344 = 5376×6/32 |
+| `blocks.0.adaln_proj.linear.weight` | U32 | `[96768, 16]` | 96768 = 6×3×5376；16 = **8 bit** 宽 |
+| `adaln_t_table` | F32 | `[1001, 64]` | 与 config `adaln_curve_grid 1001` 一致 |
+
+**位宽验算（本轮关键一步）**：`bits = codes_cols*32/(scales_cols*group) = 1008*32/(84*64) = 32,256/5,376 = 6.0`；`K = 84*64 = 5,376`、`codes_cols*32 = 32,256 = K*6` ✓；`N*K = 21504*5376 = 115,605,504` = 6-bit 打包后 21504×1008×4 B 的等价逻辑元素 ✓。AdaLN：`16*32/(1*64) = 8.0` ✓。
+
+**本机三种读法全落空**：
+1. **声明层**：`metal-minimax-h3-transformer.cc:5659-5684` 只读 **`config.json` 的 `quantization` 对象**；而该仓的 `quant_config.json` 才有 `bits:6`，`config.json` 里 `grep quantization` = **0** ⇒ `_quant_bits` 停 **0**。
+2. **即便声明可见**：`b == 4 || b == 8`（`:5671`）⇒ 6 不设；`linear_:1126-1128` 的 `l.bits = (bits == 8) ? 8 : 4` 会把 6 **塌成 4**；`i8_linear_:1701-1706` 的 `(bits != 8 && bits != 4) … return Linear{}` 直接拒。
+3. **退化为 dense 后**：`proj` → `linear_` → `weight_`（`:1013-1038`）→ `to_bf16_`（`:150-187`），其中 dtype 白名单只有 **BF16 / F32 / F16**，`U32` 走 `else { return {}; }` ⇒ `load_block_` 尾部 `!b.qkv.empty()` 为假 ⇒ `load()` 返 `nullptr` ⇒ stage 报 `GenerateVideoStage: MiniMax-H3 DiT load failed from …`（`generate-video-stage.cc:4167`）。
+
+⇒ **失败位第 6 类：值编码位宽**。它与「量化族不认识」（Tela / 第 9 族）、「装配范式不对」（MoE overlay / 第 5 类）**根因各不相同**，且**架构与键名全部合规**，只有 `bits` 越界。
+
+**★★★ K378 —— `{4,8}` 是三处源码共同钉死，且位宽栅栏按模型族。**
+
+| 处 | 文件:行 | 行为 |
+|---|---|---|
+| ① 通用线性加载 | `metal-minimax-h3-transformer.cc:1119-1128` | 由 `scales[1]*group` 反推 K，`bits = codes[1]*32/K`，然后 **`l.bits = (bits==8)?8:4`**（非 8 塌成 4） |
+| ② 快速 affine 路径 | 同文件 `:1697-1706` | `pack && (_quant_group!=64 || (bits!=8 && bits!=4) || codes[1]*32 != K*bits) → Linear{}` |
+| ③ GUI 量化器 | `model-quantize-stage.cc:103-104` / `:118-122` / `:137-141` | `bits must be 4 or 8, or 16`；`group_size must be 32 or 64`；`mixed` 仅 `4+8+g64` |
+
+**对照（易误读之处）**：`model-catalog.cc:445-465` 明写 qwen3.8-flash 的 MLX 包「experts **4 / 5 / 6 / 8-bit** at group 32 or 64，未量化模块跑 dense」，并写「the loader reads **any** MLX affine layout」。这段覆盖的是 **`metal-qwen-hc.cc` 的 LLM 加载器**，不是 H3。⇒ **「vpipe 支持 N-bit affine」必须带族名**，这是 18.58「引用必须带件名」的同族第 2 例。
+
+**★★ K379 —— 换编码器第三次方言不兼容。**
+
+`text-adapter/h3_text_adapter_gemma4_ltx25.safetensors` = **459,006,620 B / 660 张量（F16 659 + F32 1）/ header 74,896 B**。metadata：`method "ridge_refit_ltx_gemma_r2"` / `has_te_lora "true"` / `lora_alpha "32.0"` / `lora_rank "32"` / `alignment "forced_qwen_seg"` / `donor_layers "[0, 47, 37, 25, 13]"` / `note "L281 round 2 ridge, c2 weight 0.35"`。
+
+四张功能张量：`scale F32 [1]`、`R F16 [19200, 5120]`、`donor_mean F16 [19200]`、`target_mean F16 [5120]`；余 656 个是 `te_lora.layers.N.{self_attn.{q,k,v,o}_proj, mlp.{gate,up,down}_proj}.lora_{A,B}`，donor 是 **Gemma-4-12B**（`q_proj B [2048,32]`、`gate_proj B [15360,32]`）。
+
+- `R [19200,5120]` 与 TE-PK（`Alissonerdx`）**同形同宽** ⇒ 两仓是同一 donors→H3-5120 投影方言，只 `donor_layers` 不同（TE-PK `[0,-2,-12,-24,-36]`）。
+- `qwen_token0_sink.npy` = **20,608 B**＝npy 头 128 B + 5120×f32，与 TE-PK「运行时注入 20 KB Token-0 向量」同尺寸。
+- **仍不满本机 connector 六张量契约**（`minimax-h3-text-encoder.cc:683-690` 要 `input_mean / input_std / proj.weight / output_mean / output_std / sink_embedding`）：本件给 `donor_mean / target_mean / R / scale`，**无两张 `std`**，数学是 `(x−donor_mean)·R·scale + target_mean` 的仿射而非标准化。⇒ K237 / K299 的结论**第 3 次复现**；`sink` 只能运行时注入，文件里没有。
+
+**★★ K380 —— 可变时钟 Stage-2 从「K=2 全步」到「K=3 两遍 + RYS 中块环」。**
+
+- **`keep_fine_bands = 3`**：Band 0–2 留在原生 temporal RoPE 栅格（周期 3.8f / 6.7f / 11.9f），只有 Band 3+（周期 ≥ 21.2f，比 17 帧 VAE 块更慢）走钟。K=2 时被扭曲的 Band 2 正是「8 帧竖直相机抖动」来源；`t % 5 == 0` 的块首白闪也被消掉。
+- **两遍切分 `handoff_sigma = 0.65`**：钟 + RYS + K=3 LoRA **只在 Pass 1（σ ≥ 0.80）** 生效；Pass 2（σ ≤ 0.571）完全交回原生 stock + `euler` + `DisableNoise`。零额外步数，消除低 σ 的 ghost boots 与四肢发虚。
+- **RYS（Repeat Your Self）阻尼中块环**：Pass 1 内把中段块重跑一次（有 `SelfRefiningSamplerPlus` 时 16–32，无则 20–36），`h = h_save + 0.20*(h_loop − h_save)`。α=0.20 压掉 100% 环的对比度 / 色彩过冲，水平抖动降到源片 1/3–1/4，**零训练**。
+- **4 个专用 K=3 LoRA**（r16/α16，108 片段 / 27 源，864×480×124f，`hold=4`，`anchor_weight 30`）：`lateattn` 235 MiB（170/200 模块，最优全能）/ `flow_step400` 284 MiB（最平滑）/ `flow_step1000` 284 MiB（最锐、块跳最低）/ `repeat_step1000` 284 MiB（水平最稳）；附 4 个 SHA-256。
+- 另附 80+ 次 Stage-2 DeRoPE 消融与 **8 条被明确证伪的假设**：注意力度量偏置 / 运动掩码 / 去直流 / 光流拖影 / `scale>1.0` / token 对齐单点 / 4 帧 VAE 奈奎斯特纹 / 渐进窗口锚点。
+
+**本机缺口**：`grep -riw rys` = **0**、`self_refine|selfrefine` = **0**、`hold_map|keep_bands` 全树 = **0**（第 49 轮已记）。**块级重入**需要「同一 forward 内保留块激活再二次进入」的容器，本机只有整步 σ 回调；`refine_start_sigma`（`generate-video-stage.cc:6735-6750`，注释 `:690-700` 明写 *"put back to the refine's first sigma and denoised again over its own geometry"*）是**换 σ 起点重跑整片**，**不是块级重入**，也不能表达「Pass1 用钟 / Pass2 用 stock」双栈。⇒ K367 的「语义不可跑」再加一层：**四层机制里本机缺三层**。
+
+**★ K381 —— 上游第 18 日静默（逐字段）。** 见 18.60.1 表 1–5、11–12。补充两点：LightX2V 本轮 3 条新提交（#1770 YingMusic-SVC、#1769 4090D 预设隔离、#1767 Qwen-Image-2.1 Turbo INT8）**均非 H3**；sd.cpp 3 条（#2473 LTX per-token audio timesteps、#2472 WebUI scheduler 预设 σ、SYCL PCH）**均非 H3**。QuantFunc 4 主件字节不变（12,368,339,576 ×2 / 11,950,870,730 ×2），两个 Flex 适配器 1,956,183,544 / 1,956,183,552 亦不变。
+
+#### 18.60.3 印证与冲突
+
+- **★★★ 印证（判据分层第 5 条要再分两层）**：现有判据「量化声明 ∈ 白名单」隐含两层——**有没有声明**、**声明的值在不在集合里**。本轮两条都过第一层、挂在第二层。且失败**表现**不同：6-bit 走 `to_bf16_` 空返回（无具名错误，只有 stage 层 `DiT load failed`），而覆盖件的缺键走 `fail("not in the checkpoint")`（`:1350`，仅 `tp_linear_` 分片路径有具名错误）。⇒ **同一「缺张量」现象背后有两条不同代码路径，排障时必须先分清在不在 TP 模式**。
+- **★★ 冲突①（推翻「本机 H3 能读任意 MLX affine」）**：见 K378 对照。引用「本机支持 N-bit」必须带**模型族**。
+- **★★ 冲突②（`quant_config.json` ≠ `config.json.quantization`）**：本机读侧只认后者（`model-detect.cc:576`、`transformer.cc:5659-5684`）；`quant_config.json` 全树读侧 grep = **0**（`model-memory.cc:149` 认的是 `hf_quant_config.json`，且只喂 NVFP4 显存估算）。⇒ 一个「量化写在 `quant_config.json`」的件，本机连「它是量化件」都不知道。**这是 18.58「`runtime_mixed` 只写前两份声明 → 被当 BF16 读 I8 码」的同一根因第 2 例**（`fp8-layout.cc:74-92` 只拼 `.comfy_quant`）——**声明源分裂是本机结构性的坑，不是个例**。
+- **★★ 冲突③（`refine_start_sigma` 不能顶替 RYS / 两遍）**：见 K380。维度不同（段接续 vs 块重入），且不能表达双栈。
+- **★ 印证 K367 / K224 分层再加一列**：「文件可读」→「语义可跑」之间还隔着「**调度容器**」。K380 把这一层显式化：hold map 入口 / band 裁剪 / 块重入 / 两遍切分，本机四缺三。
+- **不冲突（正交）**：6-bit（值编码）× MoE（FFN 装配）× Tela（双前缀）× pruned（AdaLN 折叠）× Turbo（σ 轨迹）互不替代；但**判据顺序必须先完整性、后位宽**（「6-bit + 42 块」的件会先撞装配位再撞位宽，先查 `blocks.0` 能省一次读头）。
+
+#### 18.60.4 本轮实验
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0 变更，可用 37 GiB > 15 GiB 红线）。**
+
+1. K377 的判决**零下载即得**：两次 Range（8 B + 3,542 B）+ 两个 `raw` GET，合计 < 10 KB。真跑需 16.69 GB DiT + 16.03 GB 文本编码器（33.19 GB 全仓），且要先实现 6-bit 解码 ⇒ 实现任务（P98）。
+2. K379 的 459 MB 适配器可下，但前置「文本编码器可被替换」不成立（connector 六 vs 四张量，K237/K299 三次确认）⇒ P76 仍低。
+3. K380 需 hold map / band / 块重入三个容器，**一个都没有**，下载后也无法产生差异 ⇒ 不投下载。
+4. 时间：06:30–06:5x 检索与固化，优先保全「两份报告 + 技能双副本 + sync + release」最小闭环。
+
+#### 18.60.5 对技能包 / 脚本 / 流水线的修改
+
+- **技能参考**：`references/quantization.md` 追加「第 50 轮：MLX affine 位宽验算（`bits = codes_cols*32/(scales_cols*group)`）/ `{4,8}` 三处钉死 / `quant_config.json` 读侧 0 命中 / `U32` 在 `to_bf16_` 报空」；`references/h3-ecosystem-map.md` 追加「第 50 轮：small-pack 三件套（6-bit DiT / Q4 文本编码器 / Gemma-4 适配器）/ 单文件三合一适配器 / Variable-Clock Stage-2 K=3+RYS / 位宽按族」。安装版与实验室副本 `cmp` 逐字节一致。
+- **脚本 / 流水线**：本轮**未改**。登记 **P98**（6-bit 解码位，低）/ **P99**（判据表补第 5、6 列，零下载，中）/ **P100**（`quant_config.json` 声明源纪律，低）。
+
+#### 18.60.6 本轮踩的坑与结论
+
+- **坑①（新，本轮最贵）「架构合规 + 键名合规 ⇒ 可读」是错的**：6-bit 件的 `config.json` 与原生逐字段相同、`blocks.0` 存在、键名与 Comfy-Org 件同族——唯一不合规的是 `bits`。⇒ **读任何 MLX/affine 件必先算一次 `bits = codes_cols*32/(scales_cols*group)`**，不要靠「看起来像正常量化件」判断。
+- **坑②（新）`quant_config.json` 存在 ≠ 本机看得见**：本机只读 `config.json.quantization`。⇒ 判「认不认这个量化声明」必须 grep **`config.json` 里的 `quantization` 键**。
+- **坑③（新）仓库里 LLM 读 5/6-bit、DiT 不读**：`model-catalog.cc:445-465` 很容易被读成「vpipe 支持 6-bit」。⇒ 能力判定必须落到「哪族哪个加载器」。
+- **坑④（新）`refine_start_sigma` ≠ 「再降噪一遍」**：它是换 σ 起点重跑整片，RYS 是同 forward 内块重入 + 阻尼混合。把社区「两遍 / 环」直接映射到本机 refine 会得出「做了其实没做」的结论。⇒ 与 18.58「σ 与 denoise 非线性」同族：**阶段映射必须落到「改的是哪一维」**。
+- **坑⑤（复现）`WebSearch` 连续第 11 轮不可用**；YouTube / Reddit 仍 000 ⇒ 本轮社区实测证据为空。
+
+**结论**：本轮把失败位从 5 类扩到 **6 类**——新增「**值编码位宽**」。它最容易被漏掉，因为**架构、键名、前缀、`blocks.0` 全部合规**，只有 `bits` 越界；而本机的 `{4,8}` 是**三处源码钉死**、且在**同一仓库里 LLM 侧偏偏读 5/6-bit**，非常容易误推。第二个收获是**声明源分裂**（`quant_config.json` vs `config.json.quantization`）与第 48 轮 `runtime_mixed` 是同一条根因，可合并为一条纪律：**「作者声明的位宽 / 族」在本机只认 `config.json.quantization` 与 `.comfy_quant` 两处**。第三个是把「可变时钟」的缺口从「缺一个 hold map」精确到「四层缺三层」，并确认 `refine_start_sigma` 不能顶替块级重入。下一步：P78 仍最高；**P99（判据表补两列，零下载）与 P97（TP bit-exact，零下载）是最便宜的两项**。

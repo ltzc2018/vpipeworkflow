@@ -362,3 +362,9 @@ A/B 在外观层面不具区分度（"窗台 + 暖阳 + 猫"本身就是模型�
 | 55 | MiniMax-H3 persistent temporal texture "boiling" | 10-21 | 与 K96/K122 的纹理沸腾结论同源；`updated_at` 比 `created_at` 晚 10 min（仅自动标签） |
 
 ⇒ **本轮不新增提案**：本轮 8 条知识里没有一条是「本机发现的上游缺陷」——K310–K315 全是**社区件的可读性判据**，属本机能力矩阵，不是上游 bug。P68 的 `hadamard` 声明位若要提给上游，**应等上游真的开始读 Sylvester 件再说**（当前 `41a694a2` 连 `dit.json` 都不读，提了也无从验证）。
+
+---
+
+### 第 50 轮复查（2026-12-01 06:30）
+
+`search/issues?q=repo:tgo-app-dev/vpipe+is:issue+is:open` 返回 **14 条，`updated_at` 逐条与第 49 轮完全一致**（#59 仍 `2026-11-16T09:12:21Z` / 0 评论；#56 / #55 仍未获回应）。open PR 仍 **0**。⇒ 本轮**不新增提案**：K377（6-bit 位宽）/ K378（按族的位宽栅栏）/ K379（connector 方言）/ K380（块级重入）**全部是本机侧能力缺口**，不是上游缺陷；唯一可能值得提的是「`quant_config.json` 作为量化声明源」——但那首先是**本机读侧不认**的问题（P100），提给上游应为「请统一走 `config.json.quantization` 或 `.comfy_quant`」这一条建议，待 P100 结论后再定。
