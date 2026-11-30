@@ -3337,3 +3337,77 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **P88（新，★★★ 高，零下载）「VDN-H3 本机 M5 Pro 零下载实跑」**：本机 catalog 两条 stage + 12 源码 + 7 单测齐备；从 ModelScope/HF 镜像拉 `OpenVDN/vdn-minimax-h3` 的 stage-dmd(default+turbo) 配方（先核本机是否已有副本、优先软链），`autotune:false` 三处 + 固定 seed + 漂移基线，抽帧 + LFM3-VL 复核 + 双口径；对照 8-step 常规 H3 看 VDN 第二通路的实际收益。
 - **P89（新，★ 低，登记不做）「自适应执行规划器思想移植本机」**：K358 是 Windows/CUDA 为主（`torch.cuda.mem_get_info`/cgroup），本机 vpipe 无对应资源规划层，若要移植需新写「每次请求重算 block 驻留 + 后端探测 + 预测替换」，当前只登记为第 5 条加速轴。
 - **优先级**：P78（AdaLN 诊断粒度）仍最高；P86（GUIDE 三臂）/P88（VDN 实跑）都是零下载 high 候选；P82（CodecOPSD）待 ≥48GB CUDA。
+
+---
+
+## 第 48 轮（2026-12-01 02:30 · 第 9 个量化家族 Tela W4A4「双前缀自包含」把 200 个量化主干藏在前缀外 ＋ ★★★ RelayVSR 原生 2× 本机早已一等公民（catalog 独立记录 + `scale` 键 + pixel-unshuffle 8）且精度反超发布版 ＋ ★★ 社区多阶生成式超分 vs 本机 `init_latent`/`refine_start_sigma` 是两套机制 ＋ ★★ 可变时钟 hold map＝本机「字节可读、语义不可跑」第 2 例 ＋ ★ sd.cpp AV continuation 用 denoise mask 走第三种尾接续 ＋ 上游第 16 日静默）
+
+> 编号 K362–K369。主报告对应第 **18.58** 节。检索窗口 02:30–02:58（约 28 min）。0 下载 / 0 生成，磁盘占用 0（可用 36 GiB 回血）。WebSearch 仍 `Authentication required`（连续 9 轮），全部走 GitHub API + `hf-mirror.com` + ModelScope + 本机源码树。
+> 去重：`Tela`/`Sfumato`/`tela_w4a4`/`q_weight`/`smooth_scale`/`dual-prefix` **全 0 命中**；`RelayVSR_X2` 仅 K136（issue 张量差异）与 18.20/18.21（P29 实测 1664×960）两处，**本机 `docs/RELAYVSR.md` 的 2× 章节从未入报告**；`hold_map` 报告 0 命中但本机全树也 0 命中；`denoise_mask` 报告 0 + 本机 0。
+
+### 检索范围与来源
+
+| # | 源 | 端点 | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub `tgo-app-dev/vpipe` | repo / commits per_page=5 / releases / issues state=all / pulls | 实时 | star **280** / fork 28 / 38,535 KB / open 14 / `pushed_at 11-26T23:20:21Z` / `updated_at 11-30T16:50:54Z` / HEAD `41a694a2` / PR **0**；release 仍 **v0.1.110（11-01）落后 30 天**；#55/#56/#58/#59 open 0 评论、#57 closed(5)；**#59 `updated_at` 仍 11-16** ⇒ 第 16 日静默逐字段零变化 |
+| 2 | valtz | commits per_page=1 | 实时 | HEAD `aacdd63b`（11-26T10:48:12Z）不变 |
+| 3 | ★★★ `sfumato-ai/MiniMax-H3-INT4` | `hf-mirror.com/api/models/...?blobs=true` | 11-29T19:47Z | **11,773,628,456 B** / 280 dl / 0 like；+ `calibration/h3-act-scales-diverse-v2.safetensors` 3,243,176 B |
+| 4 | ★★★ 该件 Range 读头 | `resolve/main/dit/...` `-r 0-7` 与 `-r 8-146375` | 本轮 | header **146,368 B** / **1332 tensors** / BF16 875 + F16 251 + **U8 200** + F32 6；`__metadata__` 9 键 |
+| 5 | `lightx2v/RelayVSR_X2` | `api/models` + `blobs=true` | 11-20T04:09Z | 14 文件 / 0 dl / 37 like；`wan_x2.safetensors` **10,127,172,392 B** + `flash_x2.safetensors` **127,759,464 B**；基准 8 个对照实现 |
+| 6 | RelayVSR_X2 模型卡 | `resolve/main/README.md` | 11-20 | 原生 2× 重训（非 4× 缩小）；H100 80GB 上 **243 帧 5.348 s = 45.44 FPS**（输入 1024×768/24fps/10.125 s，源自 H3 生成）；建议作 H3 后处理（768×1344 → 1536×2688） |
+| 7 | ★★★ 本机 `docs/RELAYVSR.md` | `repo/vpipe/docs/RELAYVSR.md`（505 行，`d72c22f6`） | 本地 | 2× 三处结构差异（pixel-unshuffle 8 / stride 2 / 2× bicubic）；成本随输出；精度 0.58–0.83% vs 发布版 1.02–1.31%；4K 要 32 GB Mac |
+| 8 | 本机 catalog / stage | `model-catalog.cc:2312-2360`、`audio-video/relayvsr-upscale-stage.cc:58` | 本地 | `Comfy-Org/RelayVSR-x2` **独立记录**（5.2 GB keyframe + 128 MB decoder）；**`scale` 配置键**（`_scale = attr_int("scale")`）⇒ 18.3 的「倍率硬编码 4×」已不成立 |
+| 9 | `AI-KSK/minimax-h3-video-upscale-six-routes-294` | `resolve/main/README.md` | 11-29 | 6 图（5 H3 + 1 LTX 2.5 V2V detailer）；**no inference run、无时延/显存/画质声称**；两阶 = 8步 shift6/3 → RTX ×1.5 → 4步 **denoise 0.65** shift12/3 |
+| 10 | `AI-KSK/minimax-h3-two-stage-three-graphs-296` | 同上 | 11-29 | 两阶骨架 = 低分首过 → **learned 3D latent upscale** → 重建高分条件 → 低噪精修；采样器为自定义节点 |
+| 11 | `MATLOWAI/MiniMax-H3-Variable-Clock` | 同上 | 11-30（377 dl） | hold map + span（5/3 RoPE 单位/帧）+ 3 个裁剪变体（lateattn / noblock49） |
+| 12 | sd.cpp #2440 / #2439 | `pulls/2440`、`issues/2439` | merged 11-29T16:45Z / closed 11-28 | AV continuation 改为**纯 DGL 脚本**（取代 #2414 CLI 版）；`denoise_mask`/`mask_input`；自述 check 过、端到端 **被 segment 42/54 OOM 卡住** |
+| 13 | LightX2V 提交线 | `search/commits?q=repo:ModelTC/LightX2V+minimax` 与 `+relayvsr` | 实时 | H3 最新 `81ad1560`（11-27 #1764 ref image cropping）；**「最新仍 `83a424a`（11-25）」已过期**；`8ef28213` #1658 = support relayvsr 2x |
+| 14 | Turbo / Fusion 仓 | `api/models?blobs=true` ×2 | 本轮 | Turbo 26 safetensors 逐名不变（4步 v1.3 仍 1,383,677,808 / 8步 v1.2 仍 1,543,291,302）；Fusion 仍 **40 文件**（`pruned/` 4 件） |
+| 15 | AI-KSK 11-29 批量 | `api/models?search=minimax-h3` | 11-29 | 新增 7+ 仓（288/289/291/293/294/296/301/304/305），**全 0 dl**、workflow-only |
+| 16 | 去重 | `grep -ril` 报告 + 技能参考 + 本机 `stages/`/`generative-models/`/`docs/` | — | `Tela`/`hold_map`/`denoise_mask` **三处全 0**；`RelayVSR_X2` 报告 1 处仅 issue 张量差异；本机 docs 有 2× 全文 |
+
+### 新增知识
+
+| 编号 | 等级 | 结论 | 来源 / 日期 | 与本机实测 |
+|---|---|---|---|---|
+| **K362** | ★★★ | **第 9 个量化家族 Tela（Sfumato）W4A4，首个「单文件双前缀自包含」**。`sfumato-ai/MiniMax-H3-INT4:dit/minimax-h3-ref2va-v1.3-int4.safetensors` = **11,773,628,456 B**；**1332 tensors / BF16 875 + F16 251 + U8 200 + F32 6**；`__metadata__` = `format=tela_w4a4_v1` / `group_size=256` / `hadamard=walsh` / `rank=32` / `smooth_alpha=0.5` / `smooth_stat=rms` / `clip_w=0.9` / `symmetric_7=False` / `self_contained=true`。★★★ **双前缀**：`blocks.N.{attn,mlp}.*` **1000 张量**（200 线性 × 5 键 `q_weight` U8[out,in/2] / `w_scale` F16[out,in/256] / `smooth_scale` BF16[in] / `lora_down` BF16[32,in] / `lora_up` BF16[out,32]）+ `model.diffusion_model.*` **332 张量**（norm/adaln/final_layer/token_refiner/rope）。此前所有 H3 量化件均为单一前缀 ⇒ **按 `model.diffusion_model.` 取键的 loader 只见 332 个、200 条量化主干全部落空且不报错** | HF 镜像 blobs API + Range 读头 146,368 B | 2026-11-29 | **本机三处掉判据层**：双前缀 / 三键名不认 / `format` 无白名单项 |
+| **K363** | ★★★ | **Tela 的 `lora_down`/`lora_up` 是量化误差补偿，不是 LoRA 槽**——200 模块全带、metadata `rank=32`、`hadamard=walsh`；模型卡称其为 HSVDQuant r=32 BF16 分支（Cholesky 加权 Hessian 度量、T=3 外迭代）。⇒ ①丢弃它 ⇒ 解量化**静默偏差**；②当用户 LoRA 再乘一次 ⇒ **双重计数**。判据：**量化件里出现 `lora_*` 且 metadata 同时有 `rank` + `hadamard`，即为量化组成件**。另：`adaln_proj.linear.weight` BF16 而 `.bias` **F16** —— 第 43 轮「AdaLN weight/bias dtype 不配对」拒载位第 2 例 | 同上 + 模型卡 | 2026-11-29 | 新静默坑；与本机 `runtime-lora.cc` 自动发现拼写冲突（同一文件两种语义的 `lora_*`） |
+| **K364** | ★★★ | **RelayVSR 原生 2× 在本机早已一等公民，且精度反超发布版**。本机 `docs/RELAYVSR.md`（505 行）+ `model-catalog.cc:2339-2352` **独立记录** `Comfy-Org/RelayVSR-x2`（`relayvsr_x2_lightx2v_int8_convrot` 5.2 GB + `relayvsr_flash_vae_x2_fp32` 128 MB），stage 有 **`scale` 键**（`relayvsr-upscale-stage.cc:58`）⇒ **18.3「倍率硬编码 4×」已被后续 d72c22f 推翻**（18.20 已记双模，本轮补上 catalog 侧证据）。2× 三处结构差异：keyframe 读 **pixel-unshuffle 8**（4× 是 upsample 4× 后 unshuffle 16）、decoder 第三卷积 **stride 2**、残差加在 **2× bicubic** 上；根源是 latent 恒为**输出** 1/16。**精度：整条流 0.58–0.83% vs 发布版 1.02–1.31%**（int8 只被文件舍入一次） | 本机 docs + catalog + stage | 2026-11-20 落盘 | **★ 反直觉**：社区新发的 `lightx2v/RelayVSR_X2`（0 dl）其实本机 11-20 就支持且更好；K136（11-16 从 issue 抄张量差异）当时无本机通路 |
+| **K365** | ★★ | **RelayVSR 成本随「输出」而非「倍数」**：同输出尺寸 2× 与 4× token 数相同（「2× 从 1080p」≈「4× 从 540p」都出 4K，Ultra 均 ≈0.14 s/帧）；同**输入**下 2× 约 4× 的 **1/4**。内存表按输出：480×270→1920×1080 = 11.7 GB（ComfyUI int8 权重 7.8 GB）；960×540→3840×2160 = 21.8 GB；4K（从 540p）**要 32 GB Mac**；16 GB Mac 仅 320×180 / 378×252 可跑（~1.6 GB swap）；权重不流式 ⇒ **装不下在加载前拒载**。上游 H100 80GB 基准：243 帧 5.348 s = **45.44 FPS**（对比 SwiftVR 7.252 s、FlashVSR+ Turbo 54.024 s、SeedVR2-3B 352.820 s、Open-H3-Regenerate-2K 784.954 s） | 本机 docs + 模型卡 | 2026-11-20 | ⚠️ 本机 P29 是 832×480→**1664×960** 0.13 s/帧，**不能与上游 480×270→960×540 的 0.129 s/帧直接比**（像素 3.1×）；**1080p 档本机未测** ⇒ 登记 P90 |
+| **K366** | ★★ | **社区多阶生成式超分＝「像素 ×1.5 + 帧级低 denoise」；本机 `init_latent` + `refine_start_sigma` ＝「latent 重注噪 + σ 起点」，两套机制不可直接换算**。社区 294/296（**均未推理，仅导出 JSON**）：PASS1 8 步 shift 6/3 → RTX 像素 ×1.5 → PASS2 4 步 **denoise 0.65** shift 12/3 @实际尺寸，三阶再加一次。本机：`init_latent`（`generate-video-stage.cc:684`，`[z,T,H/16,W/16]` whitened，按 latent 自身几何重注噪，keyframe 忽略、references 保留）+ `refine_start_sigma`（(0,1]，默认 -1 ⇒ 3 步 0.909375/0.857/0.667、2 步 0.7/0.494）+ `refine_shift` 6 + `latent-upscale`（3D conv 一等能力）。**σ 与 denoise 非线性**，`1−0.65=0.35` 只能当起点猜值，须 σ 网格实测（登记 P91）。★ 模板自带两处「标题≠widget」：×1.5 标题 vs 2.0 widget；「8 steps / 0.30」标题 vs 4 步/0.65 widget ⇒ 读 widget 不读标题 | AI-KSK 294/296 + 本机源码 | 2026-11-29 | **第 3 次「社区在做=本机早有两种等价路径」**；社区多出的是「像素空间插值」这一环（本机走 latent） |
+| **K367** | ★★ | **可变时钟 hold map：本机「字节可读、语义不可跑」第 2 例**。`MATLOWAI/MiniMax-H3-Variable-Clock`（rank16/alpha16、2000 步、seed 20260923、21 源 84 行、1280×736、124/141 帧、≈78 GPU-h）把「每 latent 覆盖的真实时间」烘进模型：H3 VAE 固定 (1,4,4,4,4) / 17 帧（合法 17k+5）、每 latent 有 **span** 驱动 temporal RoPE、**5/3 RoPE 单位/真实帧** ⇒ 4 帧 latent 只装 1 真实帧（repeat 4×）时 span=1.67，读作 **4× 慢动作**；训练数据刻意让「慢段 latent 内重复真实帧」，目标永远是真实帧。裁剪变体：`lateattn`（块 35–49 只留 attention，170/200 模块）/ `noblock49`。**本机 `grep -rl hold_map|motion_clock repo/vpipe/{stages,generative-models,docs}` = 0** ⇒ 与 K224「契约内可读」并存：**加载成功、出片正常，但模型仍按正常时钟跑，LoRA 不生效** | HF 模型卡 + 本机全树 grep | 2026-11-30 | **比 K224 更进一步**：可读 ≠ 生效；同族还有 `motion_keep_bands 2` 无处设置 |
+| **K368** | ★★ | **sd.cpp 的 AV continuation 用 `denoise_mask` 走「第三种尾接续解法」**。PR **#2440 merged 11-29T16:45:55Z**（`a1e13e29`），纯 DGL 脚本 `docs/dgl/minimax_h3/minimax-h3-av-continuation.dgl`，**取代 #2414（CLI flag 版，已 closed）**：A 段存 packed AV latent（`.npy`）→ B 段**按 stream 分别切片**视频尾/音频尾（t-major `[T,2,32,1]` 上 `prev[-n:]`，短片段负端点 clamp）→ `tensor::replace_slice` 放到 B 头 → **全宽 denoise mask** 钉住（视频头帧清零；音频零折进 packed tail channels、padding=1）→ 采样传 `base`/`denoise_mask`/`mask_input`。**三种解法分工**：本机 GUIDE（iport 12/13）＝侧带锚点；本机 `init_latent`+`refine_start_sigma`＝整片重注噪；sd.cpp＝**mask 钉住**。本机 `grep -ril denoise_mask|mask_input repo/vpipe/` = **0**。⚠️ 作者自述只过 `--check`，端到端在 **DiT segment 42/54（blocks.38）OOM**，且**上游自带 `minimax-h3-text-to-av.dgl` 同样复现**（#2439 已 closed 无对应修复）⇒ **PR 合并 ≠ 能出片** | sd.cpp PR/issue API | 2026-11-30 | 与第 38 轮 K335「issue closed ≠ 已实现」互为补充：**PR merged 亦然** |
+| **K369** | ★ | **上游第 16 日静默逐字段零变化 + LightX2V H3 线更新 + Turbo 仓零增量**。上游：star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 11-26T23:20:21Z` / `updated_at 11-30T16:50:54Z` / HEAD `41a694a2` / release v0.1.110（落后 30 天）/ PR 0；#59 `updated_at` 仍 11-16。LightX2V H3 最新 **`81ad1560`（11-27 #1764 ref image cropping）**——**此前多轮记的「最新仍 `83a424a`（11-25）」已过期**；relayvsr 线 `8ef28213` #1658 = support relayvsr 2x（与 K136、本机 2× 章节三方闭环）；仓 3040★ / 220 open / release 0.6.1（11-09）。Turbo 26 个 safetensors 逐名不变；Fusion 仍 **40 文件**（⚠️ 上轮「48 项」是 ModelScope 递归口径） | GitHub + 镜像 API | 2026-12-01 | 时效快照；**K121 教训适用：LightX2V「零增量」被本轮推翻** |
+
+### 印证 / 冲突（第 48 轮）
+
+- **★★★ 冲突①（推翻 18.3「倍率硬编码 4×」的表层表述）**：18.3（第 9 轮）据上游 `relayvsr-upscale-stage.cc` 记「`_plan_w = out_w ? out_w / 4` 硬编码 4×、无 `upscale_factor` 配置键」。18.20 已记 `d72c22f` 改为 2×/4× 双模，本轮**第三次补证**：catalog 有 `Comfy-Org/RelayVSR-x2` 独立记录、stage 有 `scale` 键。⇒ 处置：18.3 保留为「当时快照」，但**任何引用 4× 硬编码的结论必须加时间限定**。
+- **★★ 冲突②（Tela 的 11.77 GB 与 Kijai W4A8 的 11.77 GB 是巧合）**：`report` 里 6 处「11.77」全指 `Kijai/…pruned_w4a8_mixed` 的 **11,770,657,048 B**；本轮 Tela 是 **11,773,628,456 B**，差 2.97 MB、**族不同**（W4A8 混合 vs W4A4+HSVD）。⇒ 引用「11.77 GB」必须带文件名，否则会串。
+- **★★ 印证「社区新词 ≠ 本机新能力」第 3 次**（K350 文档级 / K356 源码级 / 本轮）：`lightx2v/RelayVSR_X2` 11-20 发布、0 dl，本机 11-20 的 `d72c22f` **同日**就把 2× 写成正式路径，且精度优于发布版自身口径。
+- **★ 印证 K224 的边界**：K224 判 Variable-Clock「契约内可读＞可评估」。本轮补上**为什么不可评估**：不是拼写/rank/alpha 有问题，而是**缺 hold map 入口**——即「文件合规」与「语义可跑」是两个独立判据。⇒ 判据表新增第 4 列「语义可跑」。
+- **★ 与 K282/K354 的分层**：Tela 是「量化 + 低秩补偿」的**第 9 族**（前 8：int8 ConvRot / W4A8 混合 / NVFP4-AWQ / SVDQuant W4A4 / GGML block / MLX affine / MLX ConvRot W8A8 / GGUF）；与 b25-49 的「逐块拼接」正交——那是**移植**，这是**重训量化**。
+- **不冲突（分层）**：社区多阶超分动「像素空间」，本机 refine 动「latent σ」，`latent-upscale` 动「latent 分辨率」——三者可串可替，**不同层不互斥**。
+
+### 本轮实验（第 48 轮）
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0，可用 36 GiB）。** 理由：
+1. 最高价值 K362/K363 是**读 header 即得**的判决（Range 读头 146 KB，**零下载**），且结论是「本机判据层不认」——再跑也只会得到「拒载」这一已知结果；要真正验证需先写三处判据，属**实现任务**不属本轮。
+2. K364 的 RelayVSR 2× 本机 **P29 已实测过 2×**（1664×960），本轮新增的是 docs 侧细节与 1080p 档的**缺口识别**（P90），不是可复现的新能力。
+3. K367（hold map）、K368（denoise mask）本机**无对应通路**，跑不了。
+4. 时间：检索 02:30–02:58（28 min），按 SOP 优先保证「两份报告 + 技能同步 + sync + release」闭环。
+
+### 坑（第 48 轮）
+
+- **坑①（新，本轮最贵）「一个文件一个前缀」的隐含假设被打破**：Tela 的 `blocks.N.*`（1000 张量）+ `model.diffusion_model.*`（332 张量）并存。此前 8 个量化族都是单前缀，若 loader 判据写成「取 `model.diffusion_model.` 子树」，会**静默只加载 25% 张量**。⇒ **纪律：读量化件第一件事是统计前缀分布，不是直接取子树。**
+- **坑②（新）`lora_down`/`lora_up` 在量化件里可能是「量化组成件」**：与 K188/K226 的「用户 LoRA」同名不同义。⇒ 判据靠 metadata `rank` + `hadamard`，不靠键名。
+- **坑③（复现，第 6 次）HF 直连不通、WebSearch 连续 9 轮 `Authentication required`**：本轮全部走 `hf-mirror.com` + `api.github.com`。`lightx2v/MiniMax-H3-Turbo` 大小写会 **307**（正确名是 `Minimax-h3-Turbo`）——**404 与 307 要分读**（补进检索通路清单）。
+- **坑④（新）「社区二手数据」再次过时**：多个中文源把 RelayVSR_X2 说成「新发布、本机未支持」，实际本机 11-20 已支持且精度更好。⇒ 与本轮 K364 一起进「社媒只当线索」纪律。
+- **坑⑤（复现）「上一轮记的零增量」不等于本轮零增量**：LightX2V「最新仍 `83a424a`（11-25）」被本轮证伪（实际 H3 线到 11-27 `81ad1560`）。⇒ K121 的日复查纪律在**社区仓**上同样适用，不只对上游。
+
+### 下一步（第 48 轮）
+
+- **P90（新，★★ 中，零下载）「RelayVSR 2× 1080p 档本机实测」**：本机已有 2× 通路与 5.3 GB 权重（P29 用过）；测 960×540→1920×1080（文档记 11.7 GB 预算，本机 24 GB 可行），对照 P29 的 1664×960 档看「成本随输出」推论是否成立；同 seed、`autotune:false`、双口径锐度 + 15 帧周期脉动（P24）。
+- **P91（新，★★ 中，需 1 次下载）「社区 denoise 0.65 ↔ 本机 refine_start_sigma 映射」**：固定同一条 768p 草稿（已有），跑本机 `init_latent` 的 σ 网格 {0.35, 0.5, 0.7, 0.9}，与社区「4 步 denoise 0.65」对照，给出**可换算表**或「不可换算」结论。前置：确认 `refine_start_sigma` 在本机已装 App 里可用（源码 `d72c22f` 有，需核 App 版本）。
+- **P92（新，★ 低，登记不做）「Tela 双前缀判据」**：若要支持 Tela 族，需在 loader 加「前缀归一化」+ 三键名（`q_weight`/`w_scale`/`smooth_scale`）+ Walsh-Hadamard 逆旋转 + HSVD 分支合成；工作量等同新增一个量化族，当前只登记为第 9 族。
+- **P93（新，★ 低，登记不做）「hold map 入口」**：需给 `generate-video`（或 model-config）加 per-latent span 配置，并让 temporal RoPE 读它；本机零基础，登记为「时间轴第 6 支」。
+- **优先级**：P78（AdaLN 诊断粒度）最高；**P90 是本轮最值钱的零下载可执行项**；P86（GUIDE 三臂）/P88（VDN 实跑）仍待排期；P91 需 1 次下载但仍是最短闭环的对照实验。
