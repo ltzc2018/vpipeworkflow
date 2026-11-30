@@ -7592,3 +7592,60 @@ HEAD 仍 `41a694a2`（2026-11-26T22:40:05Z，≈137 h）；`pushed_at` 仍 `2026
 - **坑④（纪律提醒）作者自报数字 ≠ 本机结论**：8.4× 来自项目页 + 作者 benchmark，非第三方；本机 0 复现 ⇒ 只看、只登记、不写进能力表。
 
 **结论**：本轮最大收获是确认了加速路线的新维度——**「输入侧条件 token 剪枝」与本机已测的「采样器/量化」正交**，并用「字节认 / 机制不认」这对判据把它精确落位：LoRA 权重本机 loader 认（diffusers target 同构），但剪枝预处理器在本机源码树零命中 ⇒ **挂权重 ≠ CodecOPSD**。这与 P61/P44 一路下来的「字节层 vs 语义层」判据链一致，说明本实验室对「新权重件」的判定框架已稳定。下一步仍是 P78（AdaLN 诊断粒度）优先，CodecOPSD（P82）待有 ≥48 GB CUDA 环境再复现。
+
+---
+
+### 18.55 2026-12-01 01:23 —— 第 45 轮：★★★ Fizgig（824★）LoRA 后处理工具链填补本机空白 + ★★★ 本机 `lcm→dmd` 判据三方闭环（P18 −12.82% + HF 讨论 + Fizgig 默认 LCM）+ 上游第 13 日静默
+
+#### 18.55.1 本轮检索范围与来源清单
+
+| # | 来源 | URL | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub 仓库元数据 | `api.github.com/repos/tgo-app-dev/vpipe` | 实时 | `pushed_at 11-26T23:20`、`updated_at 11-30T16:50`、star **280**、open_issues 14、size 38535 KB、forks 28、HEAD `41a694a2` |
+| 2 | GitHub commits/releases | 同上 `/commits?per_page=5`、`/releases?per_page=5` | 实时 | HEAD 仍 `41a694a2`（11-26）；release 仍 v0.1.110（11-01）；上游第 13 日静默 |
+| 3 | GitHub issues | 同上 `/issues?state=all&sort=updated` | 实时 | #55/#56/#58/#59 open 零评论；#57 closed（5 评论）；**与第 44 轮逐字段一致** |
+| 4 | ★ Fizgig 仓库 | `api.github.com/repos/shootthesound/Fizgig` | pushed 11-30 17:14 | **824★ / 91 fork / Apache-2.0**；LoRA & Fine-tune Studio（训练/修复/提取/剖析） |
+| 5 | ★ Fizgig README 全文 | `raw.githubusercontent.com/shootthesound/Fizgig/master/README.md` | 实时（49,202 B） | repair/extract/profiler 四工具 + v9.7.3 H3 Image 默认 LCM + v9.7.5 pruned→int8 + v9.8.3 Frankenstein |
+| 6 | ★ comfyui-h3-master-extender | `api.github.com/repos/ganarajpr/comfyui-h3-master-extender` | pushed 11-30 17:17 | 6★ / GPL-3.0 / `all-features`；two-pass PDD + latent upscaling + 多段 clip |
+| 7 | GitHub 双语文案搜索 | `api.github.com/search/repositories?q=minimax+h3&sort=updated` | 实时 | 15 仓库；发现 Fizgig / comfyui-h3-master-extender / AXERA axdiffusion.cpp / SolAttn-V100 等 |
+| 8 | ModelScope 文件 API | `modelscope.cn/api/v1/models/lightx2v/Minimax-h3-Turbo/repo/files?Revision=master` | 实时 | PR #63「base model metadata」（11-24 22:36，`e0d4a203`）；逐文件 24 safetensors |
+| 9 | ComfyUI Wiki 中/英 | `comfyui-wiki.com/{zh,en}/news/2026-11-24-h3-turbo-fusion` | 11-24 | 复核前轮已固化的 Turbo Fusion（lite r32 QR-SVD 98.41%/97.80%）→ 不再重写 |
+| 10 | 社区教程多源 | `jxxy.net/ai/articles/minimax-h3-local-speedup-lora-workflows`、`blog.gitcode.com/…GGUF…` | 11 月 | Turbo LoRA 四套选型 + Spectrum/SageAttention 加速 + GGUF 8 步/124 帧规约（均前轮已覆盖） |
+| 11 | 本机源码树 | `vpipe-lab/repo/vpipe` @ `d72c22f` | 本地 | `diffusion-sampler-select-stage.cc:30/43` lcm→dmd；`grep reshape_weight=0`、pruned 13、int8 293、lcm 9、pdd 8 |
+| 12 | 去重 | `grep -ril` 全部报告 + 技能参考 | — | `v1.3`/`Turbo Fusion`/`lite_r32`/`QR`/`SVD` 5–7 命中（已覆盖）；`Fizgig`/`two-pass`/`#63`/`comfyui-h3-master-extender` 零命中（全新） |
+
+#### 18.55.2 新增知识
+
+1. **K344 ★★★ Fizgig（824★）＝ LoRA「后处理/诊断」工具链，本机此前空白**：四工具 Repair（逐 block slider 修 broken LoRA，另存 safetensors）/ Extract（降到低 rank，9.0.6 Identity mode 身份块保 4× rank）/ Profiler（逐块 identity/style/detail 彩色报告）/ Studio（并排预览 + donor blending + baked save）。⚠️ README 未指明所修缺陷类型（shape/dtype/rank）⇒ **不可等同本机「拒载位」修复**；二者互补（它修数值强度，本机判结构合法性）。来源：`github.com/shootthesound/Fizgig` + README 全文。
+2. **K345 ★★★ 本机 `lcm→dmd` 判据三方闭环（本轮最高价值）**：Fizgig 9.7.3「H3 Image renders with LCM by default…much cleaner skin, hands and faces than Euler」；本机 `diffusion-sampler-select-stage.cc:30` `if (m == "dmd_student" || m == "turbo" || m == "lcm") { return "dmd"; }`、`:43`「ComfyUI's lcm is the same step」。⇒ P18 本机 `dmd` HF jitter −12.82% + HF `Comfy-Org/MiniMax-H3-Image/discussions/5` + Fizgig 默认 = **三方独立印证**。⚠️ 换采样器=换轨迹（首帧 SSIM 0.44），非同场景锐化；H3-Image ≈135 GB 本机装不下，video 侧可复用 P18 流水线。
+3. **K346 ★★ Fizgig 9.7.5 pruned→int8 动态转换 + 9.8.3 Frankenstein**：前者是训练工具链加载时转换，**≠ 本机 vpipe 运行时可加载**（绕开的是训练侧而非本机的拒载位）；后者把 H3 video 块混进 H3 Image 另存 base，本机无对应 stage。9.7.9 H3 Studio 用 ComfyUI 同款 int8 kernel + int8 video VAE。
+4. **K347 ★★ comfyui-h3-master-extender two-pass PDD**：6★/GPL-3.0/`all-features`，多段 clip + two-pass PDD + latent upscaling + 音画连续 + clip 校验。本机 PDD 8 处命中但「two-pass」零命中 ⇒ 登记为新布局待验证。
+5. **K348 ★ ModelScope PR #63**：`lightx2v/Minimax-h3-Turbo` 最新提交「Add MiniMax H3 base model metadata」（11-24 22:36，`e0d4a203`），逐文件 24 safetensors，仅元数据入库、无新增权重；前轮「31 文件/26 safetensors」为口径差异。
+6. **K349 ★ 上游第 13 日静默逐字段零变化**：star 280 / open_issues 14 / pushed 11-26 / release v0.1.110，与第 44 轮一致。
+
+#### 18.55.3 与既有结论的印证 / 冲突
+
+- **★★★ 三方印证（本轮最高价值）**：K345 把第 4 轮 P18 的本机量化（`dmd` −12.82%）、HF 社区讨论 #5、Fizgig 第三方产品默认行为串成同一结论 **`lcm ≡ dmd` 且都指向「比 euler 更少麻点/更干净」**。这是本实验室少数「本机量化 + 社区 + 商业产品」三方独立同向的判据，把第 4 轮单层证据抬升为三层。
+- **不冲突（明确分层）**：Fizgig「repair broken LoRA」与本机「拒载位/量化盲区」是不同层（数值强度 vs 结构合法性）⇒ 不可误读成「本机加载问题有解」（K344 已明确）。
+- **呼应第 4 轮 12.3 / 第 13 轮 13.9**：K345 仍受「换采样器=换轨迹」约束，LCM 更干净 ≠ 同场景画质提升；对本机 H3 video 而言，P18 的 94× 地板结论不变（压低 12.82% ≠ 解决）。
+- **印证 SOP §2 去重铁律**：本轮 `v1.3`/`Turbo Fusion` 命中 5–7 处 ⇒ 前轮已固化，只记 PR #63 这一零命中增量。
+
+#### 18.55.4 本轮实验
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0）。** 理由：
+1. 核心增量 K345 是**已测结论（P18）的第三方印证**，P18 已给出 −12.82% 量化证据，无需重跑。
+2. Fizgig / comfyui-h3-master-extender 均为 CUDA/ComfyUI 侧，本机无对应运行时（24 GB 统一内存 + 无 CUDA）。
+3. 检索窗口 01:18–01:23（约 5 min，04:30 槽延迟触发），远低于 35 min 上限 ⇒ 按 SOP 时间纪律优先保证两份报告 + 轮次 + sync 闭环。
+
+#### 18.55.5 对技能包 / 脚本 / 流水线的修改
+
+- **技能参考**：`~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md` 追加「第 45 轮新增：Fizgig LoRA 后处理工具链 + 本机 `lcm→dmd` 判据三方闭环 + comfyui-h3-master-extender + ModelScope PR #63 + 上游状态」小节（安装版与实验室副本均 **99,313 B**，`cmp` 逐字节一致）。
+- **脚本 / 流水线**：本轮未改。登记 P83（Fizgig Profiler 移植）/ P84（H3-Image LCM 复现）/ P85（two-pass PDD）到看板。
+
+#### 18.55.6 本轮踩的坑与结论
+
+- **坑①（新，curl 直连受限）**`curl -sL raw.githubusercontent.com/...` 返回 exit 35（SSL connect）⇒ 改用 WebFetch。⇒ **纪律：raw.githubusercontent 在本沙箱 curl 不通时用 WebFetch；README 全文 49 KB 时 WebFetch 只回前 15 KB，须用聚焦 prompt「搜全文某主题并逐字引用」才能拿到后半段。**
+- **坑②（复现，去重护栏生效）**`v1.3`/`Turbo Fusion`/`lite_r32` 命中 5–7 处 ⇒ 前轮已固化，本轮只登记 PR #63 这一零命中的真实增量，未重复写版本清单（SOP §2 去重铁律兑现）。
+- **坑③（时效快照复查）**上游 star/issue/commit 逐字段与 9 分钟前第 44 轮一致 ⇒ 印证 SOP「静默是时效快照须按日复查，但同日相邻轮次可只记零变化」。
+
+**结论**：本轮最大收获是把第 4 轮 P18 的 `dmd` 结论从「本机单层量化」抬升为「本机量化 + HF 社区 + Fizgig 第三方产品」**三方独立印证**——`lcm ≡ dmd` 且比 euler 更少麻点是跨实现的稳定事实，且本机 `diffusion-sampler-select-stage.cc` 有现成入口。同时登记了 Fizgig 这条本实验室此前空白的「LoRA 后处理/诊断工具链」形态，并明确它与本机「拒载位判定」是互补而非同一问题。下一步仍以 P78（AdaLN 诊断粒度）为最高优先；P83（Profiler 移植）是纯读权重头的低成本候选。

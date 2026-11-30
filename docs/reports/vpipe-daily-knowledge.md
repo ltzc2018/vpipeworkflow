@@ -3220,3 +3220,39 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **P82（新，★★★ 中，登记不下载）「CodecOPSD 条件 token 剪枝」**：本机 LoRA 字节认但缺预处理器 + 需 48–80 GB CUDA ⇒ **本机当前不可复现**。若未来有 ≥48 GB CUDA 机，按 `github.com/Kiteretsu77/CodecOPSD` + `HikariDawn/CodecOPSD-H3-Ref2VA` 复现旗舰 case；本机侧可先做「纯 LoRA 挂载 vs 基线」对照确认 K339 的「扰动而非 CodecOPSD」判断，但优先级低于 P78/P79。
 - **P43（仍未建）`safetensors-peek.py`**：本轮又手写 1 次读头（config 全文靠 hf-mirror，Range 直连 0 字节）⇒ **第二十三项需求**：HF 直连 0 字节时自动回退 hf-mirror / api 端点。
 - **SOP（仍未改）**：累计 **50 条**待写入（本轮新增 1 条：HF `resolve` 直连可能返回 0 字节，须切 `hf-mirror.com` 镜像再读）。
+
+---
+
+## 第 45 轮（2026-12-01 01:23 · 上游第 13 日静默（逐字段零变化，star 仍 280）＋ ★★★ Fizgig（824★）LoRA 后处理工具链：repair/extract/profiler + pruned→int8 动态转换 + ★★★ 本机 `lcm→dmd` 判据三方闭环（P18 −12.82% + HF 讨论 #5 + Fizgig 默认 LCM）＋ ★★ comfyui-h3-master-extender two-pass PDD ＋ ModelScope PR #63）
+
+> 编号 K344–K349。主报告对应第 **18.55** 节。检索窗口 01:18–01:23（约 5 min，本轮为 04:30 槽延迟触发），0 下载 / 0 生成 / 磁盘 0。去重：`v1.3`/`Turbo Fusion`/`lite_r32`/`QR`/`SVD` 均 5–7 处命中（前几轮已覆盖，本轮不重写）；`Fizgig`/`comfyui-h3-master-extender`/`two-pass`/`#63`/`Model Preview Override` 零命中（全新）。
+
+- **K344 ★★★ Fizgig（824★ / 91 fork / Apache-2.0 / pushed 11-30）＝ LoRA「后处理/诊断」工具链，本实验室此前空白**。来源：`github.com/shootthesound/Fizgig` + README 全文。四工具：① **Repair**「Fix a LoRA block by block without retraining: drag a slider per block, save a new `.safetensors`」；② **Extract**「shrink any LoRA to a lower rank」，9.0.6 Identity mode 让身份块保 **4× rank**；③ **Profiler**「a colour-coded per-block report」标 identity/style/detail；④ **Studio**（原 Repair Studio）逐 block 滑杆 + 并排预览 + donor-LoRA blending + baked save。⚠️ README **未指明**所修缺陷是 shape/dtype/rank 哪一种 ⇒ **不可等同**本实验室「拒载位/量化盲区」修复；二者互补（它修数值强度，本实验室判结构合法性）。**与本实验室关系**：判据链从「读权重头判定」扩展到「读后决定是否调权」，是新的工具形态登记，非本机能力。
+- **K345 ★★★ 本机 `lcm→dmd` 判据三方闭环（本轮最高价值）**：Fizgig 9.7.3 原文「MiniMax H3 Image renders with **LCM by default**, in training previews and Studio: much cleaner skin, hands and faces than Euler」；本机 `stages/diffusion-sampler-select-stage.cc:30` 明写 `if (m == "dmd_student" || m == "turbo" || m == "lcm") { return "dmd"; }`、`:43` 注「ComfyUI's lcm is the same step」。⇒ 第 4 轮 P18 本机实测 `dmd` HF jitter **−12.82%**（0.1075→0.0937）+ HF `Comfy-Org/MiniMax-H3-Image/discussions/5`「lcm 消除麻点、euler 累积」+ Fizgig 第三方产品默认 LCM = **三方独立印证 lcm≡dmd 且优于 euler**。⚠️ 仍是「换采样器 = 换轨迹」（首帧 SSIM 0.44，第 4 轮 12.3），非同场景锐化。Fizgig 是 CUDA/ComfyUI 侧，本机入口在 `diffusion-sampler-select` iport 3；H3-Image 权重 ≈135 GB 本机装不下 ⇒ Image 侧不可直接复现，video 侧可复用 P18 流水线。
+- **K346 ★★ Fizgig 9.7.5「pruned bf16/fp8 → int8 加载时转换」**：「A pruned bf16 or fp8 H3 or H3 Image file converts to int8 as it loads, so Auto trains it at int8 instead of stopping at load」——是**训练工具链动态转换**，绕开本机 vpipe 运行时「拒载位」（第 34/42/43 轮 `.scales`/`config.json`/dtype 不配对），**≠ 本机也能加载**。9.8.3 Frankenstein mode 把 H3 video 块混进 H3 Image 另存 base（跨模态块混合，本机无对应 stage）；9.7.9 H3 Studio 走 ComfyUI 同款 int8 kernel + int8 video VAE、5s 片约省一半时间。
+- **K347 ★★ comfyui-h3-master-extender**（6★ / GPL-3.0 / 默认分支 `all-features` / pushed 11-30 17:17）：「Multi-clip MiniMax H3 video generation … with **two-pass PDD acceleration**, latent upscaling, motion and audio continuity, clip validation, project management」。本机 PDD 已 8 处命中（K94 规约 euler/CFG1.0、K221 reshape_weight 静默落空），但 **「two-pass」零命中** ⇒ 登记为 PDD「两段式」新布局，非新机制（待验证）。
+- **K348 ★ ModelScope `lightx2v/Minimax-h3-Turbo` PR #63「Add MiniMax H3 base model metadata」**（11-24 22:36 UTC，最新提交 `e0d4a203`）：全报告零命中；逐文件 API 核 **24 个 safetensors**（v1.3 / FL2V 8步 v1.2 / Ref2VA 系列已在前轮登记，每档 1.38 GB bf16 或 1.96 GB comfyui），本条增量仅「base model metadata」入库，**不新增权重**。第 3 轮记「31 文件 / 26 safetensors」为口径差异（本轮按 API 逐文件实际枚举）。
+- **K349 ★ 上游第 13 日静默（逐字段零变化）**：`pushed_at 2026-11-26T23:20:21Z` / `updated_at 2026-11-30T16:50:54Z` / star **280** / open_issues **14** / size 38535 KB / HEAD `41a694a2`；issue #55/#56/#58/#59 open 零评论、#57 closed（5 评论）——**与第 44 轮逐字段一致，无状态变化**。release 仍 v0.1.110（11-01，落后 30 天）。
+
+### 印证 / 冲突（第 45 轮）
+
+- **★ 三方印证（最高价值）**：K345 把 P18 的本机 `dmd` 量化、HF 社区讨论、Fizgig 第三方产品默认行为串成同一结论 `lcm ≡ dmd`，且都指向「比 euler 更少纹理麻点/更干净」——这是本实验室少数「本机量化 + 社区 + 商业产品」三方独立同向的判据。
+- **不冲突**：Fizgig「repair broken LoRA」与本实验室「拒载位」是**不同层**（数值强度 vs 结构合法性）；K344 已明确不可混同，避免把它误读成「本机加载问题有解」。
+- **呼应第 4 轮 12.3 / 第 13 轮 13.9**：K345 再次受「换采样器 = 换轨迹」约束，LCM 更干净 ≠ 同场景画质提升。
+
+### 本轮实验（第 45 轮）
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0）。** 理由：① 本轮核心增量 K345 是**已测结论（P18）的第三方印证**，P18 已给出 −12.82% 量化证据，无需重跑；② Fizgig / comfyui-h3-master-extender 均为 CUDA/ComfyUI 侧，本机无对应运行时；③ 按 SOP 时间纪律优先保证两份报告 + 轮次 + sync 闭环。
+
+### 坑（第 45 轮）
+
+- **坑①（复现，curl 直连受限）**`curl -sL raw.githubusercontent.com/...` 返回 exit 35（SSL connect）⇒ 改用 WebFetch 取全文。⇒ **纪律：raw.githubusercontent 在本沙箱 curl 不通时用 WebFetch；README 全文 49 KB 时 WebFetch 只回前 15 KB，需用聚焦 prompt 指定「搜全文某主题并逐字引用」才能拿到后半段。**
+- **坑②（去重护栏生效）**`v1.3`/`Turbo Fusion`/`lite_r32` 命中 5–7 处 ⇒ 前轮已固化，本轮只登记 PR #63 这一零命中的真实增量，未重复写版本清单。
+- **坑③（时效快照复查）**上游 star/issue/commit 逐字段与 9 分钟前第 44 轮一致 ⇒ 印证 SOP「静默是时效快照须按日复查，但同日相邻轮次可只记零变化」。
+
+### 下一步（第 45 轮）
+
+- **P83（新，★★ 中，登记不下载）「Fizgig LoRA 后处理工具链」**：本机可低成本做的是**移植其 Profiler 思路**——对已下载的 H3 LoRA 出逐块 identity/style/detail 报告（纯读权重头，无需 GPU），与本机现有 `_skipped`/绑定诊断互补；Repair/Extract 需 CUDA 训练侧，本机不做。
+- **P84（新，★★ 中）「H3-Image LCM vs Euler 本机复现」**：若未来磁盘/权重允许（H3-Image ≈135 GB），用 `diffusion-sampler-select` iport 3 的 `lcm`（→`dmd`）复现 Fizgig 9.7.3 的皮肤/手/脸改善；video 侧 P18 已证，Image 侧待验。
+- **P85（新，★ 低）「two-pass PDD」**：comfyui-h3-master-extender 的两段式 PDD 布局，本机 PDD stage 已有但「two-pass」零命中，若后续要复现需先读其源码确认是否只是 K94 规约的两次串联。
+- **优先级不变**：P78（AdaLN 诊断粒度）仍最高；P82（CodecOPSD）待 ≥48 GB CUDA；本轮新增 P83/P84/P85 均登记不下载。
