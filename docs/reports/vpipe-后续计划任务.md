@@ -1,7 +1,7 @@
 # vpipe 后续计划任务清单
 
 > 基于 GitHub `tgo-app-dev/vpipe`（**当前基线 `main` @ `41a694a2`，2026-11-26 23:20，122 文件 +28663/−418 行**；已装 App `0.1 (9db5dd7*0)` 与本地源码树（`d72c22f` / 11-20）均落后；上游 12 日静默于 11-26 打破，详见第 37 轮；上一基线 `a6a1f53`（11-23，85 文件 +17617 行））；早期基线 `4dc36b7`（11-16）/ `33cda00` 见历史轮次。官方 `docs/MINIMAX-H3-zh-cn.md`（+ 英文版 `docs/MINIMAX-H3.md` 249 KB）、官方 release、issue（**至少 59 条**），以及 YouTube/社区实测资料整理
-> 生成时间：2026-11-14 · **最近更新：2026-11-29 06:30（第 43 轮 · 上游第 7 日静默（`pushed_at` 仍 `11-26T23:20`，≈137 h；**`pushed_at` 与 `updated_at` 双双连续两日未动**，`updated_at` 仍 `11-28T14:25Z`；277 star / 28 fork / PR=0，release v0.1.110 落后 28 天）＋ **★★★「pruned 单文件必无前缀」被推翻**（`Jx2567` 件带 `model.diffusion_model.` 前缀且同为 pruned int8 ConvRot；`comfy_saved` 源码是 `||` 被从样本反推成 `&&`）＋ **★★★ 新拒载位 AdaLN weight/bias dtype 不配对**（BF16 `[96768,8]` + F16 `[96768]`，响亮失败）＋ **★★★ 同键集两件唯一差异是 55 处 dtype（51 处正是 AdaLN）**（`haipv0203` 件 F16/F16 ⇒ 可读）＋ **★★ 第 8 种量化声明 `runtime_mixed`（同一事实三处声明，本机只读一处）** ＋ **★★ `graviton` 对角能量 overlay（`rank=-1`，不是 LoRA）** ＋ **★ VAE 侧组大小亦不统一（256 vs fast-VAE 的 64）** ＋ **★ sd.cpp issue `closed` ≠ 已实现**）。**
+> 生成时间：2026-11-14 · **最近更新：2026-12-01 01:09（第 44 轮 · 上游第 12 日静默（star 275→280）＋ ★★★ CodecOPSD-H3（arXiv:2611.31184，11-23）首条「动条件 token 序列而非采样器/量化」的加速家族＋ ★★★ 本机判决「LoRA 字节认（diffusers target 同构 + transformer_ref 已识别）、剪枝预处理器零支持（grep 零命中）」＋ 作者自报 8.4×/66% token 非本机复现 ⇒ 登记 P82）＋ TaoMate/Wuli/Sakura 生态登记）。**
 > 上一轮（第 42 轮 · 2026-11-29 04:30 · 上游第 6 日静默 ＋ 拒载「最外层」在第一层（`_class_name` 第 4 种拼写）＋ 第 6 种 AdaLN 形态 `.folded_bias` ＋ 「曲线表改名 ⇒ `pruned()` 失效」＋ GGUF 第 7 种量化形态 ＋ PixelHead 直出像素 ＋ 仓别名）
 > 机器：Mac mini M5 Pro / 24 GB / 15 核 / macOS 27.2
 
@@ -32,6 +32,7 @@
 | **第 26 轮 · 2026-11-24 06:30 夜间知识同步（P39 无头 CLI 首次跑完整链路）** | ✅ **完成（P39 实测第 5 次成功：检索→固化→报告→sync→release 全链路在无头 CLI 内闭环；04:30 槽第 4 次实测因流中断失败，兜底正确不推进）** | 上游第 2 日静默（HEAD a6a1f53、release v0.1.110 落后 22 天、issue 14 全开、PR=0）。K148（静默复核）；K149（★a6a1f53 行数口径冲突 19494 vs 17617）；K150（权重仓 1.79M 下载/75.8 GB/8 天未更新→无 v1.4）；K151（★★4 步全版本字节同构→v1.3 可原槽 A/B）；K152（★★社区「4 步不够」口径，与本机静态夹具冲突）；K153（★★DWD 原论文 arXiv 2611.22287：warping −23%、FID 1.55→1.43）；K154（★★★P39 04:30 失败/06:30 成功的对照实证）。详见报告 18.35 节 |
 | **第 25 轮 · 2026-11-24 00:06（用户手动触发 00:30 槽失败 → 主对话代跑）** | ✅ **完成（★★★ 首次 daemon.log 级坐实「会话空壳/unknown_interrupted」根因：非配置/非脚本错，是自动化会话被主对话抢占中断；force→检索→固化→sync→release 全链路代跑闭环）** | 上游静默约 14h（HEAD a6a1f53、release v0.1.110、issue 14 全开零回复、PR=0）。K139（会话空壳日志实证）；K140 FlashGen 4-step LoRA（VSD rank64+base_schedule）；K141 Character Swap LoRA V1.5；K142 Turbo 三档耗时+双 shift 印证；K143 vLLM 双分区（本机不采信）。K140–143 社区二手待复现。详见报告 18.29 节 |
 | **第 24 轮 · 2026-11-23 23:55（4 槽立即运行/自动运行可执行化 + 逐个测试 + 用户修正去重）** | ✅ **完成（★★★ nightly_guard.sh：判断逻辑从 prompt 文本升级为可执行+可测；4 槽 × 4 场景测试全通过；★ 23:55 按用户要求去掉「今天已跑跳过」，点击/到点均执行）** | 上游静默约 6h（HEAD a6a1f53）、release v0.1.110。K136/K137（issue #59 RelayVSR_X2 原生 2× 未合入）、K138（守卫脚本）。**修正后语义**：4 槽独立执行，仅并发锁(exit=11)拒绝，否则 check/force 都 RUN(0)；last_run 仅审计。修两处 bash 坑。详见报告 18.27 + 18.28 节 |
+| **第 44 轮 · 2026-12-01 01:09 夜间知识同步（02:30 槽）** | ✅ **完成（★★★ CodecOPSD-H3 条件 token 剪枝家族 + 本机「字节认/机制不认」判决）** | 检索 11 类源（GitHub API ×4 + arXiv 原文 + 深度解读 + HF 镜像读头 + HF tree/Space + ComfyUI Wiki ×2 + 社区生态 ×3 + 本机源码树 + 去重）。**增量 K337–K343**：CodecOPSD 用 H.264 运动矢量/残差砍条件 token（每 token 32×32×8 帧）+ on-policy 自蒸馏，与 σ 轨迹/量化正交（K337）；作者自报砍 66% token / 2× / KV−73% / 旗舰 8.4×（非本机复现，K338）；★★★ 本机判决 LoRA 字节认（`model-catalog.cc:2870` target 同构、`transformer_ref` 已识别）、剪枝预处理器零支持（`grep codecopsd|token_prun` = 0）、需 48–80 GB CUDA（K339）；激进剪枝代价（K340）；上游第 12 日静默 star 275→280（K341）；TaoMate 已 catalog / Wuli Turbo / Sakura GGUF 生态登记（K342/K343）。**实验**：无（预处理器缺席 + 无 CUDA，不可复现）。详见报告第 **18.54** 节 |
 | **第 23 轮 · 2026-11-23 23:20（04:30 槽故障诊断后手动补跑）** | ✅ **完成（★★★ 上游 a6a1f53 重大增量 +17617 行：vpipe 原生 pi-H3 2/4 步适配器 + DWD 免解码 + LoRA 训练）** | 04:30/00:30 槽今天未触发（会话空壳/无文件，非配置错误=本机调度架构限制）→ 手动补跑。增量 K127–K135：HEAD d347808→a6a1f53（11-23 17:54）；pi-H3 适配器原生进主仓（K128）；DWD 落地 f32 0.0053（K129）；train-lora + 调制表折叠 26GB→174MB（K130/K131）；Dials（K132）；三处内存记账修正（K133）；8 条新流水线（K134）；release 仍 v0.1.110 差距扩大（K135）。**★★★ 推翻 K121**（「上游零迹象」寿命仅 1 天）。详见报告 18.26 节 |
 | **2026-11-23 21:23 续作（768p Negative + RelayVSR 保真重制）** | ✅ **完成** | 768p 重生成换场景且同尺度清晰度 −32.6%（K123，不交付）→ RelayVSR 2× 保真重制 960p（16.6s，锐度×2.7，同场景，K124，交付）→ ★★★ P33 判据重大修订：周期脉动源片固有非超分引入（K125/K126），绝对阈值作废改比值判据。详见报告 18.25 节 |
 | **第 22 轮 · 2026-11-22 10:38 夜间知识同步（手动触发·双槽位精简后验证轮）** | ✅ **完成（★★★ pi-H3 权重按承诺窗口发布：2/4 步 + 免 VAE 解码器 DWD；上游 vpipe 完全静默）** | 检索 6 类源（GitHub API ×5 含 PR search 复核 + HF 模型页全文 + ComfyUI-piFlow changelog + ModelScope API + WebSearch ×4）。**增量**：① **K117 pi-H3 已开源**（Lakonik/pi-H3，11-21，4 适配器 + INT8 ConvRot，继承 H3 社区许可）；② K118 ComfyUI-piFlow v1.4.0 支持 + 作者警示 Comfy 路线质量劣于 diffusers；③ K119 LakonLab v0.3.0 + 3090 实测基准（768p 5s=38.5s@2步INT8）；④ K120 Suno H3Move 上线 + H3 生态规模量化（100 天 1400+ 衍生 / 1.4 亿次下载）；⑤ K121 上游零增量（HEAD d347808 / PR=0）；⑥ K122 ModelScope 基线维持。**实验**：无（pi-H3 复现需 LakonLab 栈，登记待验证）。详见报告第 **18.24** 节 |
@@ -49,6 +50,12 @@
 | **第 9 轮 · 2026-11-19 20:55 夜间知识同步** | ✅ **完成（SLA 生态发现 + vpipe 适配缺口确认 + 上游静默期确认）** | 检索 8 源。**增量**：① 发现 SLA (Sparse-Linear Attention) 4步 768p 路线；② 确认 vpipe 暂无 SLA 算子；③ SiliconFlow API 确认忽略 negative_prompt。**实验**：无。详见报告第 **18.9** 节 |
 | **第 8 轮 · 2026-11-18 23:50 夜间知识同步** | ✅ **完成（vpipe 支持 DiT 分布式运行 + H3 索引修复 + PDD 规约固化）** | 检索 5 源。**增量**：① vpipe 支持多 Mac 拆分 DiT 推理；② 修复 150k+ 行长序列索引溢出；③ PDD 采样器必须固定 euler/CFG 1.0；④ lightx2v 768p 官方 shift 修正为 6.0/3.0。**实验**：无。详见报告第 **18.8** 节 |
 | **第 6 轮 · 2026-11-18 12:56 夜间知识同步（P22 判决，原误标为第 8 轮 23:50，2026-11-27 校正）** | ✅ **完成（★★★ P22 判决：FlashVSR 原生 Metal 4× 超分真机跑通 + 「它是细节生成器，不是保真放大器」）** | 检索 **18 类源**（GitHub API × 5：commits/releases/**issues+PR**/**branches**/**owner 全部仓库** + ModelScope API × 2 + **本地源码 × 5**：`flashvsr-model-config-stage.cc` / `flashvsr-src-encoder-stage.cc` / `flashvsr-family.h` / `model-registry.cc` / `flashvsr-src-encoder` + 上游官方文档 × 2（`platform.minimax.io` 模型页 + self-host 指南）+ SiliconFlow 公告 + 社区 × 10）。**上游仍零增量**（HEAD `4dc36b7` / release v0.1.110 / 31 issue / **0 PR** / **1 branch** / #55 开放 30 天 0 评论）；ModelScope `lightx2v/Minimax-h3-Turbo` 仍 31 文件 / 26 safetensors。**★ 四个关键增量**：① **★ P22 判决（见下）**；② **★ MiniMax H3 Max = fal.ai 托管、权重未开源**（官方模型页 + 3 源印证）→ 「生态有」但只有托管形态；③ **★ SiliconFlow 2026-11-10 上线 MiniMax-H3 官方 API**（`duration` 5–15 s / `resolution` 480p|768p / `images` 用 `role`），且 **`negative_prompt` / `image_size` 传入不报错但被忽略** → **跨生态印证「静默失效」是通病，不是 vpipe 专利**；④ **★ 官方 self-host 指南明写 H3 部署基线「excludes H3-Context-IR and the complete 2K Workflow」** → **第 1 轮「2K 未开源」是官方口径，不是本实验室的悲观**。**实验（P22 · FlashVSR v1.1，25 帧 / 1280×768 / 45.5 s）**：**★ 本实验室第一次真机跑通上游自带原生 Metal 视频超分**（拖了 3 轮，本轮磁盘回升到 32 GiB 才解锁）。**★ 三条量化判决**：**① 它确实生成了插值给不出的细节**（纹理量 13.00 → 163.80 = **12.6×** / +1160%，且纹理/噪点比 153.7 **高于**真值 144.3 → 是结构化毛发纹理不是噪点）；**② 但它不是「还原」而是「编造」**（对原始 768p 的 SSIM **比纯插值低 0.0506**、PSNR **低 4.05 dB**；真值纹理量的 **1.76×** 就是编造量）；**③ 代价是时序不稳**（frame diff **+37.4%**，HF jitter 0.3066→0.3410，**比真值本身还高 6.1%**）。**★ 复现性判决**：`framemd5` **不同**（不逐位相同）但**指标漂移 ≈ 0**（+0.02%/0.00%/+0.01%/−0.00%）—— 原因：**flashvsr 家族的 sampler/scheduler/negative 全部惰性** → **`autotune` 无可调对象、日志无回显** → **修订第 3 轮 11.1 的适用范围**。**★ LFM3-VL 复核**：Q1场景 ✅ / Q2 纹理粗判 **❌ 说反了**（已知缺陷 ② 再现）/ Q3 1:1 判读 ✅ **正确指出「原图里没有的、像 AI 编造的纹理」** / Q4 运动漏检。详见报告第 **18.6** 节 |
+
+### 待验证登记（第 44 轮 · 2026-12-01 01:09 更新）
+
+| 任务 | 优先级 | 前置 | 说明 |
+|---|---|---|---|
+| **P82 ★★★ 「CodecOPSD 条件 token 剪枝」登记不下载（新，中）** | 中（本机当前不可复现） | ⛔ 需 ≥48 GB CUDA + 剪枝预处理器 | **K337–K340**：LoRA 字节认（`config` rank/alpha 128、`transformer_ref`、6 个 diffusers target 同构）但本机 `grep codecopsd|token_prun` 零命中 ⇒ 无预处理器；官方 benchmark 需 48–80 GB GPU（本机 24 GB 无 CUDA）。若未来有 CUDA 机，按 `Kiteretsu77/CodecOPSD` + `HikariDawn/CodecOPSD-H3-Ref2VA` 复现旗舰 case；本机侧可先做「纯 LoRA 挂载 vs 基线」对照确认扰动判断，但优先级低于 P78/P79 |
 
 ### 待验证登记（第 43 轮 · 2026-11-29 06:30 更新）
 
@@ -122,6 +129,19 @@
 | **P31 sgm_uniform/beta 网格 vs 默认 5s 片实测** | 中 | 无 | P28 只测了静态夹具；动态场景的 σ 细扰是否同场景待验 |
 | ~~**P33 RelayVSR 接缝周期判据定标**~~ → **已完成（18.25）：判据重大修订** | — | — | ★★★ 124 帧原片本身 peak_excess 1.970/f_ratio 4.331 **强于**超分片 1.921/3.562（同 peak_k=11）→ 脉动是源片固有非超分接缝，推翻 K104 归因。绝对阈值作废，判据改为超分/原片比值（强制加原片对照臂）；本轮比值 0.82<1 无超分脉动。 |
 | **P35 768p 重生成高清化 Negative 复盘** | 低 | 无 | K123 已定论「重生成高分辨率 + 恒定码率 = 更糊且换场景」；高清化统一走 RelayVSR 2×（K124）。本项仅条目留存，无需实验 |
+
+## 每日知识增量（2026-12-01 01:09 · 第 44 轮）
+
+> 本节由夜间自动任务累积写入（**只追加**）。完整版见 `vpipe-daily-knowledge.md` 第 44 轮；主报告对应第 **18.54** 节。检索窗口 01:09–01:30（约 21 min），0 下载。
+
+| 编号 | 知识 | 来源/日期 | 对既有结论的影响 |
+|---|---|---|---|
+| **K337** | ★★★ CodecOPSD-H3（arXiv:2611.31184，11-23，Adobe Research+UVA）：H.264 运动矢量/残差砍条件 token（每 token 32×32×8 帧）+ on-policy 自蒸馏，与 σ 轨迹/量化正交 | arXiv + 项目页 + GitHub | **加速路线图谱新增「输入侧」分支**，不与第 3/4/13 轮换场景结论冲突 |
+| **K338** | 作者自报砍 66% token / denoise 2× / KV−73% / 旗舰 8.4×（非第三方） | 项目页/论文 11-23 | 只登记待验证，不写进本机能力表 |
+| **K339** | ★★★ 本机判决：LoRA 字节认（`model-catalog.cc:2870` target 同构 + `transformer_ref` 已识别）但剪枝预处理器零支持 + 需 48–80 GB CUDA | 本机源码树 + HF 镜像权重头 | **新判据维度「字节认/机制不认」**，是 10.2「字段静默丢弃」的更彻底一层（整 stage 缺席） |
+| **K340** | 激进剪枝代价：静态图可砍 70–90%，快速微表情/小文字需少砍保 identity | 作者自标 | 保真/细节权衡的新轴，呼应第 6 轮 14.1 双口径 |
+| **K341** | 上游第 12 日静默，`pushed_at 11-26T23:20`、`updated_at 11-30T16:50`（纯 star 275→280）、release 落后 30 天 | GitHub API | 静默是时效快照，继续按日复查 |
+| **K342/K343** | TaoMate-H3 本机 catalog 已有（印证 K299）；Wuli Turbo 8 步 Ref2VA；Sakura sd.cpp 剪枝 GGUF（无文本编码器） | 本机源码 + ModelScope + 社区 | 生态扩张登记，非本机新能力 |
 
 ## 每日知识增量（2026-11-29 06:30 · 第 43 轮）
 

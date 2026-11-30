@@ -902,3 +902,35 @@ README 自报（**待复现，社区单源**）：16 GB M4 Air / 1024² / 6 步 
 - `#1951`（Ref2VA 参考视频分辨率 + 分块尾接续）/ `#1952`（参考图作为 `<Picture N>` 喂 Qwen TE）**于 2026-11-28T13:46 / 13:49Z closed**，但 11-27→11-28 的 12 条提交**无一涉及** ⇒ 疑 wontfix/stale-close。
 - `#2440`（H3 AV continuation **DGL 脚本**，`docs/dgl/minimax_h3/`）**仍 open**，自述 supersedes `#2414`（已 closed）。
 - ⚠️ **issue `closed` ≠ 能力已实现**。追更必须指到 commit sha。
+
+---
+
+## 第 44 轮新增（2026-12-01 01:09 · CodecOPSD 条件 token 剪枝家族）
+
+### ★★★ CodecOPSD：第一条「动条件 token 序列、不动采样器/量化」的加速路线
+
+来源：arXiv:2611.31184（2026-11-23 提交，Boyang Wang / Kevin Blackburn-Matzen / Oindrila Saha / Matheus Gadelha / Zezhou Cheng，Adobe Research + University of Virginia）；项目页 `kiteretsu77.github.io/CodecOPSD_website/`；代码 `github.com/Kiteretsu77/CodecOPSD`；权重 `HikariDawn/CodecOPSD-H3-Ref2VA` / `-H3-Image`。
+
+- **机制（与本机全部已测加速路线正交）**：不是换采样器（P18）、不是换 shift/σ 网格（第 3/4/13 轮）、不是量化权重（P39–P44），而是**砍掉喂进 transformer 的冗余参考 token**。经典 H.264 编码的 I/P 帧**运动矢量 + 残差**被映射到 3D VAE token（**每 token = 32×32 px × 8 帧**），每个 token 得 motion score + residual score；两种丢弃模式：①「双低即丢」（几乎无运动无新细节，自适应丢率）；②「按 motion+residual 能量排序丢最低」（固定预算）。
+- **剪枝开销**：6 CPU 核 **1.13 s/case**，与 VAE/文本编码并行；对比 DINO-attention 23.8 s / saliency 75 s（GPU）。
+- **on-policy 自蒸馏（OPSD）**：单纯 SFT 在剪枝条件上有可见 gap → student 只看保留 token、teacher（冻结 base）看全部（含被丢的「特权信息」），student 逐步生成时在早期去噪步对齐 teacher 的全量预测；LoRA 只加在**条件 token 的 projections**，不加在 noisy latent 或 VLM token。推理时 teacher 移除，student 单独跑。
+- **规模/收益（作者自报，非本机复现）**：自家 16 条件模态模型平均砍 **66%** 条件 token、denoise **2×**、KV cache 最多 **−73%**。旗舰 case（项目页）：768p/243f、2 图 +3 视频、Pika H3 Flex 6 步 @B200 → 232,064→24,153 token（−90%）、denoise 1013→121 s（**8.4×**）；第二 case 768p/124f @H200 6.8×。盲测 20 人 384 回答：条件跟随 92% / 画质 88% 判 equal-or-better。VBench 无感知分移动 >1.0。
+- **配套件**：`CodecOPSD-H3-Image`（H3-Image 多参考静图，约砍 65% token / ~2×）；Cosmos 3 Nano / Qwen-Image 2.1 / FLUX 3 Klein 版「coming soon」。
+
+### ★★★ 本机判决：LoRA 字节认，但剪枝预处理器零支持
+
+- **权重头（零下载，hf-mirror resolve 拿到全文）**：`config.json` = `{"model":"CodecOPSD-H3-Ref2VA","base_model":"MiniMaxAI/MiniMax-H3","base_model_revision":"42ed227ee7df40d41602854ae760620d6eb651fe","base_transformer":"transformer_ref","lora_file":"codecopsd_minimax_h3_ref2va.safetensors","lora_rank":128,"lora_alpha":128.0,"lora_targets":["attn.to_q","attn.to_k","attn.to_v","attn.to_out.0","ff.net.0.proj","ff.net.2"],"dtype":"float32","version":"1.0"}`；safetensors **2.62 GB**，仓库 3.23 GB（HF tree：2.62 GB 权重 + 13 kB README + config 435 B + LICENSE/NOTICE/.gitattributes）。
+- **字节层「认」**：本机源码树 `d72c22f` 的 `stages/model-catalog.cc:2870` 注释明写 lightx2v Turbo 的 diffusers 分解就是「to_q/to_k/to_v + ff.net.0.proj（value-first）、`.lora_A.default.weight`、metadata 单 alpha」，与 CodecOPSD 的 6 个 target **逐项同构**；`MetalMiniMaxH3Transformer::bind_lora_` 的 split→fused 转换逐张量验证过。`transformer_ref` 在 `model-detect.cc` / `model-catalog.cc:2775,3090` / `metal-minimax-h3-transformer.*` 均为已识别分区名。
+- **机制层「不认」**：`grep -ri "codecopsd\|token_prun\|condition_lora"` 在本机 `stages/ generative-models/ docs/` **零命中** ⇒ **没有参考 token 剪枝预处理器**；ComfyUI 也无节点，剪枝步骤在 transformer 之前，单纯 `LoraLoaderModelOnly` 复现不了官方数字。⇒ 即便把 LoRA 挂上去，也只是「无剪枝条件下的 rank128 权重扰动」，**不是** CodecOPSD。
+- **硬件门槛**：基础权重 + **48–80 GB GPU**（最重灰盒 H200/B200）；本机 24 GB 统一内存 + 无 CUDA ⇒ 官方 benchmark **本机不可复现**。许可：MiniMax H3 Community License Agreement。
+- **激进剪枝的代价（作者自标）**：静态图/慢平移灰盒可干净砍 70–90%；快速面部微表情、逐帧变化的小文字要少砍以保 identity token。90% 砍法对具体镜头的行为论文 aggregate 未回答。
+
+### 生态登记（本轮检索到，非本机能力）
+
+- `TaoLiveAIGC/TaoMate-H3`：阿里 TaoLive AIGC 三步流式 T2AV/FL2AV/Ref2AV；TaoMate-R1（11-10）开/续 LoRA 双适配器；本机 `model-catalog.cc:2860` **已 catalog**（`TaoMate 3-step streaming T2AV`，`model_type=minimax-h3-lora`，parent `minimax-h3-fl2va`）⇒ 印证第 39 轮 K299 的「字节认」。
+- `Wuli-Art/MiniMax-H3-Turbo`（ModelScope，123.54 GB，11-12 更新）：8 步 Ref2VA + 4/6/8 步 T2VA/FL2VA；6/8 步存完整 Diffusers Transformer，4 步是轻量适配器。
+- `Sakura-MiniMax-H3-GGUF`：stable-diffusion.cpp 工具链转换的剪枝 FL2VA 去噪器 Q4_K_M 11.71 GiB → Q8_0 19.94 GiB；sd-cli 验证路径，ComfyUI 需社区 GGUF 加载器 fork；**不含文本编码器**（Qwen3-VL-32B GGUF 另取）。
+
+### 上游状态（第 12 日静默，star 续涨）
+
+- `pushed_at` 仍 `2026-11-26T23:20:21Z`（HEAD `41a694a2`），`updated_at` 跳到 `2026-11-30T16:50:54Z`（纯 star 跳动，275→280，workbench 侧读到 280）。release 仍 v0.1.110（11-01，落后 30 天）。issue #55/#56/#58/#59 全 open 零评论，#57 closed（5 评论）。

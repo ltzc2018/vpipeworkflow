@@ -3202,3 +3202,21 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **P59（优先度上调）**：sd.cpp 的 H3 面**从「零增量」变成「有动作但方向存疑」**（K335）：`#1951/#1952` 关闭无对应提交 ⇒ **`#2440`（AV continuation DGL）成为唯一在推进的 H3 项**，它走的是 **DGL 脚本**而非 CLI flag ⇒ 与本机 `doc/` 管线形态可对照。**追更时优先看 `docs/dgl/minimax_h3/`。**
 - **P43（仍未建）`safetensors-peek.py`**：本轮又手写 **5 次**读头。**第二十一项需求**：**量化声明三源读取**（`.comfy_quant` / `_quantization_metadata` / `quantization.bits`）+ **不一致即报警**；**第二十二项需求**：**AdaLN 三查诊断**（dtype 相等 / 拼写 / 曲线表名）。
 - **SOP（仍未改）**：累计 **49 条**待写入（本轮新增 5 条：源码里看 `||` 还是 `&&` / dtype 日志粒度不足要自读 / header 大小与张量数无关 / gated 403 要标注结构未知 / issue closed ≠ 已实现）。
+
+## 第 44 轮（2026-12-01 01:09 · 上游第 12 日静默（star 275→280）+ ★★★ CodecOPSD-H3 首条「动条件 token 序列而非采样器/量化」的加速家族 + ★★★ 本机判决「LoRA 字节认、剪枝预处理器零支持」+ TaoMate/Wuli/Sakura 生态登记）
+
+> 编号 K337–K343。主报告对应第 **18.54** 节。检索窗口 01:09–01:30，0 下载（hf-mirror resolve 读 config 全文，Range 读头 0 字节后转镜像），实际流量 < 100 KB。
+
+- **K337 ★★★ CodecOPSD-H3（arXiv:2611.31184，11-23，Adobe Research + UVA）——加速路线从「改 σ 轨迹/量化权重」扩展到「砍条件 token」**。机制：H.264 的 I/P 帧运动矢量 + 残差映射到 3D VAE token（每 token = 32×32 px × 8 帧），给每个 token 打 motion/residual 分，按「双低即丢」或「按能量排序丢最低」裁剪；6 CPU 核 1.13 s/case（对比 DINO-attn 23.8 s / saliency 75 s GPU）。配 on-policy 自蒸馏（student 看保留 token、teacher 冻结看全部、早期去噪步对齐）。与本机已测加速（P18 采样器 / 换 shift / P39–44 量化）**正交**。来源：`arxiv.org/abs/2611.31184` + `kiteretsu77.github.io/CodecOPSD_website/` + `github.com/Kiteretsu77/CodecOPSD`。**与第 3/4/13 轮结论不冲突**（那些是「换 σ 轨迹 = 换场景」，本条不动 σ）。
+- **K338 ★★★ 收益数据（作者自报，非本机复现，不可当本机结论）**：自家 16 条件模态平均砍 66% token / denoise 2× / KV cache −73%；旗舰 768p/243f + 2 图 3 视频 @Pika-Flex-6step/B200：232064→24153 token（−90%）、1013→121 s（8.4×）；盲测 384 回答条件跟随 92% / 画质 88% equal-or-better。**纪律**：这是论文/项目页数字，非第三方，本机 0 复现 ⇒ 登记为「待验证」，不得写进本机能力表。
+- **K339 ★★★ 本机判决：LoRA 字节认、预处理器零支持（本轮最高价值）**。权重 config（hf-mirror 全文）：`base_transformer=transformer_ref`、`lora_rank=alpha=128`、`dtype=float32`、target = `attn.to_q/k/v/to_out.0` + `ff.net.0.proj/2`（6 项），safetensors 2.62 GB。**认**：本机 `model-catalog.cc:2870` 明写 lightx2v 的 diffusers 分解就是同一组 target（value-first、`lora_A.default.weight`、metadata 单 alpha），`bind_lora_` 逐张量验证过；`transformer_ref` 是 `model-detect.cc`/`model-catalog.cc:2775,3090` 已识别分区名。**不认**：`grep -ri codecopsd|token_prun|condition_lora` 在 `stages/ generative-models/ docs/` **零命中** ⇒ 无剪枝预处理器；ComfyUI 无节点，光换 LoRALoader 复现不了数字。⇒ **rank128 权重挂上去只是「无剪枝条件的权重扰动」，不是 CodecOPSD**。硬件 48–80 GB GPU（本机 24 GB 无 CUDA ⇒ benchmark 不可复现）。许可 MiniMax H3 Community License。
+- **K340 ★★ 激进剪枝的代价（作者自标）**：静态图/慢平移灰盒可干净砍 70–90%，快速面部微表情/逐帧小文字需少砍保 identity token；90% 砍法对具体镜头的行为论文 aggregate 未回答。与第 6 轮 14.1「生成式处理双口径」同族——只是这次权衡轴是 token 预算而非保真/细节。
+- **K341 ★ 上游第 12 日静默 + star 续涨**：`pushed_at` 仍 `2026-11-26T23:20:21Z`（HEAD `41a694a2`），`updated_at` 到 `2026-11-30T16:50:54Z`（纯 star，275→280 / workbench 读 280）；release v0.1.110（11-01，落后 30 天）。issue #55/#56/#58/#59 open 零评论，#57 closed（5 评论）。**静默是时效快照，第 37 轮已证伪过一次「零迹象」，继续按日复查。**
+- **K342 ★ 生态登记：TaoMate-H3 已在本机 catalog**：`TaoLiveAIGC/TaoMate-H3`（阿里 TaoLive AIGC）三步流式 T2AV/FL2AV/Ref2AV，TaoMate-R1（11-10）开/续 LoRA 双适配器；本机 `model-catalog.cc:2860` 已 catalog（`TaoMate 3-step streaming T2AV`，parent `minimax-h3-fl2va`）⇒ 印证第 39 轮 K299「字节认」。
+- **K343 ★ 生态登记：Wuli Turbo + Sakura GGUF**：`Wuli-Art/MiniMax-H3-Turbo`（ModelScope 123.54 GB，11-12）8 步 Ref2VA + 4/6/8 步 T2VA/FL2VA；`Sakura-MiniMax-H3-GGUF`（sd.cpp 工具链转换剪枝 FL2VA，Q4_K_M 11.71 GiB→Q8_0 19.94 GiB，sd-cli 验证路径，**不含文本编码器**）。
+
+### 待验证 / 看板增量（第 44 轮）
+
+- **P82（新，★★★ 中，登记不下载）「CodecOPSD 条件 token 剪枝」**：本机 LoRA 字节认但缺预处理器 + 需 48–80 GB CUDA ⇒ **本机当前不可复现**。若未来有 ≥48 GB CUDA 机，按 `github.com/Kiteretsu77/CodecOPSD` + `HikariDawn/CodecOPSD-H3-Ref2VA` 复现旗舰 case；本机侧可先做「纯 LoRA 挂载 vs 基线」对照确认 K339 的「扰动而非 CodecOPSD」判断，但优先级低于 P78/P79。
+- **P43（仍未建）`safetensors-peek.py`**：本轮又手写 1 次读头（config 全文靠 hf-mirror，Range 直连 0 字节）⇒ **第二十三项需求**：HF 直连 0 字节时自动回退 hf-mirror / api 端点。
+- **SOP（仍未改）**：累计 **50 条**待写入（本轮新增 1 条：HF `resolve` 直连可能返回 0 字节，须切 `hf-mirror.com` 镜像再读）。

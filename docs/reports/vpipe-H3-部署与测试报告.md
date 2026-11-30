@@ -7530,3 +7530,65 @@ HEAD 仍 `41a694a2`（2026-11-26T22:40:05Z，≈137 h）；`pushed_at` 仍 `2026
 - **坑⑤（复现）gated 403 是「api 可列、resolve 全拒」**：`linkqpsfa/minimax-h3-image-edit-weights` 的 `api/models` 列出 5 个文件（含 `minimax_h3_image_pruned_int8_convrot.safetensors`），但 `resolve` 返回 **403 + 纯文本 `Access to model … is restricted`**。与 K316 `Harsha001` 同档。⇒ **gated 件必须标注「结构未知」，不得计入能力矩阵。**
 
 **结论**：本轮最大收获不是又找到一个新件，而是**发现自己前一轮的判据是从样本反推的、方向错了**。`comfy_saved` 是「或」，`held()` 是「且」——两个连接符决定了两个完全不同的结论。第 42 轮把 AdaLN 族归结为「改名」（名字层），本轮补上「不配对」（dtype 层），说明**同一族的失败位还在按「字段 → 拼写 → dtype」逐层展开，尚未到底**。下一步应是 P78（诊断粒度）而非 P79（放宽判据）——**先让失败自己说清楚，再谈修**。
+
+---
+
+### 18.54 2026-12-01 01:09 —— 第 44 轮：★★★ CodecOPSD-H3 首条「动条件 token 序列而非采样器/量化」的加速家族 + ★★★ 本机判决「LoRA 字节认、剪枝预处理器零支持」+ 上游第 12 日静默
+
+#### 18.54.1 本轮检索范围与来源清单
+
+| # | 来源 | URL | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub API 仓库元数据 | `api.github.com/repos/tgo-app-dev/vpipe` | 实时 | `pushed_at 11-26T23:20`、`updated_at 11-30T16:50`、star 280、open_issues 14、size 38535 KB |
+| 2 | GitHub API commits/releases | 同上 `/commits`、`/releases` | 实时 | HEAD 仍 `41a694a2`（11-26）；release 仍 v0.1.110（11-01） |
+| 3 | GitHub API issues | 同上 `/issues` | 实时 | #55/#56/#58/#59 open 零评论；#57 closed（5 评论） |
+| 4 | arXiv 论文 | `arxiv.org/abs/2611.31184` | 11-23 | CodecOPSD 原文，66% token / 2× denoise / −73% KV |
+| 5 | 深度解读（多源汇总） | `sloptvnews.com/codecopsd-h3-ref2va-faster-reference-video-explained` | 11-28 | 机制/硬件/许可/旗舰 benchmark 全表 |
+| 6 | HF 权重头（镜像） | `hf-mirror.com/HikariDawn/CodecOPSD-H3-Ref2VA/resolve/main/config.json` | 实时 | 拿到 config 全文（见 18.54.2） |
+| 7 | HF tree + Space 源码 | `huggingface.co/HikariDawn/.../tree/main`、`/spaces/.../inference/load.py` | 6 天前 / 22 h 前 | 权重 2.62 GB；HyperFlow-Flash 可替换 base（12–32 GB） |
+| 8 | ComfyUI Wiki 中/英 | `comfyui-wiki.com/zh/news/2026-11-23-codecopsd-h3` | 11-23 | 无 ComfyUI 节点；rank/alpha 128 FP32 LoRA 2.6 GB 对 `transformer_ref` |
+| 9 | 社区生态 | `modelscope.cn/models/Wuli-Art/MiniMax-H3-Turbo`、`github.com/TaoLiveAIGC/TaoMate-H3`、`blog.gitcode.com/...Sakura-MiniMax-H3-GGUF...` | 11-10~11-12 | 生态登记（K342/K343） |
+| 10 | 本机源码树 | `vpipe-lab/repo/vpipe` @ `d72c22f` | 本地 | `grep codecopsd|token_prun|condition_lora` = 0；`model-catalog.cc:2870/2775/3090` LoRA target + `transformer_ref` 已识别 |
+| 11 | 去重 | `grep -ri CodecOPSD/2611.31184` 全部报告 + 技能参考 | — | **零命中**（全新知识）；TaoMate 已有 5 处命中（仅登记不重写） |
+
+#### 18.54.2 新增知识
+
+1. **K337 ★★★ CodecOPSD-H3（arXiv:2611.31184）**：Adobe Research + UVA，11-23。第一条把加速对象从「采样器 / σ 轨迹 / 权重量化」换成**输入给 transformer 的条件 token 序列本身**的路线。H.264 I/P 帧运动矢量 + 残差 → 3D VAE token（每 token = 32×32 px × 8 帧）→ motion/residual 打分 → 双低即丢 / 按能量排序丢最低。配 on-policy 自蒸馏（student 只看保留 token，teacher 冻结 base 看全部，早期去噪步对齐）。LoRA 只加在条件 token projections。
+2. **K338 ★★★ 收益（作者自报）**：自家 16 模态砍 66% token / denoise 2× / KV −73%；旗舰 768p/243f + 2 图 3 视频 @B200 砍 90% token、8.4×；盲测 92%/88% equal-or-better。**本机 0 复现，登记待验证**。
+3. **K339 ★★★ 本机判决（本轮最高价值）**：
+   - config 全文（hf-mirror 读）：`base_transformer=transformer_ref`、`lora_rank=128`、`lora_alpha=128.0`、`dtype=float32`、target = `attn.to_q/k/v/to_out.0` + `ff.net.0.proj/2`；safetensors **2.62 GB**。
+   - **字节认**：本机 `model-catalog.cc:2870` 的 lightx2v diffusers 分解注释与这 6 个 target **逐项同构**（value-first、`lora_A.default.weight`、metadata 单 alpha），`bind_lora_` split→fused 逐张量验证过；`transformer_ref` 是 `model-detect.cc`/`model-catalog.cc:2775,3090` 已识别分区。
+   - **机制不认**：`grep -ri codecopsd|token_prun|condition_lora` 在 `stages/ generative-models/ docs/` **零命中**；ComfyUI 无节点，剪枝在 transformer 之前，纯 LoRALoader 复现不了。⇒ 挂上权重只是「无剪枝条件的 rank128 权重扰动」。
+   - 硬件 **48–80 GB GPU**（最重 H200/B200），本机 24 GB 统一内存 + 无 CUDA ⇒ benchmark 不可复现。许可 MiniMax H3 Community License。
+4. **K340 ★★ 激进剪枝代价（作者自标）**：静态/慢平移灰盒可砍 70–90%，快速微表情/逐帧小文字需少砍保 identity token；90% 对具体镜头的行为 aggregate 未回答。
+5. **K341 ★ 上游第 12 日静默**：`pushed_at` 仍 `11-26T23:20`、`updated_at 11-30T16:50`（纯 star 275→280）、release 落后 30 天、issue 零回应。
+6. **K342/K343 ★ 生态登记**：TaoMate-H3 本机 catalog 已有（`model-catalog.cc:2860`，印证 K299）；Wuli-Art Turbo 8 步 Ref2VA + 4/6/8 步 T2VA/FL2VA（ModelScope 123.54 GB）；Sakura-MiniMax-H3-GGUF（sd.cpp 剪枝 FL2VA Q4_K_M 11.71 GiB→Q8_0 19.94 GiB，无文本编码器）。
+
+#### 18.54.3 与既有结论的印证 / 冲突
+
+- **正交、不冲突**：第 3/4/13 轮「换 shift/采样器/σ 网格 = 换场景」讲的是 σ 轨迹；P39–P44 讲的是权重量化。CodecOPSD 两者都不动，改的是**参考序列长度**——本实验室加速路线图谱的第一条「输入侧」分支。
+- **印证 K299（TaoMate 字节认）**：`model-catalog.cc:2860` 实锤 TaoMate 已 catalog，第 39 轮判断成立。
+- **印证第 3 轮 10.2「字段不存在 = 静默丢弃」**：CodecOPSD 缺的不是 config 字段而是**整个预处理器 stage**——比 10.2 更彻底的一层「机制缺席」。
+- **呼应第 6 轮 14.1 双口径**：K340 的「砍多少 token」权衡是保真/细节权衡的新轴，仍需双口径裁决。
+
+#### 18.54.4 本轮实验
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0）。** 理由：
+1. CodecOPSD 本机 **缺预处理器 + 需 48–80 GB CUDA**（本机 24 GB 无 CUDA）⇒ benchmark 不可复现，挂权重只能验证「扰动而非 CodecOPSD」，优先级低于 P78/P79。
+2. 磁盘 38 GiB 已过 15 GiB 红线，但本轮无「零下载可跑」的新能力，按 SOP 时间纪律优先保证两份报告 + 轮次 + sync 闭环。
+3. 检索窗口 01:09–01:30（约 21 min），未超 35 min。
+
+#### 18.54.5 对技能包 / 脚本 / 流水线的修改
+
+- **技能参考**：`~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md` 追加「第 44 轮新增：CodecOPSD 条件 token 剪枝家族 + 本机判决 + 生态登记 + 上游状态」小节（安装版与实验室副本均 **95,283 B**，逐字节一致）。
+- **脚本**：本轮未改。登记 P82（CodecOPSD 待验证）、P43 第二十三项需求（HF 直连 0 字节自动回退镜像）。
+- **流水线**：本轮未改。
+
+#### 18.54.6 本轮踩的坑与结论
+
+- **坑①（新）HF `resolve` 直连返回 0 字节**：`curl -r 0-599 .../resolve/main/...safetensors` 得 `bytes:0`，WebFetch HF 也 `fetch failed` ⇒ 改用 `hf-mirror.com` 一次拿到 config 全文。⇒ **纪律：HF 直连 0 字节时立刻切镜像，不要在直连上反复试。**
+- **坑②（复现，全盘 find 卡死）**`find /Users/minichen -name ...` 跑 3 min 无输出被杀 ⇒ 改 `mdfind -name` 秒级定位。⇒ **纪律：本机全盘 find 不可用，一律 mdfind。**
+- **坑③（复现，第 4 次）githubrepo.cloud / repositorystats 的 star 与 commit 日期互相矛盾**（255 vs 280 star、Nov 11 vs 11-26 commit）⇒ 只信 GitHub API 原始字段。
+- **坑④（纪律提醒）作者自报数字 ≠ 本机结论**：8.4× 来自项目页 + 作者 benchmark，非第三方；本机 0 复现 ⇒ 只看、只登记、不写进能力表。
+
+**结论**：本轮最大收获是确认了加速路线的新维度——**「输入侧条件 token 剪枝」与本机已测的「采样器/量化」正交**，并用「字节认 / 机制不认」这对判据把它精确落位：LoRA 权重本机 loader 认（diffusers target 同构），但剪枝预处理器在本机源码树零命中 ⇒ **挂权重 ≠ CodecOPSD**。这与 P61/P44 一路下来的「字节层 vs 语义层」判据链一致，说明本实验室对「新权重件」的判定框架已稳定。下一步仍是 P78（AdaLN 诊断粒度）优先，CodecOPSD（P82）待有 ≥48 GB CUDA 环境再复现。
