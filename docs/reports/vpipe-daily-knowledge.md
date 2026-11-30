@@ -3411,3 +3411,73 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **P92（新，★ 低，登记不做）「Tela 双前缀判据」**：若要支持 Tela 族，需在 loader 加「前缀归一化」+ 三键名（`q_weight`/`w_scale`/`smooth_scale`）+ Walsh-Hadamard 逆旋转 + HSVD 分支合成；工作量等同新增一个量化族，当前只登记为第 9 族。
 - **P93（新，★ 低，登记不做）「hold map 入口」**：需给 `generate-video`（或 model-config）加 per-latent span 配置，并让 temporal RoPE 读它；本机零基础，登记为「时间轴第 6 支」。
 - **优先级**：P78（AdaLN 诊断粒度）最高；**P90 是本轮最值钱的零下载可执行项**；P86（GUIDE 三臂）/P88（VDN 实跑）仍待排期；P91 需 1 次下载但仍是最短闭环的对照实验。
+
+---
+
+## 第 49 轮（2026-12-01 04:30 · 第 49 轮：★★★ 首个 H3 稀疏 MoE FFN 改造（Agnes E8T1，只覆盖 blocks 15–34）＋ ★★★ experts 件是「纯局部覆盖件」，本机 H3 无 overlay 装配位且缺键 fail-loud（与 Tela「静默只读 25%」互补）＋ ★★ QuantFunc 补 Pika Flex 双适配器 ＋ ★★ TriPRISM 三路合并烘入 rank-8 AdaLN 曲线 ＋ ★★ Thor 双机 TP 首次逐位一致 ＋ ★ 上游第 17 日静默）
+
+> 编号 **K370–K376**。主报告对应第 **18.59** 节。检索窗口 04:30–04:41（约 11 min）。0 下载 / 0 生成，磁盘占用 0（可用 37 GiB）。`WebSearch` 连续第 10 轮 `Authentication required`，全部走 GitHub API + `hf-mirror.com` + ModelScope + 本机源码树。
+> 去重：`Agnes`/`E8T1`/`shared_e8t1`/`h3_moe`/`TriPRISM`/`canonical_t1`/`Realism Slider`/`Duo-AIPod`/`Jetson`/`dasiwaHybrid`/`flex_fl2av_adapter` **全 0 命中**；`mlp.experts` 5 命中**全在 LLM 侧**，`generative-models/minimax-h3/` 下 **0**。
+
+### 检索范围与来源
+
+| # | 源 | 端点 | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub `tgo-app-dev/vpipe` | repo / commits / releases / issues / pulls | 实时 | star **280** / fork 28 / 38,535 KB / open 14 / `pushed_at 11-26T23:20:21Z` / `updated_at 11-30T16:50:54Z` / HEAD **`41a694a2`** / release v0.1.110（落后 **30 天**）/ PR **0** |
+| 2 | ★★★ `Agnes-AI/Agnes-Video-H3-MoE` | `api/models?blobs=true` + README | 11-20（2,920 dl / 8 like） | 复合包：`FL2VA/` + `init.json` + `step-60.safetensors`（Router + rank-64/alpha-64 LoRA）+ `deploy/`；**只换 blocks 15–34 的 FFN** |
+| 3 | ★★★ `Winnougan/MiniMax-H3-MoE-Experts` | `api/models?blobs=true` + Range 读头 | 11-30（0 dl / 2 like） | 5 个 experts 件各 **≈16.86 GB**；`init.json` 27,077,867 B；`step-60.safetensors` 650,617,728 B |
+| 4 | ★★★ 该件 Range 读头 | `-r 0-7` / `-r 8-123671` | 本轮 | header **123,664 B** / **1100 tensors**（I8 360 + U8 360 + F32 380）/ `__metadata__` 10 键 / **只有 blocks.15–34，每块 55 张量，非块键 0** |
+| 5 | ★★★ `comfy_quant` 72 B | `-r <123672+115700880>-<…951>` | 本轮 | `{"format": "int8_tensorwise", "convrot": true, "convrot_groupsize": 256}` ⇒ **本机认的 int8 ConvRot 族** |
+| 6 | `Winnougan/ComfyUI-H3-MoE` + Registry `h3-moe` | repo contents / apply / convert | created 11-30T07:25 | forward = `shared(x) + experts[argmax(normalize(x)@w.T)](x)`，**top-1 无权重无 capacity**；17 GB 专家常驻系统内存；LoRA 改 15–34 块 FFN 则失效 |
+| 7 | ★★ `QuantFunc/Minimax-H3-Quantfunc-4bit` | `api/models?blobs=true` | 11-29（7,605 dl） | 新增 `flex_fl2av_adapter-qf-bf16` 1,956,183,544 + `flex_ref2av_adapter-qf-bf16` 1,956,183,552；4 个 int4 主件字节不变 |
+| 8 | ★★ `OliviaRossi/…TriPrism-TurboFusion` | `api/models?blobs=true` + README | 11-30（0 dl / 229 like） | 5 档：bf16 40.31 GB / int8 21.06 / w6a8_g32 16.07（2.289%）/ w4a8 12.63（7.315%）/ **h3tiny17b 17.17（42 块，删 [6,7,8,9,10,11,13,15]，0.914%）** |
+| 9 | ★★ `manateelazycat/MiniMax-H3-Duo-AIPod` | `api/models?blobs=true` + README | 11-30（1,974 dl） | 两台 Jetson AGX Thor / 4×25 Gbps 光口 / 序列并行；832×480×56f×20 步 = **39.14 s（采样 33.70 s）**；**像素+音频+MP4 SHA256 与单机完全一致** |
+| 10 | `lightx2v/Minimax-h3-Turbo` / `-Fusion` | 镜像 `?blobs=true` + MS `repo/files` | 11-24 | Turbo **26 sf 逐名不变**（1.85M dl / 1,257 like）；MS 31 项 = 26 sf + 5 元文件；Fusion 仍 **40 文件** |
+| 11 | LightX2V / sd.cpp 提交线 | search/commits ×2 + repo ×2 | 实时 | H3 线仍 `81ad1560`；relayvsr 仍 7 条（`8bbaabde`）；sd.cpp 无新 H3 提交（`a1e13e29`）；3,040★/220 open、8,165★/137 open |
+| 12 | 本机判定 | `model-catalog.cc:2412-2425` + `minimax-h3/*` + 行号 | 本地 `d72c22f` | catalog 原文 **"a 33B dense SINGLE-STREAM transformer"**；`minimax-h3/` 下 `grep experts` = **0**；缺键 → `fail("not in the checkpoint")`（`:1350`） |
+
+### 新增知识
+
+| 编号 | 等级 | 结论 | 来源 / 日期 | 与本机实测 |
+|---|---|---|---|---|
+| **K370** | ★★★ | **H3 首个稀疏 MoE FFN 改造，只换 20/50 块**。`Agnes-AI/Agnes-Video-H3-MoE`（11-20，**2,920 dl**）把 FL2VA **blocks 15–34** 的 FFN 换成 token 级稀疏 MoE：**1 常开共享专家（3,072）+ 8 私有专家中 top-1（各 6,144）**，活跃 **9,216** vs 稠密 **14,336（−35.7%）**；路由 = `F.normalize(x) @ router.T` → **argmax，无 softmax 权重 / 无 capacity / 无负载均衡**；作者自报活跃 **31.472B** vs 稠密 33.123B，**明确声明非 benchmark**。文件侧（Range 1100 张量）：每块 **55** 张量 = 8×6（`fc1 I8 [12288,5376]` + `weight_scale F32 [12288,1]` + `comfy_quant U8[72]` + `fc2 I8 [5376,6144]` + 二者 scale/cq）+ 共享 6（`[6144,5376]`/`[5376,3072]`）+ **`router F32 [8,5376]`**；总 16,861,190,248 B、张量 16,861,066,560、**20 块 × 843,053,328 等长**。`comfy_quant` = `int8_tensorwise + convrot + g256` ⇒ **不是第 10 个量化族** | HF 镜像 + Range 读头 04:33 | 2026-11-20 / 11-30 | **范式新、量化族旧**；与 H3-Tiny 删块正交 |
+| **K371** | ★★★ | **本机判决＝「装配范式不对」而非「判据不认」，且缺键 fail-loud**。① `model-catalog.cc:2412-2425` 定性 **"33B dense SINGLE-STREAM"**（50 块、ffn 14336）；② `minimax-h3/` 全目录 `grep experts` = **0**（`mlp.experts` 5 命中全在 qwen3/drama3/quantize）；③ `load_block_` 缺键 → `linear_` 空 → **`return fail("not in the checkpoint")`（`:1350`）**。★★★ 与第 48 轮 Tela **正好互补**：Tela 双前缀整体件会**静默只读 25%**；MoE 覆盖件**没有 blocks.0** ⇒ 本机在第一个缺失块就报错。⇒ **失败位新增第 5 类「装配范式」**，首查判据 = **文件里有没有 `blocks.0`**（无 ⇒ overlay 件；有 ⇒ 整体件）。★ 两个语义坑：`fc1` 是 `[12288,5376]` = 2×6144（fused gate\|up），`fc2` `[5376,6144]`，按稠密 14336 校验会整体失配；**`router.weight` 是 F32 孤岛**（量化件里 dtype 断层＝功能位）。三缺口：**逐 token 分支 / 局部覆盖 / 17 GB 专家记账**。⚠️ 改 15–34 块 FFN 的 LoRA（含 Turbo）**在这 20 块上静默失效** | 本机源码 + 行号 | 本地 `d72c22f` | **能力表新增格「有范式但缺装配位」** |
+| **K372** | ★★ | **QuantFunc 补发 Pika Flex 双适配器，配的是 Flex 通路不是 Turbo 通路**。`flex_fl2av_adapter-qf-bf16` **1,956,183,544 B** / `flex_ref2av_adapter-qf-bf16` **1,956,183,552 B**，尺寸落在 comfyui_bf16 档（1,956,193,000 量级），**远离** LightX2V 的 1,383,677,808（4 步）/ 1,543,291,302（8 步）。4 个 int4 主件（12,368,339,576 / 11,950,870,730）逐字节不变；新增 4 段案例 mp4。⇒ **「SVDQuant int4 基座 + Flex 6 步」是社区在配的组合**，本机从未叠测。⚠️ 是否改写 AdaLN 折叠基（K294）**未验证** | HF 镜像 blobs | 2026-11-29 | 待复现；前置（SVDQuant 本机判据层被拒，K293）未过 |
+| **K373** | ★★ | **TriPRISM 一次烘入「三路合并 + rank-8 AdaLN 曲线折叠（`canonical_t1`）+ TurboFusion 8 步 + Realism 1.5」并附 `merge_report.json`**。五档：`bf16` **40.31 GB**（FP32 rank-8 AdaLN）/ `int8_convrot` **21.06**（`int8_tensorwise` g256）/ `w6a8_g32` **16.07**（208 量化层 + INT8 token_refiner，**2.289%**，需 ComfyUI ≥ v0.45.0 / SM80+）/ `w4a8_mixed` **12.63**（`asym_w4a8_int8` g16 + 16-entry codebook，200 层，**7.315%**）/ **`h3tiny17b_int8_convrot` 17.17**（**42 块，删 `[6,7,8,9,10,11,13,15]`**，176 层，**0.914%**）。★ 三处接口：`canonical_t1` 与本机 `Config::curve_grid`（`adaln_curve_grid`，pruned 要求 `time_dim==8 && curve_grid>=2`）**同族不同折叠基**；`w6a8`/`w4a8_mixed` 本机**已判拒**（K214/K178）；**删块集与 K155 的 H3-Tiny 逐块一致** ⇒ 可升格为社区共识值 | HF 镜像 + README | 2026-11-30 | 40.31 GB 本机装不下；12.63 GB 与 Kijai 11.77 GB 是**不同件** |
+| **K374** | ★★ | **双机 H3 首次有「逐位一致」证据，但不在 Mac 上**。`manateelazycat/MiniMax-H3-Duo-AIPod`（1,974 dl）把 `GaryLauLGY/MinimaxH3-Dual-Dgx-Spark` 的双机序列并行移植到**两台 Jetson AGX Thor**，**4×25 Gbps 光口**、无 RDMA（四链路 TCP，CUDA 一致性验证）。832×480/56f/24fps/20 步：**完整 39.14 s、采样 33.70 s**（生产镜像热跑 38.23/33.84；最好三次 37.77/33.38）；冷启首请求 **222.66 s → 补 ~7 MB 驱动缓存后 91.62 s**；加载就绪 32.27 s 另计。★★ **10 个验收视频的像素/音频/MP4 SHA256 与单机参考完全一致**，全新双机进程复测（39.38/33.94）仍一致 ⇒ **序列并行逐位无损**。⚠️ 明确**未开放参考图/参考音频/LoRA** | HF README | 2026-11-30 | **本机 TP（两台 Mac / `valtz`）从未做过 bit-exact 判据** ⇒ 登记 P97 |
+| **K375** | ★ | **社区重打包批次：DaSiWa 蒸馏档 + 多个纯搬运/空壳仓**。`brurpo/DaSiWa-MiniMax-H3-Hybrid`（**13,867 dl**）新增 `dasiwaHybrid4turboV1` / `8turboV1` 各 **20,967,642,441 B**（全量非 pruned + 蒸馏），既有 4 件尺寸不变；`Myii/MiniMax-H3-Ref2VA-42GB`（0 dl）纯搬运（官方 pruned int8 20.97 GB + upscaler 364 MB + turbo LoRA 1.96 GB + **Qwen3VL NVFP4-AWQ 15.69 GB** + SOL VAE int8 ConvRot 1.99 GB）；`Exciter2002/`、`Gs3s/`、`Ravenveil/` 空壳 | HF 镜像 blobs | 2026-11-29 | 无新能力；两个可核对事实：20.97 GB 全量件已成常规（本机装不下）、NVFP4-AWQ 文本编码器在流通 |
+| **K376** | ★ | **上游第 17 日静默 + 双引擎仓零 H3 增量 + 三权重仓零增量**。上游 star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / release v0.1.110（**落后 30 天**）/ PR 0；14 条 issue `updated_at` **逐条不变**（#59 仍 11-16、0 评论）。LightX2V H3 线仍 `81ad1560`（11-27）、relayvsr 仍 7 条（`8bbaabde` 11-19）、3,040★/220 open。sd.cpp 无新 H3 提交（`a1e13e29`）、8,165★/137 open。Turbo 26 sf 逐名不变（MS 31 项）、Fusion 40 文件、QuantFunc 4 主件字节不变 | GitHub + 镜像 API | 2026-12-01 | 时效快照；**本轮增量全在社区改造范式侧** |
+
+### 印证 / 冲突（第 49 轮）
+
+- **★★★ 反向印证（与 Tela 互补）**：18.58 的 Tela 是**整体件**，丢张量不报错；本轮 MoE experts 是**覆盖件**，本机在第一个缺失块 `fail("not in the checkpoint")`。⇒ **两类风险分开建判据**：整体件怕「取子树取漏」，覆盖件怕「当整体件打开」。**首查 `blocks.0` 是否存在**即可分流。
+- **★★ 冲突①（限定 K294 适用范围）**：K294 记 QuantFunc 的 AdaLN 折叠基（`adaln_fold_basis.weight BF16 [8,2688]` + `time_embedder.proj_in [5376,256]`）。新增的两个 `flex_*_adapter` **是否沿用未验证** ⇒ 引用必须带**件名**，不能推广到整仓。
+- **★★ 冲突②（两个「12.6 GB」是不同件）**：TriPRISM `w4a8_mixed` = **12,628,159,000 B**；Kijai `…pruned_w4a8_mixed` = **11,770,657,048 B**（差 0.86 GB，且前者多「三路合并 + TurboFusion」）。⇒ **W4A8 体积必须带文件名**（18.58 冲突②同族，第 2 例）。
+- **★ 印证 K155 删块集是跨作者真值**：TriPRISM `h3tiny17b` 删 `[6,7,8,9,10,11,13,15]` 与 `fuyi25/MiniMax-H3-Tiny` 逐块相同 ⇒ 升格为社区共识值。
+- **★ 补全 K363「看 dtype 断层」**：`router.weight F32 [8,5376]` 夹在 960 个 I8 专家张量中。⇒ 量化件里的异构张量＝功能位（已收：量化补偿低秩 / AdaLN bias / 路由表）。
+- **★ 三连判决的第 4 类**：K350 文档级 / K356 源码级 / K364 catalog 级都属「社媒新词但本机早有」；本轮是**「本机根本没有这条范式」**⇒ 能力表新增「**有范式但缺装配位**」。
+- **不冲突（正交）**：MoE（FFN 宽度分配）× H3-Tiny（块数）× Turbo（σ 轨迹）× SVDQuant/W4A8（精度）× latent-upscale/refine（二阶段）——**五者可叠**，但 MoE 与「改 15–34 块 FFN 的 LoRA」**互斥**（作者明写）。
+
+### 本轮实验（第 49 轮）
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0，可用 37 GiB）。** 理由：
+1. K370/K371 是**读 header 即得**的判决（12 KB header + 72 B `comfy_quant`，零下载），结论是「缺 overlay 装配位 + 缺 token 级分支」——真跑需先实现 Apply 等价语义（17 GB 常驻 + 逐 token gather），属实现任务（P94）。
+2. K372 需下载 1.96 GB ×2 Flex 适配器，且要叠 SVDQuant int4 基座——本机 SVDQuant 在**判据层**被拒（K293），前置不成立（P95 低）。
+3. K373 五档里唯一本机可能开的是 `h3tiny17b_int8_convrot`（17.17 GB，int8 ConvRot 本机认），但需先确认 42 块删块件能过 `n_layers` 探测；**17 GB 下载超出本轮预算**（P96）。
+4. 时间：04:30–04:41 检索 11 min，按 SOP 优先保证「两份报告 + 技能双副本 + sync + release」。
+
+### 坑（第 49 轮）
+
+- **坑①（新，本轮最贵）「量化族」先验会把「装配范式」误当「判据问题」**：看到 `comfy_quant` 就以为「第 10 族、本机不认」——实际就是本机**已认的** `int8_tensorwise + convrot + g256`；真正拦路的是文件**只含 15–34 块**。⇒ **判据顺序改为：完整性 → 前缀分布 → 键名 → dtype → 量化声明**。
+- **坑②（新）`urllib` 读 hf-mirror 会吃 308**：`resolve/main/...` 与 `api/models/...` 均 **HTTP 308**（`curl` 需 `-L`，`python` 需显式跟随）。⇒ 与第 48 轮「307 = 大小写」并列，第 2 种重定向假信号。
+- **坑③（新）safetensors 的 data base 是 `8 + header_len`，不是 8**：第一次算 `comfy_quant` 偏移用了 `8 + offset`，读出 72 B **随机二进制**（差点写成「第 10 族用二进制码本」）；改成 `123,672 + offset` 立刻读出正常 JSON。⇒ 读任何载荷前必须先取 header 长度；这是 **P43（`safetensors-peek.py`）第 7 条该建的理由**。
+- **坑④（新）「F32 孤岛」是语义信号不是噪声**：`router.weight` 夹在 960 个 I8 张量中；按「量化件 dtype 应统一」校验会把它当异常丢掉。
+- **坑⑤（复现）`WebSearch` 连续第 10 轮不可用**；YouTube/Reddit 仍不可达 ⇒ **本轮社区实测类证据为空**，K373/K374 性能数字均作者自报，按「待复现」记。
+
+### 下一步（第 49 轮）
+
+- **P94（新，★ 低，登记不做）「H3 MoE overlay 装配位」**：需给 `generate-video`/model-config 加「局部覆盖件」语义（按块替换 FFN、token 级 top-1 gather + 共享专家）+ 17 GB 专家常驻记账；工作量等同新增一种模型族。
+- **P95（新，★ 低，前置未过）「SVDQuant int4 × Pika Flex 叠加」**：本机 SVDQuant 仍在判据层被拒（K293），前置不成立，仅登记。
+- **P96（新，★★ 中）「h3tiny17b 42 块件本机可开性」**：`int8_tensorwise ConvRot`（本机认）但只有 42 块且缺块编号非连续，需确认 `n_layers`/块索引探测；1 次 17 GB 下载 + 单条 768p 生成。
+- **P97（新，★★ 中，零下载）「本机 TP 是否 bit-exact」**：Thor 双机已证「像素/音频/MP4 SHA256 与单机全同」（K374）；本机两台 Mac TP 从未做过此检查。零下载、单条短片段 + `autotune:false` + 固定 seed，比对单机 vs 双机的 sha256。
+- **优先级**：P78（AdaLN 诊断粒度）最高；**P97 是本轮新增的最便宜可执行项**；P90（2× 1080p）/ P96 次之。
