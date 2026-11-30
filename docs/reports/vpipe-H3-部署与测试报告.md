@@ -7720,3 +7720,71 @@ HEAD 仍 `41a694a2`（2026-11-26T22:40:05Z，≈137 h）；`pushed_at` 仍 `2026
 - **坑④（新）「0 dl / 0 like 的 workflow-only 仓」不等于无价值**：K287 的评测仓、本轮的 AI-KSK 双图仓都是 0 dl，但图结构本身是可读的知识（节点数/采样器/模型文件名/参数）。⇒ **价值判据分两轴：权重可信度（看 dl/like）与工作流信息量（看 JSON 本身），不可一刀切。**
 
 **结论**：本轮最大收获是一次**方向反转的判决**——社媒把 AddGuide 当作 H3 的「新能力」热炒，而本机 `docs/MINIMAX-H3.md:1879` 白纸黑字写着 ComfyUI 的 `MiniMaxH3AddGuide` 与 vpipe GUIDE 同布局，源码 iport 12/13 早已实装，附带一份比社媒更硬的 M4 Pro 三臂实测（30.1 dB / 23.2 dB / 0.857）。这提示实验室的去重护栏有系统性缺口：**只查「报告写过没」不够，必须查「本机文档/源码有没有」**。同时把 Motion Lab 精确落位为「V2V 时间轴重绘」——与采样器/量化/token 剪枝正交的第四类加速修复轴。下一步：P78（AdaLN 诊断粒度）仍最高；新增 **P86（GUIDE 本机 M5 Pro 三臂复现）** 是零下载、stage 齐备的高性价比候选。
+
+---
+
+### 18.57 2026-12-01 01:34 —— 第 47 轮（00:30 主跑槽，延迟触发）：★★★ VDN-H3/FreeVideo「运行时自适应执行规划」家族——本机 vpipe 早是 VDN-H3 **一等公民**（catalog 两条 + 12 源码 + 7 单测），而社区把它包装成 8 GB 卡可跑的引擎 + ★★★ M5 24GB 官方实测 1344×768/10s=42min 可与本机 768p/124f=29m34s 同档对照 + ★★ 上游第 15 日静默
+
+#### 18.57.1 本轮检索范围与来源清单
+
+| # | 来源 | URL | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub 仓库元数据 | `api.github.com/repos/tgo-app-dev/vpipe` | 实时 | `pushed_at 11-26T23:20:21Z`、`updated_at 11-30T16:50:54Z`、star **280** / fork 28 / 38,535 KB / open_issues 14 / HEAD `41a694a2` / Apache-2.0 —— 与第 46 轮逐字段一致 |
+| 2 | GitHub commits / releases | 同上 `/commits?per_page=6`、`/releases?per_page=5` | 实时 | HEAD 仍 `41a694a2`（11-26T07:43:59Z）；release 仍 **v0.1.110（11-01，落后 30 天）** |
+| 3 | GitHub issues | 同上 `/issues?state=all&sort=updated&per_page=12` | 实时 | #55/#56/#58/#59 open 零评论、#57 closed（5 评论）——与第 45/46 轮逐字段一致 |
+| 4 | GitHub 上游组织全部仓库 | `api.github.com/users/tgo-app-dev/repos` | 实时 | 7 仓：vpipe 280★ / valtz 89★（pushed 11-26T23:59）/ vpipe-ming-image 1★ / ltx-2.5 4★ / sensenova-u1.5 2★ / supplement 0★ / valtz-media 0★ —— 全静默 |
+| 5 | valtz commits | `api.github.com/repos/tgo-app-dev/valtz/commits?per_page=8` | 实时 | HEAD `aacdd63b`（11-26T10:48:12Z），无新提交 |
+| 6 | ★★★ 社区引擎 FreeVideo 仓库 | `api.github.com/repos/FlashML-org/FreeVideo` | 实时 | **5506★ / 771 fork / 990 open issues / 77,823 KB / created 09-13 / pushed 11-30T07:59:05Z / Apache-2.0 / Python**；topics `minimax-h3,video-generation,inference,diffusion-models` |
+| 7 | FreeVideo releases | 同上 `/releases?per_page=8` | 实时 | **v0.6.19（11-30T07:58:54Z）** / v0.6.18（11-30T00:53）/ v0.6.17（11-29）+ Windows/macOS preview 通道 —— 迭代以「天」计 |
+| 8 | ★★★ FreeVideo README | `raw.githubusercontent.com/FlashML-org/FreeVideo/main/README.md` | 11-30 | 基于 **OpenVDN 8-step VDN-H3 + Video DeltaNet hybrid attention**；硬件自适应/低显存/多模态/LoRA/ComfyUI 插件；**Mac 版在 M5 24GB 实测** |
+| 9 | ★★★ FreeVideo Mac 指南 | `raw.../docs/Mac.md` | 11-30 | **M5 24GB（约 14GB 可用）Light 档：1344×768/10s≈42min、960×544/10s≈22min、512×512/1.6s≈3min**；Metal + MLX fused kernels + ConvRot int8 + M5 Metal 4 tensor units |
+| 10 | ★★★ FreeVideo 执行规划器 | `raw.../docs/execution-planning.md` | 11-30 | 每请求重算 50 transformer block 在 VRAM/pinned host/disk 的驻留 + 传输/精度/后端/头分组/VAE 放置；432.5 MB/block、44 上限、22GB pinned、5 种 attention 后端探测 |
+| 11 | VDN-H3 权重仓 | `hf-mirror.com/api/models/OpenVDN/vdn-minimax-h3` | lastModified 10-05 | 2118 dl / 366 like / 82.8 GB 存储；`stage-b-step-2000` + `stage-dmd-step-250`（default+turbo 双 adapter）；arXiv:2609.20744 |
+| 12 | ★★★ 本机源码树判决 | `vpipe-lab/repo/vpipe` @ `d72c22f` 树（本地） | 本地 | `model-catalog.cc:2665-2693` VDN-H3 两条目录（stage-b 50-step / stage-dmd 8-step，`model_type=minimax-h3-vdn`）；`generative-models/minimax-h3/vdn-*` **12 源码文件 + 7 单测**；pinned `50744d80`（09-19） |
+| 13 | 中文社区（第一次命中 FreeVideo 名） | 掘金 `juejin.cn/post/7711221877926477874` / 什么值得买 `post.smzdm.com/talk/p/aqrzw682` | 11 月末 | Herdsman v0.9.0 一键部署；8GB 卡 9min 出 20s 片（词来自社媒，后才核实官方仓） |
+| 14 | 去重 | `grep -ril` 全部报告 + 技能参考 + 本机 `docs/`/`stages/` | — | `FlashML`/`Adaptive Execution`/`MCP tools`/`agent skill`/`Danshiduzhi` 均 **0 命中**；`FreeVideo` 6 / `VDN-H3` 1 / `OpenVDN` 8 命中（但此前只作「预烘 AdaLN 表第三家」记过，**从未登记引擎层与本机一等支持**） |
+
+**0 下载 / 0 生成 / 磁盘 37 GiB**（与上轮持平），实际流量约 **1.5 MB**。**00:30 槽延迟触发**（当前 01:34，R46 刚于 01:27 结束）——按守卫「不看今天是否跑过」纪律正常执行。
+
+#### 18.57.2 新增知识
+
+**K356（★★★）VDN-H3 不是 LoRA，而是「第二条通路 + softmax 窗口化」——本机 vpipe 早已一等公民支持，社区 FreeVideo 才刚把它包装成消费级引擎**。`FlashML-org/FreeVideo`（**5506★/771 fork/990 issues**，pushed 11-30T07:59Z，v0.6.19）明写基于 OpenVDN 的 **8-step VDN-H3** 与 **Video DeltaNet hybrid attention**（arXiv:2609.20744）。而本机 `model-catalog.cc:2631-2693` 早已把 VDN-H3 列为**两条独立目录**：`OpenVDN/vdn-minimax-h3-stage-b`（50-step）/ `-stage-dmd`（8-step 蒸馏，带 default+**turbo 双 adapter**，turbo 是本机 catalog 里**唯一碰 AdaLN 投影**的适配器，rank 16 其余 64），`model_type=minimax-h3-vdn`、`parent_model_type=minimax-h3-fl2va`，经 `linear_branch` 键接线（**不是 LoRA 槽**），pinned `50744d80`（09-19）。源码注释精确定义差异：VDN 不修正已有权重，而是加一条**双向 delta-rule recurrence over frames**，并把 softmax 收窄到整帧窗口，两者**划分（partition）key**——所以「有 DiT 无分支」或「有分支无窗口」都是**错（wrong）而非未适配（unadapted）**，分支自带 **4.28 GB checkpoint**。这是继 K350「社媒新词=本机早有」之后**第 2 次同方向判决**，且这次是读源码硬证据。
+
+**K357（★★★）本机 VDN 实现把 3 个「会静默跑出正常视频但语义错」的枚举设计成「拒载、无默认值」**。vdn-config.h 注释 + 实现：① `delta_rule` 只实现 `vdn_solve`——`sana_scaled` 是其**一阶截断**，L2-norm key 下 `trace(A)=sum(beta)` 精确，生产几何下 A 很大，**两者是不同的算子而非不同精度**；② `bridge` 的 `none` 会跳过窗口衰减，输出门无法重学一个跨帧非常数的增益；③ `anchor_frames=both` 才让线性分支**丢掉帧 0 与 F-1**，其他模式必须继续覆盖这两帧，否则重复计数/丢两帧。设计原则「**EVERY FIELD IS REFUSED RATHER THAN DEFAULTED**」——因为三者的错读都会**跑到完成并产出看似正常的视频**。另 `vdn-linear-features.h` 钉死 4 个静默坑：只 conv K/V 不 conv Q（conv Q 是看似合理的糊）、时间半是**零填充非因果相关** `out[t]=Σ w[dt]·x[t+dt-2]`（因果读会丢每 stencil 未来半）、**V 不做 L2-norm**（只有 q/k 做，normalize V 会改变 B 含义且被下游 norm 掩盖）、空间半与时间半**可交换**（rank-1 时空核，30 自由参数而非 125）。本机配套 **12 个 vdn-*.cc/h + 7 个单测**（config/delta-solve/geometry/linear-branch/linear-features/span-attention/window-softmax）。⇒ 这正面解释 K226 的「预烘 AdaLN 三布局本机一种都不认」：本机走的是**更严格的 VDN 原生路径**，只认 `vdn_solve` 等具名算法，不认社区预烘表的「布局猜测」。
+
+**K358（★★★）FreeVideo Adaptive Execution Planner = 一个本机完全没有的「运行时资源规划」家族**。与本机 vpipe 的「固定 `autotune:false` 开关 + symlink farm + 手动分辨率核算」不同，FreeVideo **每次请求**用实测重算执行计划：50 transformer block 在 VRAM / pinned host（≤22 GB）/ disk 三处的驻留与传输表、int8/FP8 GEMM 路径、attention 后端与 head group、activation staging、VAE 解码器放置。硬数字：VRAM 预算 = 空闲 − 2.5%（clamp 0.5–1 GiB，Win 0.25）；host 预算 = 可用 − 5%（clamp 1–4 GiB）；**驻留块 = min(⌊(VRAM预算−activation)/432.5 MB⌋, 44)**，再降到 max(8, host 装不下的块数)；≥14 GiB VRAM 给 2 个 prefetch slot；attention 后端按 **SageAttention2 → PyTorch flash → cuDNN → FA2 → FA4** 顺序探测，head group 取 16/8/4 中最宽可容纳者；GEMM 在 Ada/Blackwell/全部 Ampere 走 int8（ConvRot + 逐行 scale），其余 FP8（Blackwell 逐张量 / Ada+Hopper 逐通道）；FF chunk 2048 / proj chunk 1024 / window batch 4（Ampere 为 1）；VAE 36 块 <20 GiB 时按 ⌊(预算−3.25 GiB)/268.6 MB⌋ 驻留；`resource-history.sqlite3` 记录耗时/内存峰值，预测**快 ≥2%** 才替换放置；OOM 在新进程重试 ≤2 次（`--resource-retries`），逐步缩小 head group/chunk/激活 staging（**会改变浮点归约顺序**）；最小工作集装不下则在加载 transformer **前**拒载并报缺口；`./freevideo plan --vram-gib 8 --ram-gib 16` 可零加载打印计划。⇒ 这是与采样器/量化/token 剪枝/时间轴重绘（K353）**正交的第 5 条加速轴**——不动 σ、不动权重字节、不动帧序，动的是**资源放置与计算划分**。
+
+**K359（★★★）M5 24GB 官方实测给本机 768p 对照提供了「同芯片、同内存、不同引擎」的稀缺锚点**。FreeVideo `docs/Mac.md`：M5 24GB（约 14 GB 可用）**Light 档**——1344×768 / 10 s ≈ **42 min**、960×544 / 10 s ≈ **22 min**、512×512 / 1.6 s ≈ **3 min**；采用 Metal 计算 + attention 用 **MLX fused kernels**；Mac 下载 **ConvRot int8 权重**，M5 及更新把大投影跑在 **Metal 4 tensor units 的 int8**，更早 Mac 每层加载时解码成 BF16；未驻留层从磁盘带预读流式加载；仅支持文本提示 / 首帧 / two-pass 采样。对照本机：vpipe **768p/124 帧=29m34s**（3.09× 时间换 3.33× 细节）、960p 靠 RelayVSR 2× 超分（P29）。⇒ 两台都是 M5 24GB，但引擎/精度/分辨率/时长口径都不同，**只能做「同档硬件不同路线」的定性对照，不能当作同场景画质对比**（跨引擎 SSIM 会命中「换场景」判据）。登记为 P88 待量化。
+
+**K360（★★）FreeVideo 的 agent/MCP 与「视频自带工作流」是本机工作流的镜像能力**。README News：v0.4.0（10-13）让 Claude Code / Codex 等 agent 自主产视频（仓库带 agent skill，通过 **`freevideo_*` MCP tools** 或 `freevideo agent` CLI，要求先查状态、规划、长任务前报时、确认时等用户）、支持 >1 min 视频与时间轴编辑；v0.2.3（10-06）**把工作流写进视频**——拖 FreeVideo 视频到 ComfyUI 画布可恢复 prompt/seed/设置，旧视频也能补；v0.3.2 先出半分辨率预览再决定是否出正片；v0.2.0 四档质量 Light/Medium/High/Max；v0.3.0 int8 让 RTX 3090 5s 片快约 **2.3×**。⇒ 与本机 P39「codebuddy -p 无头 CLI 调度 + 会话空壳」、TAE 实时预览（本机接 oport 2）、`output_url` 元数据纪律形成直接对照：**「视频自带工作流」正是本机反复强调的「写清口径以便复核」的另一种工程解法**。
+
+**K361（★）上游第 15 日静默，逐字段零变化**：star 280 / fork 28 / 38,535 KB / open_issues 14 / `pushed_at 11-26T23:20:21Z` / `updated_at 11-30T16:50:54Z` / HEAD `41a694a2`；release v0.1.110（11-01）落后 30 天；issue #55/#56/#58/#59 open 零评论、#57 closed（5 评论）——与第 44–46 轮逐字段一致。上游 7 仓全静默，valtz HEAD `aacdd63b`（11-26）。
+
+#### 18.57.3 与既有结论的印证 / 冲突
+
+- **★★★ 第 2 次「社媒新词 = 本机早有」判决，且这次证据比上次更硬**：K350 靠本机 `docs/` 文档一句，K356 直接落到 `model-catalog.cc` 两条目录 + 12 源码 + 7 单测。⇒ 去重纪律再升级：**除 `docs/` + `stages/` 外，还要 grep `generative-models/` 子目录**——本轮 `grep -rilE "vdn|deltanet" repo/vpipe/` 命中 **101 文件**，而报告里 VDN-H3 只有 1 处（且是 K226 的顺带提及）。
+- **★★ 正面解释 K226 的悬案**：K226（第 33 轮）判「预烘 AdaLN 表三家三布局，本机一种都不认」。K357 给出原因——本机 VDN 路径**拒载无默认值**，只认 `vdn_solve` 等具名算法，不认社区预烘表按「布局」表达。⇒ **不是本机缺 AdaLN 支持，是本机走另一套更严格的原生契约**；两结论不冲突而是补全。
+- **不冲突（明确分层）**：K358 的资源规划器与本机已测全部加速轴正交——采样器（P18）、σ 网格（P28）、量化（K204–K360 各家族）、token 剪枝（CodecOPSD，第 44 轮）、时间轴重绘（Motion Lab，K353）都不动「block 放哪/算精度/后端探测」。⇒ 加速路线图谱再添**第 5 支「运行时资源放置」**。
+- **★ VDN 权重仓两套 stage 与 issue-3 闭环**：本机 `report/issues/issue-3.md` 记的 `OpenVDN/vdn-minimax-h3-stage-dmd` 正是 K356 的 8-step 分支；HF 主仓 82.8 GB 存储、`stage-b-step-2000` + `stage-dmd-step-250`（default+turbo）——此前只当「预烘表来源」，本轮确认是**完整可下载的两阶段配方**。
+- **印证第 3 轮 10.2「字段没被消费会静默」的反面**：VDN 实现刻意做「不认就拒载」——两种工程哲学对照鲜明，本轮把「拒载派」的样本（vdn_config `supported()`）补进静默坑清单。
+
+#### 18.57.4 本轮实验
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0）。** 理由：
+1. 本轮最高价值 K356/K357/K358 是**读社区 README + 本机源码即得**的判决，无需跑；K359 的 M5 数字是 FreeVideo 官方 M5 24GB 实测，与本机同芯片但不同引擎/口径，明确标注「定性对照、不当同场景画质比」。
+2. K358 的自适应规划器是**Windows/CUDA 为主**（`torch.cuda.mem_get_info`/cgroup），Mac 版是 preview 且只支持文本/首帧/two-pass——本机 vpipe 无对应 stage，跑它属于「装另一个引擎」而非「验证本机能力」。
+3. 磁盘 37 GiB（>15 GiB 红线），但按 SOP 时间纪律，检索 01:34–01:52（≈18 min）后优先保证两份报告 + 技能包三处同步 + sync + release 闭环；把「VDN-H3 本机 M5 Pro 实跑」登记 **P88**（高优先、零下载——本机 stage/catalog/单测齐备）。
+
+#### 18.57.5 对技能包 / 脚本 / 流水线的修改
+
+- **技能参考**：`~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md` 追加「第 47 轮新增：VDN-H3 本机一等公民判决 + FreeVideo 引擎层/执行规划器 + M5 24GB 实测 + agent/MCP」（安装版与实验室副本逐字节一致）。
+- **脚本 / 流水线**：本轮未改。登记 **P88**（VDN-H3 本机 M5 Pro 零下载实跑，高优先）/ **P89**（自适应执行规划器思想移植本机，低——需新写资源规划层）。
+
+#### 18.57.6 本轮踩的坑与结论
+
+- **坑①（新，本轮最贵）同一个「FreeVideo/OpenVDN」名字，此前只从权重格式角度记过，差点整轮跳过**：K226 记过 `OpenVDN` 的预烘 AdaLN 表、`FreeVideo` 在报告 6 命中，若按「已记过」去重就会漏掉**引擎层 + 本机 VDN 一等支持**这整块。⇒ **纪律：去重要按「角度/层面」而非「关键词是否出现过」——同一个实体的权重格式、引擎封装、本机支持是三件不同的知识。**
+- **坑②（新）社媒数据过时**：文章说 FreeVideo 4200★ / v0.6.7（11-22），实际 API 是 **5506★ / v0.6.19（11-30）**——一周涨 1300★、版本跳 12 个小版本。⇒ **纪律：涉及 star/版本/日期的数字一律以 API 实时值为准，社媒稿只当「线索来源」不当「数据源」。**
+- **坑③（复现，第 5 次）HF 直连不通**，`hf-mirror.com/api/models` 一次拿到 VDN-H3 主仓全表（含 14 分片 + 两套 stage + 22 spaces）。与第 44–46 轮一致。
+- **坑④（新）「本机早有」要 grep 到 `generative-models/` 才算数**：本轮 `grep -rilE "vdn|deltanet" repo/vpipe/` 命中 101 文件，其中核心实现全在 `generative-models/minimax-h3/vdn-*`，而 `stages/` 里只有 catalog 注释。⇒ **纪律：第 46 轮「grep docs + stages」的护栏还不够，必须加 `generative-models/`。**
+
+**结论**：本轮最大收获是**第 2 次「社媒新词=本机早有」判决，且证据从文档级升级到源码级**——社区热炒的 FreeVideo/VDN-H3「8GB 卡跑 H3」，其底座 VDN-H3 在本机 vpipe 里早已是**一等公民**（catalog 两条 stage + 12 源码 + 7 单测 + 明确的「拒载无默认值」设计），此前只在 K226 以「预烘 AdaLN 表第三家」顺带记过。FreeVideo 真正的新东西是**运行时自适应执行规划器**（每请求重算 50 block 的三处驻留 + 精度/后端/VAE 放置）——一条与采样器/量化/token 剪枝/时间轴重绘正交的**第 5 条加速轴**，本机完全无对应机制。M5 24GB 官方实测（1344×768/10s=42min）给本机 768p/124f=29m34s 提供了同芯片不同引擎的稀缺锚点。下一步：P78 仍最高；新增 **P88（VDN-H3 本机 M5 Pro 零下载实跑）** 是本轮最值钱的可执行候选。
