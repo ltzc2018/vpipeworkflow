@@ -3256,3 +3256,57 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **P84（新，★★ 中）「H3-Image LCM vs Euler 本机复现」**：若未来磁盘/权重允许（H3-Image ≈135 GB），用 `diffusion-sampler-select` iport 3 的 `lcm`（→`dmd`）复现 Fizgig 9.7.3 的皮肤/手/脸改善；video 侧 P18 已证，Image 侧待验。
 - **P85（新，★ 低）「two-pass PDD」**：comfyui-h3-master-extender 的两段式 PDD 布局，本机 PDD stage 已有但「two-pass」零命中，若后续要复现需先读其源码确认是否只是 K94 规约的两次串联。
 - **优先级不变**：P78（AdaLN 诊断粒度）仍最高；P82（CodecOPSD）待 ≥48 GB CUDA；本轮新增 P83/P84/P85 均登记不下载。
+
+---
+
+## 第 46 轮（2026-12-01 01:27 · 上游第 14 日静默逐字段零变化（star 仍 280）＋ ★★★ 社媒热炒「AddGuide 剧情锚点」被本机判决为「vpipe 原生早有」（docs/MINIMAX-H3.md:1879 明写 ComfyUI AddGuide 同布局 + generate-video-stage.cc:701/716 iport 12/13）＋ ★★★ 清偿一份从未入报告的 M4 Pro GUIDE 三臂实测表（rel-L2 0.088 / 30.1 dB / join 23.2 dB / PCM 0.857）＋ ★★ Motion Lab＝V2V 时间轴重绘（非高清、与 PDD 互斥）＋ ★ b25-49 社区解释与 K282 同构）
+
+> 编号 K350–K355。主报告对应第 **18.56** 节。检索窗口 01:27–01:42（约 15 min，06:30 槽延迟触发），0 下载 / 0 生成 / 磁盘 0（可用 37 GiB，已回血）。去重：`AddGuide`/`Motion Lab`/`3D Latent`/`guide_latent`/`iport 12`/`0.088`/`剧情锚点`/`尾段精修` **全 0 命中**（报告与技能参考）；但 `AddGuide` 在本机 `docs/MINIMAX-H3.md` 1 命中、`keyframe` 43 命中——本轮最贵的护栏缺口。
+
+### 检索范围与来源
+
+| # | 源 | 端点 | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub `tgo-app-dev/vpipe` | repo / `commits?per_page=6` / `releases?per_page=5` / `issues?state=all` | 2026-12-01 | HEAD `41a694a2`（11-26T07:43:59Z author）；pushed 11-26T23:20:21Z / updated 11-30T16:50:54Z；star 280 / fork 28 / 38535 KB / open 14 / release v0.1.110（11-01，落后 30 天）；#55/#56/#58/#59 open 零评论、#57 closed |
+| 2 | 微信公众号 AIKSK（中文一手） | `mp.weixin.qq.com/s?__biz=Mzg4MzkwMzY5NQ==&mid=2247484025…` | 11 月末 | AddGuide 时间轴锚点 + Motion Lab 高速动作修复 + 3D Latent 尾段精修；Q/d_max/bridge/0.7、0.125/0.25/0.375 |
+| 3 | dev.to 英文图读 | `dev.to/ai-ksk/…read-from-the-graphs-2l3m` | posted 11-18 / edited 11-30 | 两图 87/80 节点、141/128 链、sampler `res_multistep`、完整模型文件名表 |
+| 4 | HF 镜像模型 API | `hf-mirror.com/api/models/AI-KSK/minimax-h3-keyframe-timeline-two-graphs-300` | lastModified 11-29T19:18:29Z | 7 文件 / 0 dl / 0 like / created 11-02 |
+| 5 | GitCode 博客 ×2 | `blog.gitcode.com/4ba33a15…`、`…/3cfc36f5…` | 11 月 | bX-49＝移植 ref2va 第 X–49 块 adaln_proj；W4A8 11.68 GiB / 1132 tensors / group 16；W6A8 需 sm_80+ |
+| 6 | 本机源码树 | `vpipe-lab/repo/vpipe` @ `d72c22f` | 本地 | `docs/MINIMAX-H3.md:1860-1900` GUIDE 全文 + M4 Pro 实测表；`generate-video-stage.cc:701/716` iport 12/13 |
+| 7 | 去重 | `grep -ril` 全部报告 + 技能参考 + 本机 docs/stages | — | 见上（报告 0 命中 / 本机 docs 1 命中 ⇒ 护栏缺口） |
+
+### 新增知识
+
+| 编号 | 等级 | 结论 | 来源 / 日期 | 与本机实测 |
+|---|---|---|---|---|
+| **K350** | ★★★ | **社媒「关键帧剧情控制 / AddGuide」不是新能力——vpipe 原生 GUIDE 早就在本机**。本机 `docs/MINIMAX-H3.md:1860-1879` 完整描述 FL2VA GUIDE：`generate-video` **iport 12 `guide_latent`**（视频 latent `[z,n,H/16,W/16]`，whitened，按 beat sideband 的 `frame` 钉在时间轴，每 latent 帧占自身 rotary time）/ **iport 13 `guide_audio_latent`**（音频 latent `[2,32,m]`，5/3 latent/frame，可无视频 guide 单独给）；源码 `stages/generate-video-stage.cc:701/716` 两条 iport 在册，注释「The keyframe anchor generalized」「Ignored beside references (the reference layout has no slot), a refine and TaoMate-H3」。布局 `[text | anchors | guide video | guide audio | target audio | target video]`，文档原文「**ComfyUI's MiniMaxH3AddGuide places its guides the same way**」——方向是 ComfyUI 跟随 vpipe。AI-KSK 双图仓（HF 7 文件 / 0 dl / 0 like）只是重新包装 | 本机 docs+源码 + AIKSK 公众号 + dev.to + HF 镜像 API | 2026-12-01 | **方向反转判决**：不是社区新能力；新增去重纪律——本机 `docs/`+`stages/` 必查，不能只 grep 报告 |
+| **K351** | ★★★ | **清偿知识负债：本机文档里一份从未入报告的 M4 Pro GUIDE 实测表**。`docs/MINIMAX-H3.md:1881-1900`：int8 FL2VA + 6 步 Turbo @640×352，39f→39f（22f redo + 17 新），每段同 prompt 同 seed。保留 latent：首 7 latent rel-L2 **0.088** / 重做帧 PSNR **30.1 dB** / 接缝 **23.2 dB** / 音轨 PCM 相关 **0.857**；尾重编码：0.246/30.6/23.3/0.658；无 guide：0.898/11.4/11.0/0.206。普通帧步 20–21 dB ⇒ 接缝位移小于一帧自身运动；画面两臂等价（`encode(decode(z))` 相关 0.97），**音轨才是保留 latent 的独有收益**（audio VAE round trip 差，尾重编码与自身 latent 相关 <0.5） | `docs/MINIMAX-H3.md:1881-1900` | 2026-12-01 | 与 K198 同族（本机文档已实测≠实验室已吸收）；M4 Pro 数字非本机 M5 Pro 复现；画质仍须双口径（第 6 轮 14.1） |
+| **K352** | ★★ | **GUIDE 两个时间对齐约束，直接命中实验室 17n+5 规约**：① tail 起点像素帧 `s` 对应 audio latent `5s/3`，只有 `s` 是 3 的倍数才整 latent 精确；17n+5 帧片 tail 从 `17(n−1)` 起 ⇒ **73/124/175 帧精确对齐，39 帧差 1/3 latent（8 ms）**。② `load-audio` packet-accurate，ALAC 4096-sample packet 实测**早 68 ms** ⇒ 保留 audio latent 可避开 | 同上 | 2026-12-01 | 实验室常用 22/39/90/124/150 中 124 对齐、39 不对齐 |
+| **K353** | ★★ | **Motion Lab＝V2V 时间轴重绘（修高速动作，不是高清/锐化），刻意不与 PDD 混接**。AIKSK 原文：找动作过快处→hold map 撑开时间轴→重新编码回 latent 做 V2V 再预演→恢复原时间轴；Q 越高范围越紧成本越低、d_max 控最高 hold、bridge 连短低谷、默认 **0.7** 控重绘幅度。**不接 PDD**：「PDD 固定 8 步 Sigma 轨迹 vs Motion Lab 另一种阶段调度，硬混未必稳定」。高清另由 3D Latent 尾段精修（0=**0.125**/1=**0.25** 默认/2=**0.375**），音频从 PASS1 取回锁住。dev.to 图读：两图 **87/80 节点、141/128 链**，sampler 均 **`res_multistep`**；加载 `minimax_h3_{fl2va,ref2va}_int8_convrot`、`qwen3vl_32b_minimax_h3_nvfp4_awq`、`video_vae_fp16`、`audio_vae_fp32`、`MiniMax-H3-{FL2VA,Ref2VA}-Acc-8Step_comfyui_pdd-T8`、`minimax_h3_latent_upscaler_3d_fp16`。本机 `motion_lab` grep=0、`AddGuide` 仅 docs 1 处、`latent_upscaler` 3 处（K198/K245 本机一等能力） | AIKSK 公众号 + dev.to | 2026-12-01 | 加速/修复路线图谱新增「时间轴重绘」第四支，与采样器/量化/token 剪枝正交；三段中只有高清段本机零适配可做 |
+| **K354** | ★ | **b25-49 社区解释与 K282「真相反转」表面冲突、实为同构**：GitCode 两篇：`bX-49`＝以 fl2va 为底把 ref2va 第 X–49 块 `adaln_proj` 移植进来（b30-49 偏画质、b20-49/b15-49 偏参考遵循）；W4A8 **11.68 GiB / 12,540,858,008 B / 1132 tensors**：50 块中 200 核心线性走 `asym_w4a8_int8` group 16，adaln/norm/token_refiner 保 BF16/F16/F32，自述「两套已量化成品间张量移植、文件头与量化元数据逐字节一致、不引入额外量化误差」。W6A8 需 sm_80+，sm_75 软件回退每层慢 2.6×。⇒ 移植的是 adaln_proj、块数不变，与 K282「50 块全在、F16 恰为 50×2 AdaLN+final_layer 2、块范围拼接非量化」一致 | GitCode ×2 | 2026-11 | 印证 K282（第 2 次）；1132 tensors（hybrid W4A8）与 QuantFunc int4（2608）不同族 |
+| **K355** | ★ | **上游第 14 日静默逐字段零变化**：star 280 / fork 28 / 38,535 KB / open_issues 14 / pushed 11-26T23:20:21Z / updated 11-30T16:50:54Z / HEAD `41a694a2`；#55/#56/#58/#59 open 零评论、#57 closed（5 评论），与第 45 轮逐字段一致；release v0.1.110（11-01）落后 30 天 | GitHub API ×4 | 2026-12-01 | 时效快照复查，与第 45 轮一致 |
+
+### 印证 / 冲突（第 46 轮）
+
+- **★★★ 本轮最贵的「反直觉判决」——社媒新词 ≠ 本机新能力**。第 44/45 轮是「社区出东西→本机判字节认/机制不认」，本轮反过来：社区的热门 AddGuide 方向是 ComfyUI 跟随本机文档（`docs/MINIMAX-H3.md:1879` 直接点名 ComfyUI 节点名）。⇒ **纪律升级：看到社媒「XX 终于来了/新能力」标题，先在本机 `docs/` + `stages/` grep 该能力名（含英文原词），再决定是否登记为新知识**。
+- **★★ 清偿一类系统性知识负债**：K351 实测表在本机文档躺了至少 6 天（`d72c22f` 11-20 之前就有）。⇒ 「本机文档已实测」≠「实验室已吸收」；阶段 A 第 3 行「官方文档站」此前只查 GitHub 站，未查本地文档全文。
+- **不冲突（分层）**：Motion Lab（推理期 V2V 时间轴重绘）与采样器/σ 网格/权重量化正交，也与 CodecOPSD（动条件 token）不同——它动的是帧序与重绘时机。
+- **印证 K282（第 2 次）**：K354 社区解释逐项同构，W4A8「移植后头与量化元数据逐字节一致」正面支持 K282 的「去量化+拼接」。
+- **印证第 13.6 节参考标签静默失效**：AIKSK 明确要求进入 AddGuide 的图不要写成 Picture N（那是参考图池标签）——同族但多了「同一工作流两套标签体系」的新混淆面。
+
+### 本轮实验（第 46 轮）
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0）。** ① 最高价值 K350/K351 是读本机文档+源码即得判决，无需跑，K351 数字标明为 M4 Pro 非本机复现；② Motion Lab 是 ComfyUI 节点（本机 grep=0），无对应 stage；③ 磁盘已回血 37 GiB > 15 GiB，但按时间纪律优先保证闭环，GUIDE 复现登记 P86。
+
+### 坑（第 46 轮）
+
+- **坑①（新，本轮最贵）只搜「报告有没有记过」会漏掉本机已有的能力**：`AddGuide` 在报告/技能参考 0 命中但本机 docs 1 命中、源码有 iport 实装 ⇒ 差点把「原生早有」写成「社区新能力」。⇒ **去重必须同时 grep 本机 `docs/` + `stages/`。**
+- **坑②（新）同一发布的中英双稿口径不同**：中文给机制参数（Q/d_max/bridge/0.7、PDD 8 步 Sigma），英文按图读给节点数/采样器/文件名（res_multistep）；二者不矛盾（PDD 是适配器定 sigma 网格、res_multistep 是采样器更新式，可共存）但不可互相替代引用。
+- **坑③（复现，第 4 次）HF 直连 `api/models` fetch failed / `raw` 返回地域跳转页** ⇒ 一律 `hf-mirror.com/api/models`。
+- **坑④（新）「0 dl / 0 like 的 workflow-only 仓」不等于无价值**：K287 评测仓、本轮 AI-KSK 双图仓都 0 dl，但图结构本身可读（节点数/采样器/文件名/参数）。⇒ 价值判据分两轴：权重可信度（dl/like）与工作流信息量（JSON 本身）。
+
+### 下一步（第 46 轮）
+
+- **P86（新，★★★ 高，零下载）「M5 Pro GUIDE 三臂复现 + 39 帧对齐验证」**：39f→39f（17n+5，22f redo）同 prompt 同 seed 跑三臂（保留 latent/尾重编码/无 guide），复现 rel-L2 0.088、30.1 dB、PCM 0.857，双口径锐度；加 73 帧（3 倍数对齐）对照臂验证 8 ms 代价；autotune:false 三处 + 漂移基线。
+- **P87（新，★ 低，登记不做）「Motion Lab hold map 本机可行性」**：本机无 V2V 时间轴重绘 stage，若做需新写「hold map + latent 撑开 + V2V 重绘」家族，当前只登记路线图谱第四支。
+- **优先级**：P78（AdaLN 诊断粒度）仍最高；P82（CodecOPSD）待 ≥48 GB CUDA；P86 是零下载、stage 齐备的高性价比候选。

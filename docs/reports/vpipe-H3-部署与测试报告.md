@@ -7649,3 +7649,74 @@ HEAD 仍 `41a694a2`（2026-11-26T22:40:05Z，≈137 h）；`pushed_at` 仍 `2026
 - **坑③（时效快照复查）**上游 star/issue/commit 逐字段与 9 分钟前第 44 轮一致 ⇒ 印证 SOP「静默是时效快照须按日复查，但同日相邻轮次可只记零变化」。
 
 **结论**：本轮最大收获是把第 4 轮 P18 的 `dmd` 结论从「本机单层量化」抬升为「本机量化 + HF 社区 + Fizgig 第三方产品」**三方独立印证**——`lcm ≡ dmd` 且比 euler 更少麻点是跨实现的稳定事实，且本机 `diffusion-sampler-select-stage.cc` 有现成入口。同时登记了 Fizgig 这条本实验室此前空白的「LoRA 后处理/诊断工具链」形态，并明确它与本机「拒载位判定」是互补而非同一问题。下一步仍以 P78（AdaLN 诊断粒度）为最高优先；P83（Profiler 移植）是纯读权重头的低成本候选。
+
+---
+
+### 18.56 2026-12-01 01:27 —— 第 46 轮：★★★ 社媒热炒的「AddGuide 剧情锚点」被本机判决为「vpipe 原生早有」（`docs/MINIMAX-H3.md` + iport 12/13 双证）＋ ★★★ 清偿一份从未入报告的 M4 Pro GUIDE 实测表（三代续接 30.1 dB / join 23.2 dB / PCM 0.857）＋ ★★ Motion Lab＝V2V 时间轴重绘（非高清、与 PDD 互斥）＋ ★ b25-49 社区解释与 K282 同构 ＋ 上游第 14 日静默
+
+#### 18.56.1 本轮检索范围与来源清单
+
+| # | 来源 | URL | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub 仓库元数据 | `api.github.com/repos/tgo-app-dev/vpipe` | 实时 | `pushed_at 11-26T23:20:21Z`、`updated_at 11-30T16:50:54Z`、star **280** / fork 28 / 38,535 KB / open_issues 14 / HEAD `41a694a2` / Apache-2.0 |
+| 2 | GitHub commits / releases | 同上 `/commits?per_page=6`、`/releases?per_page=5` | 实时 | HEAD 仍 `41a694a2`（11-26T07:43:59Z author）；release 仍 **v0.1.110（11-01，落后 30 天）** |
+| 3 | GitHub issues | 同上 `/issues?state=all&sort=updated&per_page=12` | 实时 | #55/#56/#58/#59 open 零评论、#57 closed（5 评论）——与第 45 轮逐字段一致 |
+| 4 | ★ 微信公众号 AIKSK（中文一手） | `mp.weixin.qq.com/s?__biz=Mzg4MzkwMzY5NQ==&mid=2247484025…` | 11 月末 | FL2VA/Ref2VA AddGuide + Motion Lab + 3D Latent 三段式；给出 Q / d_max / bridge / 0.7 / 0.125·0.25·0.375 等参数 |
+| 5 | ★ dev.to 英文版（图读） | `dev.to/ai-ksk/qwen-image-minimax-ref2va-motion-lab-2-workflows-read-from-the-graphs-2l3m` | posted 11-18 / edited 11-30 | 两图 **87/80 节点、141/128 链**、sampler 均 **`res_multistep`**、完整模型文件名表 |
+| 6 | HF 镜像模型 API | `hf-mirror.com/api/models/AI-KSK/minimax-h3-keyframe-timeline-two-graphs-300` | lastModified **11-29T19:18:29Z** | 7 文件（2 工作流 JSON + 2 cover + README + SHA256SUMS + .gitattributes）、**0 dl / 0 like**；created 11-02 |
+| 7 | GitCode 博客 ×2（b25-49 解释） | `blog.gitcode.com/4ba33a15…`（w6a8）、`…/3cfc36f5…`（w4a8） | 11 月 | bX-49 = 借 ref2va 第 X–49 块 `adaln_proj`；W4A8 11.68 GiB / 12,540,858,008 B / 1132 tensors / group 16 |
+| 8 | ★ 本机源码树 | `vpipe-lab/repo/vpipe` @ `d72c22f` | 本地 | `docs/MINIMAX-H3.md:1860-1900` GUIDE 全文 + M4 Pro 实测表；`stages/generate-video-stage.cc:701/716` iport 12/13 |
+| 9 | 去重 | `grep -ril` 全部报告 + 技能参考 | — | `AddGuide`/`Motion Lab`/`3D Latent`/`guide_latent`/`iport 12`/`0.088`/`剧情锚点`/`尾段精修` **均 0 命中**；`b25-49` 5 / `W4A8` 9 / `latent_upscaler_3d` 2 命中（前轮已覆盖，只记增量） |
+
+**0 下载 / 0 生成 / 磁盘 37 GiB**（可用，较上轮 3.4 GiB 已回血），实际流量约 **0.4 MB**。**06:30 槽延迟触发**（当前 01:27，与第 45 轮 04:30 槽延迟同理）。
+
+#### 18.56.2 新增知识
+
+**K350（★★★）社媒「关键帧剧情控制 / AddGuide」不是新能力——vpipe 原生 GUIDE 早就在本机，且官方文档明确 ComfyUI 是跟随者**。本机 `docs/MINIMAX-H3.md:1860-1879` 完整描述 FL2VA GUIDE：`generate-video` 的 **iport 12 `guide_latent`**（视频 latent `[z,n,H/16,W/16]`，whitened，按 beat sideband 的 `frame` 钉在时间轴上，每 latent 帧各占自身 rotary time）/ **iport 13 `guide_audio_latent`**（音频 latent `[2,32,m]`，5/3 latent/frame，可无视频 guide 单独给）；源码 `stages/generate-video-stage.cc:701/716` 两条 iport 均在册，注释称「**The keyframe anchor generalized**」，且明确「Ignored beside references (the reference layout has no slot), a refine and TaoMate-H3」。布局 `[text | anchors | guide video | guide audio | target audio | target video]`，文档原文「**ComfyUI's `MiniMaxH3AddGuide` places its guides the same way**」——方向是 ComfyUI 跟随 vpipe，不是相反。AI-KSK 两份工作流（HF 仓 7 文件 / **0 dl / 0 like**）只是 ComfyUI 侧的重新包装。⇒ 这是继第 13.3 节「生态有 / vpipe 有」之后又一例，且这次连**本机文档实测**都有，只是从未进报告（见 K351）。
+
+**K351（★★★）本机文档里一份从未入报告的 M4 Pro GUIDE 实测表——清偿知识负债**。`docs/MINIMAX-H3.md:1881-1900`：int8 FL2VA checkpoint + 6 步 Turbo adapter @ **640×352**，39 帧段续 39 帧段（22 帧 redo + 17 新），**每段同一 prompt 同一 seed**，三臂对照「该段前 22 帧」：
+
+| part 2 | 首 7 latent 帧 rel-L2 | 重做帧 PSNR | 接缝 PSNR | 音轨 PCM 相关 |
+|---|---:|---:|---:|---:|
+| 保留 latent 作 guide | **0.088** | **30.1 dB** | 23.2 dB | **0.857** |
+| 尾部重新编码作 guide | 0.246 | 30.6 dB | 23.3 dB | 0.658 |
+| 无 guide | 0.898 | 11.4 dB | 11.0 dB | 0.206 |
+
+该片普通帧步 PSNR 20–21 dB ⇒ **接缝位移小于它自身一帧的运动**；画面两臂等价（`encode(decode(z))` 相关 0.97，损失多在解码器不显示处），**音轨才是保留 latent 的独有收益**（audio VAE round trip 差，重新编码尾段与自身 latent 相关 <0.5）。⇒ 与 K198「本机 2K latent-upscale 是一等能力却长期未实测」同类：**本机文档已实测、报告未登记的知识负债**，本轮补登。⚠️ M4 Pro 数字非本机 M5 Pro 复现；画质判据仍须双口径（第 6 轮 14.1）。
+
+**K352（★★）GUIDE 的两个时间对齐约束，直接命中实验室 17n+5 规约**。① tail 起点像素帧 `s` 对应 audio latent `5s/3`，**只有 `s` 是 3 的倍数才整 latent 精确**；17n+5 帧片的 tail 从帧 `17(n−1)` 起 ⇒ **73 / 124 / 175 帧精确对齐，39 帧差 1/3 latent（8 ms）**。② `load-audio` 是 packet-accurate：从含 `start_s` 的 packet 起，ALAC 4096-sample packet 实测**早 68 ms** ⇒ 保留 audio latent 可避开。⇒ 实验室常用帧数 22/39/90/124/150 中 **124 对齐、39 不对齐**，做 GUIDE 续接时须显式核算。
+
+**K353（★★）Motion Lab＝V2V 时间轴重绘（修高速动作，不是高清、不是锐化），且刻意不与 PDD 混接**。AI-KSK 中文原文：先找动作过快处 → 用 hold map 把时间轴撑开 → 重新编码回 latent 做 V2V 让 H3 再预演 → 恢复原时间轴；Q 值越高选中范围越紧（成本越低）、`d_max` 控最高 hold 强度、`bridge` 连接同一高速动作里的短低谷、默认 **0.7** 控第二遍重绘幅度（越大改变越大）。**不接 PDD** 的理由是「PDD 有自己固定的 8 步 Sigma 轨迹，Motion Lab 是另一种阶段调度，硬混未必稳定」。高清另由 3D Latent 二阶段尾段精修完成（0 = **0.125** / 1 = **0.25** 默认 / 2 = **0.375**），音频从 PASS1 取回并锁住。dev.to 英文版图读：两图 87 / 80 节点、141 / 128 链，sampler 均 **`res_multistep`**；加载 `minimax_h3_{fl2va,ref2va}_int8_convrot`、`qwen3vl_32b_minimax_h3_nvfp4_awq`、`minimax_h3_video_vae_fp16`、`minimax_h3_audio_vae_fp32`、`MiniMax-H3-{FL2VA,Ref2VA}-Acc-8Step_comfyui_pdd-T8`、`minimax_h3_latent_upscaler_3d_fp16`。本机 `motion_lab` grep = **0**（无节点）、`AddGuide` 仅 docs 1 处、`latent_upscaler` 3 处（K198/K245 已证本机一等能力）⇒ **三段中只有高清段本机零适配即可做，动作段本机无对应 stage**。
+
+**K354（★）b25-49 社区解释与 K282「真相反转」表面像冲突、实为同构**。GitCode 两篇解释：`bX-49` = 以 fl2va 为底、把 **ref2va 第 X–49 块的 `adaln_proj`** 移植进来；b25-49 是平衡档（b30-49 偏画质、b20-49/b15-49 偏参考遵循）。W4A8 档 **11.68 GiB / 12,540,858,008 B / 1132 tensors**：50 块中 200 个核心线性（`attn.qkv_proj`/`attn.out_proj`/`mlp.fc1`/`mlp.fc2`）走 `asym_w4a8_int8`、group 16，`adaln_proj`/norms/token_refiner 保 BF16/F16/F32；自述「在两套已量化成品间做张量移植，文件头与量化元数据逐字节一致，**不引入额外量化误差**」。W6A8 需 GPU sm_80+，sm_75 走软件回退**每层慢约 2.6×**。⇒ 移植的是 `adaln_proj`、**块数不变**，与 K282「50 块全在、F16 恰为 50×2 AdaLN + final_layer 2、是块范围拼接而非块范围量化」一致；K282 推翻的 K275「只量化后 24 块」是另一种说法，社区解释本就不支持它。⚠️ 1132 tensors（hybrid W4A8）与 K275 记的 QuantFunc int4（2608 tensors）是不同族，不可混。
+
+**K355（★）上游第 14 日静默，逐字段零变化**：star 280 / fork 28 / 38,535 KB / open_issues 14 / `pushed_at 11-26T23:20:21Z` / `updated_at 11-30T16:50:54Z` / HEAD `41a694a2`；issue #55/#56/#58/#59 open 零评论、#57 closed（5 评论），与第 45 轮逐字段一致。release v0.1.110（11-01）落后 30 天。
+
+#### 18.56.3 与既有结论的印证 / 冲突
+
+- **★★★ 本轮最贵的「反直觉判决」——社媒新词 ≠ 本机新能力**。第 44/45 轮的模式是「社区出东西 → 本机判决字节认/机制不认」，本轮反过来：**社区的热门「AddGuide 剧情锚点」方向是 ComfyUI 跟随本机文档**。本机 `docs/MINIMAX-H3.md:1879` 直接点名 ComfyUI 节点名并说「places its guides the same way」——这是比 K282 读权重头更硬的**文档级反证**。⇒ 纪律升级：**看到社媒「XX 终于来了 / 新能力」标题，先在本机 `docs/` + `stages/` grep 该能力名（含英文原词），再决定是否登记为新知识**；本轮 `AddGuide` 在报告 0 命中但在本机源码 1 命中，若只搜报告会误判为全新。
+- **★★ 清偿一类系统性知识负债**：K351 的实测表在本机文档躺了至少 6 天（`d72c22f` 11-20 之前就有）。⇒ 与 K198（latent-upscale 一等能力却未实测）同族：**「本机文档已有的实测」不等于「实验室已吸收」**。⇒ 后续应把 `docs/MINIMAX-H3.md` 的实测表纳入周期性检索清单（本 SOP 阶段 A 第 3 行「官方文档站」此前只查 GitHub 站，没查本地文档全文）。
+- **不冲突（明确分层）**：K353 的 Motion Lab（推理期 V2V 时间轴重绘）与本机已测加速（P18 采样器 / P28 σ 网格 / P39–44 量化）正交——它不动 σ 轨迹与权重，动的是**帧序与重绘时机**；与第 44 轮 CodecOPSD（动条件 token 序列）也不是一回事。⇒ 加速/修复路线图谱再添「时间轴重绘」一支。
+- **印证 K282（第 2 次）**：K354 的社区解释与 K282 逐项同构，且 W4A8 的「移植后头与量化元数据逐字节一致」正面支持 K282 的「去量化 + 拼接」判据。
+- **印证第 13.6 节「参考标签写错 = 静默失效」**：AI-KSK 明确要求「进入 AddGuide 的图**不要**写成 Picture N（那是参考图池的标签）」——与本机「unmatched tag is ordinary text」同族，但多了「同一工作流两套标签体系」的新混淆面。
+
+#### 18.56.4 本轮实验
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0）。** 理由：
+1. 本轮最高价值 K350/K351 是**读本机文档 + 读源码即得的判决**，无需跑；K351 的 30.1 dB 等数字是上游 M4 Pro 实测，本机未复现，明确标注。
+2. K353 的 Motion Lab 是 ComfyUI 节点（本机 `motion_lab` grep = 0），无对应 stage；高清段（3D Latent）本机虽有一等能力（K198/K245），但本轮无「零下载可跑通」的新参数组合。
+3. 磁盘已回血至 37 GiB（>15 GiB 红线），但按 SOP 时间纪律，检索窗 01:27–01:42（≈15 min）后优先保证两份报告 + 技能包双源 + sync + release 闭环；GUIDE 的 M5 Pro 复现登记为 **P86**（高优先、零下载——本机 stage 与 6 步 Turbo 适配器均在）。
+
+#### 18.56.5 对技能包 / 脚本 / 流水线的修改
+
+- **技能参考**：`~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md` 追加「第 46 轮新增：AddGuide 原生判决 + GUIDE 实测表 + Motion Lab + b25-49 社区解释 + 上游状态」（安装版与实验室副本均逐字节一致）。
+- **脚本 / 流水线**：本轮未改。登记 **P86**（M5 Pro GUIDE 三臂复现，零下载，高优先）/ **P87**（Motion Lab hold map 本机可行性，低——无对应 stage）。
+
+#### 18.56.6 本轮踩的坑与结论
+
+- **坑①（新，本轮最贵）只搜「报告有没有记过」会漏掉本机已有的能力**：`AddGuide` 在全部报告/技能参考 0 命中，但在本机 `docs/MINIMAX-H3.md` 1 命中、`generate-video-stage.cc` 有 iport 12/13 实装 ⇒ 差点把「vpipe 原生早有」写成「社区新能力」。⇒ **纪律：去重必须同时 grep 本机 `docs/` + `stages/` 源码，不能只 grep 报告与技能包。**
+- **坑②（新）社媒中文稿与英文图读稿口径不同**：中文稿把 Motion Lab 描述成「修高速动作」、PDD 负责 8 步生成；英文稿按图读只给节点数/采样器/文件名，说 sampler 是 `res_multistep`。二者不矛盾（PDD 是适配器 → sigma 网格，res_multistep 是采样器更新式，可共存），但**中文稿的「PDD 固定 8 步 sigma 轨迹」与英文稿的「res_multistep」不可互相替代引用**。⇒ **纪律：同一发布的中英双稿必须两源都读，各取其所长（中文给机制参数，英文给图读文件名）。**
+- **坑③（复现，第 4 次）HF 直连 `api/models` fetch failed / `raw` 返回地域跳转页** ⇒ 一律 `hf-mirror.com/api/models`（本轮一次拿到 7 文件全表）。与第 44/45 轮一致。
+- **坑④（新）「0 dl / 0 like 的 workflow-only 仓」不等于无价值**：K287 的评测仓、本轮的 AI-KSK 双图仓都是 0 dl，但图结构本身是可读的知识（节点数/采样器/模型文件名/参数）。⇒ **价值判据分两轴：权重可信度（看 dl/like）与工作流信息量（看 JSON 本身），不可一刀切。**
+
+**结论**：本轮最大收获是一次**方向反转的判决**——社媒把 AddGuide 当作 H3 的「新能力」热炒，而本机 `docs/MINIMAX-H3.md:1879` 白纸黑字写着 ComfyUI 的 `MiniMaxH3AddGuide` 与 vpipe GUIDE 同布局，源码 iport 12/13 早已实装，附带一份比社媒更硬的 M4 Pro 三臂实测（30.1 dB / 23.2 dB / 0.857）。这提示实验室的去重护栏有系统性缺口：**只查「报告写过没」不够，必须查「本机文档/源码有没有」**。同时把 Motion Lab 精确落位为「V2V 时间轴重绘」——与采样器/量化/token 剪枝正交的第四类加速修复轴。下一步：P78（AdaLN 诊断粒度）仍最高；新增 **P86（GUIDE 本机 M5 Pro 三臂复现）** 是零下载、stage 齐备的高性价比候选。
