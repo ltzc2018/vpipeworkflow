@@ -507,3 +507,53 @@ Tela 三件的 `__metadata__` 顶层有 `format`/`group_size`/`hadamard`/`rank`/
 `comfy::is_component(p, "config")`（`comfy-checkpoint.cc:110-120`，只查 `__metadata__` 有没有该键）⇒ **false** ⇒ 落到 `config.json` 分支（`transformer.cc:718-731`）⇒ `p` 是普通文件不是目录 ⇒ `std::ifstream f(p)` 直接拿 safetensors 二进制当 JSON 解析 ⇒ `fail("cannot parse <path>")`。
 
 ⇒ **连「这是什么模型」都没读到就退出**，比 K377（bits=6：配置能解析、值不在集合）更早一层。判据表应在「契约内可读」之前加一格：**声明封装位置**（`__metadata__.config` / 旁置 `config.json` / 都没有）。
+
+---
+
+## 2026-12-02 第 52 轮：Tela INT4 三件「元数据同形、内容不同形」
+
+来源：`sfumato-ai/MiniMax-H3-INT4`（`lastModified 2026-12-01T16:46:22Z`，两次提交同日：`c0da30cb` 增 image 件 + 统一 manifest，`958086f2` 改 README）。三次 Range 读 8 B 头 + 全头（146,368 / 140,610 / 144,184 B）+ 一份 19,914 B manifest，合计 ≈ 0.43 MB。
+
+### 件体积与头
+
+| 件 | 字节 | tensors | header_len | `__metadata__.format` |
+|---|---:|---:|---:|---|
+| `dit/minimax-h3-ref2va-int4` | 11,773,628,456 | 1332 | 146,368 | `tela_w4a4_v1` |
+| `dit/minimax-h3-fl2va-int4` | 11,776,375,210 | 1332 | 140,610 | `h3_svdquant_w4a4_v1` |
+| `dit/minimax-h3-image-int4` | 11,785,306,586 | 1378 | 144,184 | `tela_w4a4_v1` |
+
+（体积与第 51 轮 K382 逐字节相同——**这两次 12-01 提交没换权重，只加/改 README 与 manifest**。）
+
+### ★ 新事实：`self_contained` 在三件里「两有、一无、一假」
+
+| 件 | `self_contained` 键 | `config` 键 | `comfy_attention.config` U8 张量 |
+|---|---|---|---|
+| ref2va | `"true"` | **无** | **0** |
+| fl2va | **键不存在** | **无** | **0** |
+| image | `"true"` | **有**（146 B JSON） | **50**（每块一个 `U8[37]`） |
+
+⇒ ① manifest 里三件都写 `self_contained = True`，但**只有两件的 `__metadata__` 真的带这个键**；fl2va 件没有 ⇒ **manifest 的 `self_contained` 是「作者声称」，不是「件自述」**，判据只能用件内的。② image 件的 `config` 值实测是：
+```json
+{"transformer": {"pdd_steps": 6, "pdd_sigmas": [1.0, 0.9675236940383911, 0.8875485062599182, 0.75, 0.5327739119529724, 0.23200887441635132, 0.0]}}
+```
+⇒ **正好是本机 `minimax-h3-image.h:93-101` 的默认 `Manifest::sigmas` 逐位相同**。即：这份自包含声明把「本机早已硬编码为默认值」的网格又写了一遍；它**不是新能力**，是**把已有默认值外化成声明**。
+
+### ★ 新事实：`format` 字符串第二次被证伪（同算法两名）
+
+ref2va 与 image 同写 `tela_w4a4_v1`，fl2va 写 `h3_svdquant_w4a4_v1`；而 manifest 的 `method.name` 三件**完全一样**：
+`RMS SmoothQuant + Full-Hessian Coupled HSVDQuant + Hadamard-Domain GPT`，`group_size 256 / rank 32 / hadamard walsh / smooth_alpha 0.5`。
+⇒ **同工艺、同作者、同一天、两个 format 名**。第 51 轮 K382 已记一次；本轮是**第三件 + manifest 对照**，把「format = 来源指纹，非判据」钉到 **2/3 件不一致**。
+
+### ★ 新事实：`clip_w` 的两种取值是「工艺 vs 常数」
+
+| 件 | `clip_w` | manifest 依据 |
+|---|---|---|
+| ref2va | `0.9`（常数） | —— |
+| fl2va | `gptq_opt`（算法） | `method.damping 0.01 / outer_iters 3` |
+| image | `gptq_opt` | 同 |
+
+⇒ `clip_w` 一栏**既能填常数也能填算法名**（`0.9` vs `gptq_opt`）⇒ 又一个**自由文本混数字**的字段，读侧不能 `stod()` 硬转。
+
+### 判据补充（第 8 类失败位候选）
+
+**「同一作者的 manifest 与件内 metadata 不同步」**：manifest 说 `self_contained=true`，件内 fl2va 根本没这键；manifest 说三件同工艺，件内 `format` 两种；manifest 说 `clip_w` 是工艺参数，ref2va 件填的是 0.9 常数。⇒ 夜间同步读任何「伴随 manifest」时，**必须逐件回读 `__metadata__` 校验，不能拿 manifest 当件的代理**。这与第 51 轮 K382 的「件属性 vs 仓属性」同型，但这次错在 **manifest 层**。

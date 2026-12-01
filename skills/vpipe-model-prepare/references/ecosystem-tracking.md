@@ -133,3 +133,62 @@
 | **8-16MP 图像权重复刻** | `linkqpsfa/minimax-h3-image-edit-weights`（**gated manual**，README/文件 403） | 目录可见：`minimax_h3_image_pruned_int8_convrot` 20.98 GB / `_w4a8_hybrid` 15.92 GB / `_w4a8` 12.55 GB / TE `qwen3.8_27b_..._w4a8_gptq` 17.29 GB / VAE 1.17 GB | **结构未知档**：符合第 3 档 gated（`api/models` 能列、`resolve` 403 + 纯文本）⇒ 禁止计入能力矩阵 |
 
 **判据补充：`axmodel` / `axdiffusion.json` 是「引擎私有二进制」，与 `gguf`/`safetensors` 完全不同类**——`unsupported_quant()` 的 marker 列表（`comfy-checkpoint.cc:125-127`）没有 `axmodel`，所以一个把 axmodel 改名成 `.safetensors` 的件会绕过该闸。
+
+---
+
+## 2026-12-02 第 52 轮：**「块级覆盖件」——第 5 种件形态，结构上只有 blocks 15–34**
+
+`Winnougan/MiniMax-H3-MoE-Experts`（12-01，1,618 dl）+ 节点包 `Winnougan/ComfyUI-H3-MoE`（12-01，5★，v1.0.5）。读头一次（123,664 B）+ 一次 72 B 张量载荷 ⇒ 1.1 MB 内含判据。
+
+### 结构：这是「覆盖件」，不是「模型」
+
+| 项 | 实测 | 含义 |
+|---|---|---|
+| 体积 | `x-linked-size = 16,861,190,232`（15.7 GiB） | 只有 20 块，却和整模型同量级 |
+| tensors | **1100** | —— |
+| 前缀 | **`blocks` 1000%**：`blocks.N.*` **1100 个，无其它前缀** | **无 `video_patch_proj` / `condition_proj` / `adaln_t_table` / `final_layer`** |
+| block 编号 | **恰 15–34，20 块，连续无洞** | 不是从 0 起 |
+| `blocks.0` | **不存在** | —— |
+
+本机判据（`metal-minimax-h3-transformer.cc:640-664`）：`split`/`comfy_saved` 都要 `blocks.0.*`；`count("blocks.")` 靠 `blocks.N.norm1.weight` 计数 ⇒ **这份文件 `count("blocks.")` = 0、`dim("condition_proj.weight")` = -1** ⇒ 落 `fail("cannot read the H3 dimensions off it")`。**这是符合设计的行为**（它不是整模型），但**错误信息指向"读不出尺寸"，不指向"这是一份覆盖件"**。
+
+### 每块键模式（20 块 × 55 键）
+
+```
+20  blocks.N.mlp.router.weight          F32 [8, 5376]
+60  blocks.N.mlp.shared.fc1/fc2.*       I8 + F32 scale + U8 comfy_quant
+480 blocks.N.mlp.expert.X.fc1/fc2.*     X = 0..7
+```
+⇒ 架构：**1 shared expert（fc1 `[6144,5376]` → 3072 神经元）+ 8 routed experts（fc1 `[12288,5376]`，fc2 `[5376,6144]` → 6144 神经元）+ router `[8,5376]` F32**。每 token 9216 活神经元 vs 稠密 FFN 14336（README 自述）。
+
+### ★ `comfy_quant` 载荷（U8[72]，明文 JSON）
+
+`8 + 123664 + 33054720` 起 72 B：
+```json
+{"format": "int8_tensorwise", "convrot": true, "convrot_groupsize": 256}
+```
+⇒ 与第 51 轮 K384（37 B `comfy_attention`）**同族但不同类**：K384 是本机**不读**的键（`grep comfy_attention` = 0），而 `int8_tensorwise` **本机读**（`fp8-layout.cc:131` → `Format::kI8`，`fp8-layout.h:36-46` 明确说 convrot 是 **opt-in**、H3 在 `transformer.cc:951` 已 `scan(..., int8=true, nvfp4=true)`）⇒ **这一层能读**。
+
+### ★ 真正的断点：`mlp.router` / `mlp.shared` / `mlp.experts.N`
+
+本机 H3 MLP 绑定是 `mlp.fc1` / `mlp.fc2` 两个稠密投影（`metal-minimax-h3-transformer.cc:2834-2835`、`4868-4869`），**全仓 `grep router` = 0 命中**、`grep shared_expert` = 0。⇒ 三个断点按顺序：
+1. **`blocks.15` 起**（本机从 `blocks.0` 起读）——但这是覆盖件的**定义**，不是 bug；
+2. **`mlp.router` / `mlp.shared.*` / `mlp.experts.N.*` 不在本机任一绑定名的集合里** ⇒ 即使把 20 块拼到稠密模型上，这三个名字**一个都不会被绑定**；
+3. 本机**没有「未消费张量」报告**（`grep unconsumed` = 0）⇒ 拼进去后会**静默忽略**，跑出「稠密 FFN 的产物 + 20 块 MoE 权重被丢弃」，而不是报错。
+
+⇒ **判据：见 `blocks.15` 起 + `mlp.experts.*` + `mlp.router.*` ⇒ 这是「块级覆盖件」，需要 apply 语义（加载时替换指定块的 FFN 实现），本机的 `load()` 没有这一层。** 与第 51 轮 K389（NPU 引擎导出）、K382（自包含量化件）、K383（声明封装位置）并列为**第 5 种件形态**。
+
+### 元数据读法（又一种「指别处」）
+
+| 键 | 值 | 类别 |
+|---|---|---|
+| `h3_moe` | `shared_e8t1` | 工艺（shared 1 + 8 专家） |
+| `layers` | `15-34` | **结构**（覆盖范围） |
+| `hidden` / `shared_width` / `private_width` / `num_experts` | `5376` / `3072` / `6144` / `8` | 结构 |
+| `convrot_groupsize` | `256` | 工艺 |
+| `lora_merged` | `step-60` | **来源**（合并了哪个 LoRA） |
+| `lora_scale` | `1.0` | 工艺 |
+| `base_format` | `int8_tensorwise/int8_tensorwise` | 来源 |
+| `base_file` | `minimax_h3_fl2va_pruned_int8_convrot.saf` | **来源**（必须配此基座） |
+
+⇒ README 明写「An experts file only works with the base it was built from. It cannot be used by loading it in Load Diffusion Model. Use the Apply node.」⇒ **作者自己声明了「这不是可装载件」**，与本机 `fail("cannot read the H3 dimensions")` 是同一事实的两种表述。

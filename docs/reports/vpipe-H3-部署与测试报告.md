@@ -8174,3 +8174,132 @@ HEAD 仍 `41a694a2`（2026-11-26T22:40:05Z，≈137 h）；`pushed_at` 仍 `2026
 - **P102（★ 低，约 30 行）**：声明封装位置三态识别，把 `cannot parse` 换成具名错误。
 - **P103（★ 低，一行）**：`unsupported_quant` 补 `axmodel` / `axdiffusion` marker。
 - **优先级**：P78（AdaLN 诊断粒度）仍最高；P102/P103 最便宜；P97（TP bit-exact，零下载）仍是最便宜可执行实验；P99 应扩成**七层**判据表。
+
+### 18.62 2026-12-02 02:30 —— 第 52 轮：★★★ H3 生态首个**块级覆盖件**（`blocks.15-34` + `mlp.router/shared/experts.N`，本机 MLP 只绑 `mlp.fc1/fc2` 且**无未消费张量报告** ⇒ 拼上去会静默丢弃全部 MoE 权重）＋ ★★★ 第 7 类失败位的**第二个子形态**：同仓第三件 `image-int4` 的 `__metadata__.config` **键存在但内层是 pdd 网格** ⇒ 报 `not a minimax_h3 checkpoint (image_model=)`，与另两件的 `cannot parse` 是**同根因两条路径** ＋ ★★ 伴随 manifest 与件内 metadata **三处不同步** ⇒ manifest 不能当件的代理 ＋ ★★ `comfy_quant` U8[72] 载荷 `int8_tensorwise + convrot` **本机读得懂**（对照 K384 `comfy_attention` 不读）＋ ★ 上游第 20 日静默
+
+**编号 K391–K395。** 检索窗口 02:30–02:48（18 min），0 下载 / 0 生成 / 磁盘 0 变更。`WebSearch` 连续第 13 轮不可用（本轮未调用），全部走 GitHub API + `hf-mirror.com` + ModelScope + 本机源码树。
+
+#### 18.62.1 检索范围
+
+| # | 源 | 端点 | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub `tgo-app-dev/vpipe` | repo / commits×5 / releases / issues / pulls | 实时 | star **282** / open **14** / `pushed_at 2026-11-26T23:20:21Z` / HEAD **`41a694a2`** / release v0.1.110（落后 **31 天**）/ PR **0**；14 条 issue `updated_at` **逐条不变** ⇒ **第 20 日静默** |
+| 2 | ★★★ `Winnougan/MiniMax-H3-MoE-Experts` | 镜像 `api/models` + 头 Range 123,664 B + 一次 72 B 载荷 | 12-01（1,618 dl） | 9 个权重文件 + `init.json` + `step-60.safetensors`；**1100 个张量全在 `blocks.15-34`**，`blocks.0` **不存在** |
+| 3 | ★★★ `Winnougan/ComfyUI-H3-MoE` | repo + commits×5 | 12-01T13:08Z（5★，102 KB） | v1.0.5；README 明写「only works with the base it was built from … cannot be used by loading it in Load Diffusion Model. Use the Apply node」 |
+| 4 | ★★★ `comfy_quant` U8[72] 载荷 | `-r 33178392-33178463`，72 B | 本轮 | `{"format": "int8_tensorwise", "convrot": true, "convrot_groupsize": 256}` —— **本机读得懂**（`fp8-layout.cc:131` → `kI8`；`transformer.cc:951` 已 `scan(int8=true)`） |
+| 5 | ★★★ `sfumato-ai/MiniMax-H3-INT4` 第三件 | `dit/minimax-h3-image-int4` 头 144,184 B | 12-01T16:46Z | **`__metadata__.config` 存在**，值 `{"transformer": {"pdd_steps": 6, "pdd_sigmas": [1.0, 0.9675236940383911, 0.8875485062599182, 0.75, 0.5327739119529724, 0.23200887441635132, 0.0]}}`（146 B） |
+| 6 | ★★ 三件 metadata 差异表 | 三份头逐字段对齐 | 本轮 | `self_contained`：ref2va `"true"` / **fl2va 键不存在** / image `"true"`；manifest 却三件都写 `self_contained = True` |
+| 7 | ★★ `calibration/manifest.json` | 19,914 B 全文 | 12-01T16:46 | `schema = sfumato_minimax_h3_int4_manifest_v1`；`method.name` 三件**同一串**：`RMS SmoothQuant + Full-Hessian Coupled HSVDQuant + Hadamard-Domain GPT`；`group_size 256 / rank 32 / hadamard walsh / smooth_alpha 0.5` |
+| 8 | ★ sd.cpp 12-01 后续 | commits ×6 + closed PR ×20 | 12-01T18:37Z | 新 4 条 **#2477 胡云 VAE batched concat / #2478 CUDA 优先 / #2479 Vulkan 预取 / #2480 DGL media I/O 统一（50 文件，`media_io.cpp` −1508）**；**H3 布局线自 #2463 后无新动作** |
+| 9 | ★ LightX2V | commits ×6 | 12-01T11:33Z | 与第 51 轮 K386 **同一批 4 条**（#1779/#1777/#1773/#1767 等），无新增 |
+| 10 | ★ 官方仓 / ComfyUI / Comfy-Org | `MiniMaxAI/*` + ComfyUI commits + Comfy-Org H3 | 实时 | `MiniMax-H3` **11-24**、`H3-Image` **11-16**、`H3-Image-PE` **11-10** 零提交；ComfyUI v0.47.0（12-01）后 2 条 Partner Nodes，**H3 无关**；Comfy-Org H3 两仓 11-23 / 11-15 无变 |
+| 11 | ModelScope Turbo | `repo/files` | 实时 | 仍 **31 项 / 26 safetensors**，逐名零变化 |
+| 12 | ★ 12-01 新件盘点 | 镜像 `search=MiniMax-H3` 按 `lastModified` 降序 15 条 | 12-01 | 除已记的 AX8860/K389、TE-Quants/K388 外，新增 `ibyteohdear/…DMD-FL2VA-Turbo-Fused`（diffusers 目录件 + Gradio Space，1098 dl）；其余多为 merge/LoRA 复刻 |
+
+**判活口径（K301）**：`pushed_at 2026-11-26T23:20:21Z` + `commits[0].sha = 41a694a28f`，未用 `updated_at`。
+
+#### 18.62.2 新增知识
+
+**K391（★★★）块级覆盖件是第 5 种件形态，本机没有覆盖语义层，且没有未消费张量报告。**
+
+`Winnougan/MiniMax-H3-MoE-Experts`（12-01，1,618 dl）：`x-linked-size = 16,861,190,232`（15.7 GiB）/ **1100 张量** / 前缀 **`blocks.N.*` 100%（1100 个，无任何其它前缀）** / block 编号 **恰 15–34，20 块连续无洞** / **`blocks.0` 不存在**。每块 55 键：
+
+| 键 | dtype / shape |
+|---|---|
+| `blocks.N.mlp.router.weight` | **F32 `[8, 5376]`**（全块唯一 F32，量化件里的「功能位孤岛」） |
+| `blocks.N.mlp.shared.fc1/fc2` | I8 + F32 scale + U8 `comfy_quant`（1 常开共享专家，3072 神经元） |
+| `blocks.N.mlp.experts.{0..7}.fc1/fc2` | I8 + F32 scale + U8 `comfy_quant`（8 个私有专家，各 6144 神经元） |
+
+无 `video_patch_proj` / `condition_proj` / `adaln_t_table` / `final_layer` / 任何 `norm*` / 任何 `.bias`。
+
+本机三个断点按序：
+1. **维度读不出**：`count("blocks.")` 靠 `blocks.N.norm1.weight` 计数（`metal-minimax-h3-transformer.cc:684`）⇒ **= 0**；`dim("condition_proj.weight", 0)` ⇒ **-1** ⇒ `fail(p + ": cannot read the H3 dimensions off it")`（`:686`）。**报错指向"尺寸读不出来"，不指向"这是覆盖件"。**
+2. **没有 MLP 绑定名**：本机 MLP 只绑 `mlp.fc1` / `mlp.fc2`（`:2834-2835`、`:4868-4869`）；全仓 `grep -rn "router" generative-models/minimax-h3/` **0 命中**，`grep shared_expert` **0 命中**。
+3. **没有未消费张量报告**：全仓 `grep -rn "unconsumed\|unused tensor\|not consumed" generative-models/minimax-h3 stages` **0 命中**。⇒ 即使把覆盖件拼进稠密模型（绕过断点 1），`mlp.router / mlp.shared.* / mlp.experts.*` **一个都不会被绑定，也不会报错**，产出的是**稠密 FFN 的产物**，而 20 块的 MoE 权重被静默丢弃。
+
+⇒ **判据**：文件含 `blocks.15.mlp.experts.0.fc1.weight` 或 `blocks.N.mlp.router.weight` 且无 `condition_proj` ⇒ **覆盖件**。作者 README 自述「An experts file only works with the base it was built from. It cannot be used by loading it in Load Diffusion Model. Use the Apply node.」⇒ **作者自己声明了这不是可装载件**，本机报错与 README 是同一事实的两种表述。
+
+**K392（★★★）第 7 类失败位（声明封装位置）拆成 a/b 两个子形态，同仓三件各落一条。**
+
+| 子形态 | 件 | `__metadata__.config` | 本机判链 | 报错 |
+|---|---|---|---|---|
+| **a（缺声明）** | `ref2va` / `fl2va` | **键不存在** | `comfy::is_component(p,"config")`（`comfy-checkpoint.cc:110-120`）false ⇒ 落 `config.json` 分支（`transformer.cc:718-731`）⇒ `ifstream` 把 safetensors 二进制当 JSON ⇒ `from_json` 抛 | **`cannot parse <path>`**（K383） |
+| **b（错层声明）** | **`image`** | **键存在**，值 `{"transformer": {"pdd_steps": 6, "pdd_sigmas": [...]}}` | `is_component` **true** ⇒ 进 comfy 分支（`:615`）⇒ `contains("transformer")` **true** ⇒ `cfg = {"pdd_steps":6, "pdd_sigmas":[...]}` ⇒ **`image_model` 缺失** ⇒ `fail("not a minimax_h3 checkpoint (image_model=" + im + ")")`（**`:628`**） | **`not a minimax_h3 checkpoint (image_model=)`** |
+
+⇒ ① **envelope 对了、内层 schema 错层**：有 `transformer` 键，但里面是 **pdd 推理网格**（`pdd_steps` / `pdd_sigmas`）而非架构声明（`hidden_size` / `num_layers` / `image_model`）；② **报错说"不是 minimax_h3 模型"，而文件就是 H3-Image 权重** ⇒ 错误信息**第三次**指向错误原因（前两次：K383 坑②、18.58）；③ 该网格与本机 `minimax-h3-image.h:93-101` 的默认 `Manifest::sigmas` **逐位相同** ⇒ **不是新能力，是"把已有默认值外化成声明"**；④ 本机读侧 `grep pdd_steps` = **0**。
+
+**K393（★★）伴随 manifest 不能当件的代理——三处不一致。**
+
+`calibration/manifest.json`（19,914 B，`schema: sfumato_minimax_h3_int4_manifest_v1`）vs 件内 `__metadata__`：
+
+| 字段 | manifest 怎么写 | 件内实测 | 不一致性质 |
+|---|---|---|---|
+| `self_contained` | 三件都写 `True` | ref2va `"true"` / **fl2va 键不存在** / image `"true"` | **2 有 1 无**（manifest 声明 ≠ 件自述） |
+| `format` | 明确分记 `tela_w4a4_v1` ×2 / `h3_svdquant_w4a4_v1` ×1 | 与件内一致 | 但 `method.name` 三件**同一串** ⇒ **同工艺两个名字**（K382 第 2 例） |
+| `clip_w` | 未记 | ref2va **`0.9`（常数）** / fl2va、image **`gptq_opt`（算法名）** | **一栏既可是数也可是算法名**，读侧不能 `stod()` 硬转 |
+
+⇒ 与 K382「件属性 vs 仓属性」同型，但**错误层级从仓降到 manifest**。**纪律：读伴随 manifest 必须逐件回读 `__metadata__` 校验，manifest 是作者叙述，件内 metadata 才是件自述。**
+
+**K394（★★）`comfy_quant` 的 U8 载荷有两个世界：`int8_tensorwise` 本机读、`comfy_attention.config` 本机不读。**
+
+MoE 件每块的 `mlp.*.comfy_quant` = **U8[72]**，载荷实测（`8 + 123664 + 33054720` 起 72 B）：
+```json
+{"format": "int8_tensorwise", "convrot": true, "convrot_groupsize": 256}
+```
+本机判链全通：`format_named_("int8_tensorwise")` → `Format::kI8`（`generative-models/shared/fp8-layout.cc:131`）→ H3 已在 `transformer.cc:951` 开 `scan(*w, &lay, &err, /*int8=*/true, /*nvfp4=*/true)` → convrot 是 opt-in 且 H3 已开（`fp8-layout.h:36-46` 的注释明确说明旋转需 `rot_group` 与 H 相消，`Weight::rot_group` 已实现）。
+
+⇒ 对照 K384（`comfy_attention.config` U8[37]、本机 `grep comfy_attention` = **0**）：**同为"U8 里装 JSON"，一个在契约内、一个在契约外**。**修正 K384 的过度概括**："U8 小张量可能是 JSON"要**先看键名**——`*.comfy_quant` → 量化声明（**读**）、`*.comfy_attention.config` → 注意力后端声明（**不读**）、其余 → 待定。
+
+**K395（★）上游第 20 日静默；sd.cpp 的 H3 线在 12-01 一天内收尾。**
+
+vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / release v0.1.110 落后 31 天 / PR 0 / 14 条 issue `updated_at` 逐条不变。sd.cpp 在 #2463（14:32，H3 布局）与 #2476（15:17，H3 VAE 内核化）之后，12-01 当天的 **#2477（hunyuan VAE batched concat）/ #2478（CUDA 优先于 Vulkan）/ #2479（Vulkan 预取）/ #2480（DGL media I/O 统一，50 文件、`media_io.cpp` **−1508 行**、C API 输入描述符从 `sd_dgl_tensor_input_t` 改为 **`sd_dgl_input_t`**）——**四条都不碰 H3 布局或 H3 VAE**。⇒ **#2480 是 API 破坏性变更**，与本机当前 `41a694a2` 无交集，但下轮若上游同步到 sd.cpp 侧需注意。官方三仓零提交、ModelScope Turbo 31 项逐名零变化。
+
+#### 18.62.3 印证与冲突
+
+- **★★★ 印证并扩展：第 7 类失败位从 1 格拆成 a/b 两格。** K383 记「无 `config` 键 ⇒ `cannot parse`」。本轮发现**同仓第三件恰好有 `config` 键**，于是走了**完全不同的分支、报完全不同的错**（K392）。⇒ 第 7 类不是一个格子，是**两个子形态**：**缺声明**（a，`cannot parse`）与**错层声明**（b，`not a minimax_h3 checkpoint`）。**两者都会被误读成"文件坏了 / 模型类型不对"，实际是声明位置或层级错。**
+- **★★★ 印证（件形态谱系扩到五档）**：K389（引擎私有二进制）是「件不是权重」；K391 是「件是权重但**只覆盖一部分**」。⇒ 现有五档：**整体件**（自包含量化，K382）/ **声明错位件**（K383）/ **引擎导出件**（K389）/ **覆盖件**（K391）/ **目录件**（diffusers + `model_index.json`；K392 的 image 件**本可归此**，但 metadata 抢先判成 comfy 分支，走了 b 路径）。
+- **★★ 冲突①（修正 K384 的过度概括）**：K384 记「U8 里可能是 JSON」。本轮 `comfy_quant` 也是 U8 JSON，但**本机读它**。⇒ 规则从「U8 JSON 一律不读」修正为**按键名分世界**（K394）。
+- **★★ 冲突②（manifest 不是件）**：`self_contained` 三件「两有一无」，manifest 却统一写 `True`。⇒ 与 K382「按仓推断前缀」同型，**错误层级从仓降到 manifest**。
+- **★★ 冲突③（`clip_w` 的可解析性）**：`0.9` 与 `gptq_opt` 在同一字段位。⇒ **任何读侧 `stod(clip_w)` 会在 1/3 件上抛异常或静默 0**，这是一条**只在部分件上暴露**的解析坑，比「全件都错」更难发现。
+- **★ 印证 K388（位宽三集合）**：MoE 件用 `int8_tensorwise`（I8），落在 DiT 的 `{4,8}` 里、**不是** TE 的 6-bit 世界 ⇒ 位宽栅栏未被触碰，**本轮的失败全在结构层不在位宽层**。
+- **不冲突（正交）**：覆盖语义（K391）× 声明层级（K392）× manifest 同步（K393）× U8 键名（K394）——**一个件可同时"是覆盖件 + 声明错层 + manifest 撒谎"**，失败会停在**结构**这一层。
+
+#### 18.62.4 本轮实验
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0 变更，可用空间仍 > 15 GiB 红线）。** 理由：
+
+1. **K391 的判决零下载即得**：一次 123,664 B 头 + 一次 72 B 载荷 = **≈ 0.12 MB**。真要验证"拼上去静默丢弃"需 **15.7 GiB 下载 + 16 GB 基座**，且**前置是本机要有"覆盖件 apply"实现（P104/P105）**——属实现任务，不是实验任务。
+2. **K392 的判决只需 146 B**（件内 `config` 字符串），**已读到**，无需下载 11.78 GB。
+3. **K393 只需 19,914 B manifest**，**已读全文**。
+4. **K394 只需 72 B 载荷**，**已读到**。
+5. **时间**：02:30–02:48 检索 18 min，按 SOP 把预算留给「两份报告 + 技能双副本 + sync + release」最小闭环。
+
+#### 18.62.5 技能包脚本修改
+
+本轮**未修改任何技能脚本**（`scripts/` 下无改动，`nightly_sync.sh` / `nightly_guard.sh` 未动）。
+
+技能包 **references** 追加（两副本同步、逐字节一致）：
+
+| 文件 | 安装版 | 实验室副本 | 变更 |
+|---|---|---|---|
+| `~/.workbuddy/skills/vpipe-model-prepare/references/quantization.md` | **34,271 → 37,750 B** | **34,271 → 37,750 B**（逐字节一致） | 新增「2026-12-02 第 52 轮：Tela INT4 三件元数据同形、内容不同形」——三件体积与头表、`self_contained` 两有一无、`config` 内层是 pdd 网格（与本机默认逐位相同）、`format` 第二次被证伪（2/3 件不一致）、`clip_w` 两种取值、**判据补充第 8 类候选「manifest 与件内 metadata 不同步」** |
+| `~/.workbuddy/skills/vpipe-model-prepare/references/ecosystem-tracking.md` | **22,189 → 26,543 B** | **22,189 → 26,543 B**（逐字节一致） | 新增「2026-12-02 第 52 轮：块级覆盖件——第 5 种件形态」——结构判据（1100 张量全在 blocks.15-34、`blocks.0` 不存在）、每块键模式表、`comfy_quant` 72 B 载荷原文、本机三处断点（维度读不出 / MLP 绑定名缺失 / **无未消费张量报告**）、metadata 读法表（`layers` 是结构、`base_file` 是来源） |
+
+#### 18.62.6 踩坑与结论
+
+**坑**
+
+- **坑①（新，本轮最贵）「拼不进去」与「拼进去被静默丢弃」是两种失败，本机只报前者。** 若一个件**有** `condition_proj`（能读出尺寸）但**混着** `mlp.experts.*`，本机 `load()` 会正常装配、正常跑，**MoE 权重全丢**，输出是稠密模型的结果——**没有一行日志说它丢了**。⇒ **见到 `mlp.experts` / `mlp.router` 必须先判「这是覆盖件」，不能靠 `load()` 的成败来判断。**
+- **坑②（新，同仓三件两条错路）**：`cannot parse <path>` 与 `not a minimax_h3 checkpoint (image_model=)` 是**同一个根因**（`__metadata__.config` 的有无 + 内容层级）的两种表现。⇒ **查这两条错时必须互相看**：有 `cannot parse` 的仓，去看同仓别的件是不是**已经**写了 `config` 但写的是别的东西（pdd 网格 / 别模型的架构）。
+- **坑③（新）`self_contained` 有两个来源，要指明是哪一个。** manifest 的 `True`（布尔）与件内的 `"true"`（**全小写字符串**）不是一回事，且 fl2va 件**根本没有**这个键。⇒ **引用时必须写"manifest 声明"还是"件内 metadata"**，否则下轮会当成事实传递。
+- **坑④（新）`clip_w` 既可是数也可是算法名。** `0.9` 与 `gptq_opt` 在同一字段位。⇒ **任何读侧 `stod(clip_w)` 会在 1/3 件上抛异常或静默 0**，是一条**只在部分件上暴露**的解析坑。
+- **坑⑤（复现）`hf-mirror.com` 又现 302/307 混合。** `calibration/manifest.json` 首跳 **307**、三个权重件首跳 **302**；`curl -sIL` 必须读 `x-linked-size` 而非 `content-length`（后者是 288/1078 B 的重定向页体）。⇒ 与第 36 轮 K260/K261 及既有记忆「`8+header_len` 载荷偏移 + x-linked-size 体积判据」一致，本轮再次踩到。
+- **坑⑥（复现）`huggingface.co` 官方域名仍 HTTP 000。** 本轮所有 HF 查询改走 `hf-mirror.com`；`WebSearch` 连续第 13 轮不可用（本轮直接跳过，未调用）。
+
+**结论**
+
+1. **H3 生态的件形态谱系扩到五档**，本轮新增的「块级覆盖件」是最危险的一种：**它不是"本机不认"，而是"本机没有报未消费张量的机制"**。K371 记本机对覆盖件是 **fail-loud**，本轮 K391 给出**更细的分层**：**当覆盖件没有 `condition_proj` 时 fail-loud（报错指错方向）；当它有 `condition_proj` 时静默通过、静默丢弃**。**真正缺的是 P105（未消费张量报告）这一根因修**，P104（覆盖件识别）只是把错报对。
+2. **第 7 类失败位（声明封装位置）从 1 格拆成 a/b 两格**，且**错误信息第三次指向错误原因**（前两次：K383 坑②、18.58）。判据表现在的顺序是：**封装位置(a/b) → 完整性(`blocks.0`) → 前缀分布 → 键名 → dtype → 位宽 → 语义/机制**。
+3. **manifest 不是件**。`self_contained`、`format`、`clip_w` 三处都证明伴随 manifest 是**作者叙述**，件内 `__metadata__` 才是**件自述**。这条纪律与 K382 同型，但错误层级从**仓**降到**manifest**。
+4. **上游第 20 日静默**，sd.cpp 的 H3 线在 12-01 一天内收尾（#2463 布局 + #2476 VAE 内核化），之后四条与 H3 无关。**本轮无实验**，最小闭环达成。
+5. **新增待验证能力**：**P104**（覆盖件识别，约 25 行零下载，**本轮最便宜**）、**P105**（未消费张量报告，根因修）、**P106**（声明层级校验，约 10 行，可与 P102 合并）。详见 `report/vpipe-后续计划任务.md`。
