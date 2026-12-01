@@ -3734,3 +3734,65 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **P108（新，★★ 中）「NVFP4 第 2 件本机字节可读性」登记不下载**：若未来升级二进制，先 `strings libvpipe.0.dylib` 核 `nvfp4_dequant` 再判，不可拿源码树代答。
 - **P109（新，★ 低）「ComfyUI H3 Partner Node 结构」登记不做**：付费节点，结构未知，仅登记存在性。
 - **P102/P103**（第 51 轮）、**P104/P105/P106**（第 52 轮）仍待做。**优先级**：P78（AdaLN 诊断粒度）仍最高。
+
+## 第 54 轮（2026-12-02 06:30 · ★★★ AIPod 双仓「官方不可变布局」的**原始上游自述**与 Duo 的**无损加速候选矩阵**（31 档 → 41.40 s，−9.9%，含 SHA256 逐位一致证据）＋ ★★★ sd.cpp **#2357（2D-conv latent upscaler，open 未合）**给的是**判别判据**（`resizer.conv_in.weight` 4 维/5 维）而非新权重 ＋ ★★ H3-Image **AIPod 单仓把 `pdd_fused_heads` 与 `model_index.json` 写成同一份官方快照**（`_minimax_h3.partition = "image"`，本机白名单收的是该名）＋ ★★ MiniMax **canonical 前缀修正：`MiniMaxAI/` 全部 404，正确前缀是 `MiniMax-AI/`**（官方三仓 `pushed_at` 10-28/11-11/…）＋ ★★ ComfyUI Partner Node **H3 专属节点继续铺开**（#18102 Fabric H3 后同日又 4 条，无第二条 H3）＋ ★ 上游第 22 日静默 + vpipe release v0.1.110 落后 main 31 天）
+
+### 检索范围与来源
+
+| # | 源 | 端点 | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub `tgo-app-dev/vpipe` | repo / commits×5 / releases / issues / pulls | 实时 | star **282** / open **14** / `pushed_at 2026-11-26T23:20:21Z` / HEAD **`41a694a2`** / release **v0.1.110**（2026-11-01，落后 **31 天**）/ PR **0**；14 条 open issue `updated_at` 逐条与第 53 轮**完全一致** ⇒ **第 22 日静默** |
+| 2 | ★★★ `manateelazycat/MiniMax-H3-Duo-AIPod` | `api/models?blobs=true` + README + `docs/PERFORMANCE_COMPARE.csv` | 12-01T08:20Z（**1,989 dl**，较第 51 轮 K374 的 1,974 续涨） | 单仓**全套工程**：权重 + 镜像 + 控制面 + 性能表；**31 档候选**从 98.42 s 压到 **41.40 s**（+ 无损验证与冻结方案 39.14 s）；**换编码器/参考图/LoRA 全部未开放** |
+| 3 | ★★★ `manateelazycat/MiniMax-H3-Image-AIPod` | `api/models` + `resolve`（`model_index.json` / `pdd_config.json` 全文） + README | 12-01T15:10Z（0 dl / 1 like） | **H3-Image 的 AI Pod 版**：**保留官方原始不可变布局**，含 `pdd_fused_heads.safetensors`（12,388,808 B，与本机已读件**逐字节同尺寸**）+ `model_index.json` 写 `_minimax_h3.partition = "image"`；**用 SGLang Diffusion 的 `--backend sglang`，不走 diffusers 回退**；另附 6 个 `control/*.tar.gz`（各 ~17.4 MB） |
+| 4 | ★★★ sd.cpp `leejet/stable-diffusion.cpp` | PR #2357（open）全文 + commits×8 + open PR×15 + closed PR×12 | 12-01T18:37Z | **H3 线自 #2476 后无新提交**；**#2357 是 H3 家族唯一仍 open 的布局类 PR**（`minimax_h3_latent_upscaler_2d_conv_v1`）——**给的是判别判据，不是新权重** |
+| 5 | ★★ ComfyUI `comfyanonymous/ComfyUI` | commits×8 + closed PR×20 | 12-01T22:22Z | **#18102 Fabric H3（第 53 轮 K397）之后，12-01 再 5 条**：#18103 HeyGen 价格徽标、#18090 Bria Upscale、#18098 Tripo 价格徽标、#18096 Viggle Remix、#17461 前端版本告警——**同日 Partner Node 铺开 6 条，其中只有 #18102 是 H3**；**无第二条 H3 节点** |
+| 6 | ★★ MiniMax 官方仓（**canonical 前缀修正**） | `api/github.com/repos/MiniMax-AI/*` + `orgs/MiniMaxAI/repos` | 12-01 | **`MiniMaxAI/` 前缀 404**（org 不存在）；正确前缀是 **`MiniMax-AI/`**。`MiniMax-AI/MiniMax-H3` pushed **10-28T10:13**、`MiniMax-AI/MiniMax-H3-Image` pushed **11-11T18:48**、`awesome-minimax-h3-integration` 最后一次提交 **11-12T15:47** ⇒ **官方代码线自 11-11 后 21 日零提交** |
+| 7 | ★ HF 镜像 `api/models?search=MiniMax-H3&sort=lastModified` | 按 lastModified 降序 20 条 | 12-01 | **与第 52/53 轮基本重合**：`DeepBeepMeep`（179 万 dl）/ `AXERA-TECH/AX8860`（K389）/ `ansteinhuynh`（K388）/ `sfumato-ai`（K382/K392）/ `ibyteohdear/*`（K298/K320/K325）/ `Winnougan/MoE-Experts`（K391）/ `linkqpsfa` 两仓（K390/K401）；新增仅 **AIPod 两仓** |
+| 8 | ★ ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files?Revision=master&Root=` | 实时 | 仍 **31 项 / 26 safetensors**，**逐名零变化**；`v1.3_768p` 两件早已有记录（第 24 轮），**本轮无新增** |
+| 9 | ★ LightX2V / ModelTC | commits×6 | 12-01T11:33Z | **仍是第 51 轮 K386 那批**（#1779/#1777/#1773/#1770/#1769/#1767），无新增 H3 线 |
+| 10 | `tgo-app-dev.github.io/vpipe` | 直取 | 实时 | **404**（文档只在仓内 `docs/`） |
+| 11 | 社区实测（掘金/知乎/B站） | — | — | **不可达，跳过**（YouTube/Reddit 同不可达；`WebSearch` 本轮未调用） |
+
+### 新增知识
+
+| 编号 | 等级 | 结论 | 来源 / 日期 | 与本机实测 |
+|---|---|---|---|---|
+| **K403** | ★★★ | **「AI Pod 发布」是一套可移植的工程口径，且 Duo 给出了 31 档无损加速候选矩阵**。`manateelazycat/MiniMax-H3-Duo-AIPod`（12-01T08:20Z，1,989 dl）把 GaryLauLGY 的双机序列并行移植到**两台 Jetson AGX Thor + 4×25 Gbps 光口**（无 RDMA，四链路 TCP），并公开 `docs/PERFORMANCE_COMPARE.csv`：**31 档候选**，从 baseline `initial` **98.42 s**（采样 89.99 s，832×480/56f/24fps/3 步）压到 **`ropev2-staged-f2-g2-h7-cap16` 41.40 s（采样 35.62 s，−**9.9%**）**，中段还有 `native-sage-rope` 41.40 / `native-sage` 42.04 / `native-control` 43.10 / `vae-tiles` 43.20 / `packet-*` 43.6–43.8 / `fusedmodv2` 43.93。★ **关键口径**：CSV 里 `pixel_audio_exact` **全部 True** 且 `warm_samples 3` ⇒ 这 31 档**是「同输出」的加速候选，不是精度换速度**；冻结方案 **39.14 s（采样 33.70 s）**、最好三次 **37.77/33.38**、生产镜像热跑 **38.23/33.84**，**10 个画幅验收视频的像素/音频/MP4 SHA256 与单机参考逐位一致**。⚠️ 冷启首请求 **222.66 s → 补 ~7 MB 驱动缓存后 91.62 s**，另有一次 **~522 s 冷态**作者**不归因、不计成绩** ⇒ **冷启动口径必须单独记，不能混入热跑** | HF 镜像 README + `docs/PERFORMANCE_COMPARE.csv` | 2026-12-02 | 与本机 K374 **互证同一工程**（K374 记 832×480/56f/20 步 39.14 s，本条补 **31 档加速候选与无损判据**）。本机无 CUDA/多卡 ⇒ **不可移植**；但「**候选矩阵 + SHA256 逐位校验**」这个**实验方法**可直接借来做本机优化验证 |
+| **K404** | ★★★ | **sd.cpp **#2357** 给的是**判别判据**，不是新权重，且是 H3 家族唯一仍 open 的布局类 PR**。`feat: support the MiniMax-H3 2D-conv latent upscaler`（open，created 11-14，**updated 11-15 起 17 天无更新**，1 commit / +904/−95 / 3 文件）。它新增 `minimax_h3_latent_upscaler_2d_conv_v1`——3D-conv 的「精简姊妹版」：**2D conv 主干 + 两个共享时间块，无 attention / 无 SE / 无大核分支 / 无 post-upsample refine / 无 learned pixel-shuffle**。★ **判别判据（逐字）**：`resizer.conv_in.weight` 以 **4 维 kernel** 出现 ⇒ **2D 变体**（网络嵌在 `resizer` 模块下）；否则 ⇒ **3D 变体**（根层 5D kernel，绑定时折叠）。★ 两代共用 `src/model/upscaler/h3_latent_upscaler.hpp` 与 `stage A → bilinear resize → stage B` 驱动，**逐变体只有网络本体 + stage leaf**（3D 是标量 scale，2D 是 Fourier scale/tier 特征） | GitHub PR #2357 正文 | 2026-12-02 | **本机 `metal-minimax-h3-latent-upscaler.cc:209-220` 的自检是**「`conv_in.weight` 必须 5 维 + 3×3×3」**⇒ **2D 件（4 维）会直接 `fail("no conv_in.weight [C,24,3,3,3] -- not the MiniMax-H3 latent upscaler")`**。⇒ **P110 登记**：把 5 维自检放宽为「4 维 ⇒ 2D 分支 / 5 维 ⇒ 3D 分支」，判别键就是**维数**这一维。⚠️ 该 PR **17 天无更新、可能永不合**，引用须注明「open 未合」 |
+| **K405** | ★★ | **AIPod 的 H3-Image 单仓是「官方不可变布局」的**原始上游自述**，本机已收的判据在该仓里逐字对得上**。`manateelazycat/MiniMax-H3-Image-AIPod`（12-01T15:10Z，0 dl）`model/model_index.json`：`_class_name = MiniMaxH3ImagePipeline`（`_diffusers_version 0.37.0`）、`_minimax_h3 = {"partition": "image", "pdd_fused_heads": "pdd_fused_heads.safetensors", "schema_version": 1, "task_aliases": {}, "tasks": ["t2i","edit"]}`、`text_encoder = Qwen3VLForConditionalGeneration`（`subfolder text_encoder`、指向 `MiniMaxAI/MiniMax-H3`）、`transformer = MiniMaxH3DiTModel`、`vae = MiniMaxH3ImageVAE`。★ 三件实读：`pdd_fused_heads.safetensors` **12,388,808 B**（与本机 K304 已读件**同尺寸**）；`pdd_config.json` 是**与 K392（sfumato 件内 `__metadata__.config`）完全同一份**六步 sigmas（`[1.0, 0.9675236940383911, 0.8875485062599182, 0.75, 0.5327739119529724, 0.23200887441635132, 0.0]`）⇒ **pdd 网格不是件内私有字段，是官方固定值**；另有 `control/*.tar.gz` **6 个**（0.1.0/0.1.1/0.1.2/0.1.4 + `compatibility/` 下 4 个按 0.1.5/0.1.6/0.1.9/0.1.10 与 commit 锁的部署包，各 ~17.4 MB） | HF 镜像 `resolve` 全文 | 2026-12-02 | **本机 `_class_name` 白名单收 `MiniMaxH3DiTModel`**（`metal-minimax-h3-transformer.cc:759`）⇒ 该件**能进 config 层**；但**本机无 `image` partition 加载路径**（K304 记官方 `MiniMax-H3-Image` 的 transformer 是 66.28 GB/531 键，本机路径未覆盖）⇒ **登记待验证，不下载** |
+| **K406** | ★★ | **MiniMax 官方仓的 canonical 前缀是 `MiniMax-AI/`，此前各轮写的 `MiniMaxAI/` 全部 404**。`api.github.com/repos/MiniMaxAI/MiniMax-H3`、`/MiniMax-H3-Image`、`/MiniMax-H3-Image-PE` **三者均返回 404**（`orgs/MiniMaxAI/repos` 同样 404 ⇒ **该 org 不存在**）；正确前缀 `MiniMax-AI/` 下：**`MiniMax-H3` pushed 10-28T10:13:57Z**（12,391★，末提交为 #83/#37 的 merge）、**`MiniMax-H3-Image` pushed 11-11T18:48:54Z**、**`awesome-minimax-h3-integration` 末提交 11-12T15:47:55Z**（608★，PR #31 重组索引）⇒ **官方代码线自 11-11 后 21 日零提交**，但 `MiniMax-H3` 的 `updated_at` 走到 **12-01T21:47**（**纯 star**，与 K301/K402 同型） | GitHub repo/org/commits API | 2026-12-02 | **检索口径修正**（与 K400「sd.cpp canonical 前缀」同型）：引用官方仓须固定 `MiniMax-AI/`，旧前缀 404 会误判为「仓没了」 |
+| **K407** | ★★ | **ComfyUI 的 H3 专属 Partner Node 是「单条、未成簇」**。第 53 轮 K397 记 #18102 `Fabric H3`（12-01T20:07Z）后，同日 ComfyUI 又合并 **5 条 Partner Node**（#18103 HeyGen 价格徽标 21:46 / #18090 Bria Upscale 19:18 / #18098 Tripo 价格徽标 16:11 / #18096 Viggle Remix 16:00 / #17461 前端版本告警 22:22）+ **1 条核心** `background_removal: match BiRefNet's training normalization and resolution`（#16605，06:23）。⇒ **6 条里只有 #18102 一条与 H3 有关**，H3 在 ComfyUI 侧**仍是付费节点的单点存在，没有形成节点簇** | GitHub commits×8 + closed PR×20 | 2026-12-02 | 印证 K397；**维持「非核心支持、仅登记存在性」的判决**。另注意 **ComfyUI commits API 需 `curl -L`**（首跳 301 → `repositories/589831718`），不带 `-L` 会拿到 301 体而非 JSON |
+| **K408** | ★ | **上游第 22 日静默（代码线），且本轮 8 类源均无新增 H3 能力**。vpipe：star 282 / open 14 / `pushed_at` 仍 `11-26T23:20:21Z` / HEAD `41a694a2` / release **v0.1.110**（2026-11-01，**落后 main 31 天**）/ open PR **0**；14 条 open issue `updated_at` **逐条与第 53 轮完全一致**（#59 仍 `11-16T09:12:21Z`、#56 仍 `10-22T04:40:36Z`、#55 仍 `10-21T03:51:52Z`，#52/#45/#34 各 2 评论、#49/#41/#31 各 1）。ModelScope Turbo 仍 31 项 / 26 safetensors 逐名零变化；LightX2V 仍第 51 轮 K386 那批；**`tgo-app-dev.github.io/vpipe` 文档站 404** | GitHub + ModelScope + HF 镜像 | 2026-12-02 | 时效快照；**本轮不新增上游提案**（K403–K408 全是**社区件/工程口径/检索口径**，没有一条是「本机发现的上游缺陷」） |
+
+### 印证 / 冲突（第 54 轮）
+
+- **★★★ 印证（AI Pod 工程口径与 K374 互证）**：K374（第 51 轮）记 Duo 的 832×480/56f/20 步 = **39.14 s**；K403 补上 **31 档加速候选矩阵（98.42 → 41.40 s）+ `pixel_audio_exact` 全 True + SHA256 逐位一致**。⇒ **K374 的「序列并行逐位无损」升级为「31 档候选全部无损」**——**这条「无损」是 AIPod 侧自己用 SHA256 验的，本机从未做过 TP 的逐位判据**（P97 仍在看板）。
+- **★★★ 冲突①（本机 upscaler 自检与 sd.cpp 的 2D 变体判据相撞）**：sd.cpp #2357 用 **`conv_in.weight` 的维数**（4 维 = 2D / 5 维 = 3D）做变体判别；本机 `metal-minimax-h3-latent-upscaler.cc:209-214` **硬要求 5 维 + 3×3×3** ⇒ **2D 件会被本机判为「不是 H3 latent upscaler」**。⇒ **这不是「本机落后」而是「判据维度单一」**：本机把**一个维度（3D）当成了**唯一合法形态。
+- **★★ 冲突②（官方前缀写错）**：此前轮次的「`MiniMaxAI/MiniMax-H3` 11-24」等写法**前缀错误**（org 不存在）。⇒ **引用官方仓必须以 `repos/MiniMax-AI/*` 实读为准**，`MiniMaxAI/` 一律 404。
+- **★★ 印证（pdd 网格是官方固定值，不是件内私有字段）**：K392 把 sfumato 件内 `__metadata__.config` 里的 pdd sigmas 判为「**错层声明**」；K405 证明**同一组 sigmas 也是官方 H3-Image 的独立 `pdd_config.json` 内容** ⇒ **pdd 网格本身是官方常量**，K392 的错在「**把它放在 `__metadata__.config` 这个本该放架构声明的位置**」，**不在值本身**。
+- **★ 印证 K301/K402（`updated_at` 只反映 star）**：`MiniMax-AI/MiniMax-H3` 的 `updated_at` 走到 12-01T21:47 而 `pushed_at` 停在 10-28，**第三例**。
+- **不冲突（正交）**：K403（加速矩阵）× K404（upscaler 判据）× K405（H3-Image 布局）× K406（官方前缀）× K407（ComfyUI 节点）——分属工程口径 / 判别判据 / 布局自述 / 检索口径 / 产品层。
+
+### 本轮实验（第 54 轮）
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0 变更，可用空间 66 GiB > 15 GiB 红线）。** 理由：
+1. K403 是 **Jetson AGX Thor 双机 CUDA/NCCL** 的候选矩阵，本机 Metal 单卡**结构上不可复现**；可借的只是**实验方法**（候选矩阵 + SHA256 逐位校验），属 P97 的落地，非本轮。
+2. K404 的判决**零下载即得**（PR 正文逐字给出判据），无需下 690 MB 的 upscaler 件；**且该 PR 17 天无更新、未合**。
+3. K405 的判决只需 891 B 的 `model_index.json` + 174 B 的 `pdd_config.json`，**已读全文**。
+4. K406/K407 是检索口径修正，无实验意义。
+5. 时间：06:30–06:5x 检索 22 min，按 SOP 把预算留给「两份报告 + 技能双副本 + sync + release」最小闭环。
+
+### 坑（第 54 轮）
+
+- **坑①（新，本轮最贵）「把一个维度当成唯一形态」会让同族新件被判成「不是这个模型」**：sd.cpp 的 2D-conv upscaler 与本机的 3D-conv upscaler **是同一族的两个变体**，判据只差**一个张量的维数**。本机自检硬写 5 维 ⇒ **2D 件报的是「not the MiniMax-H3 latent upscaler」，而它就是**。⇒ **任何「同族变体」的自检都要写成「判别式」而不是「断言唯一值」**（与 K391 的覆盖件、K392 的声明层级同源）。
+- **坑②（新，第二贵）「冷启动长等待」必须单独记，否则会污染性能口径**：AIPod 侧同一次发布里出现 **222.66 s / 91.62 s（补驱动缓存后）/ ~522 s** 三个冷态数字，作者**明确把 522 s 不归因、不计成绩**。⇒ **引用任何「性能数字」必须先确认它是热跑中位数还是冷启首请求**，两者**差 5–14 倍**。
+- **坑③（新）官方 org 前缀写错会 404，且 404 长得像「仓被删」**：`MiniMaxAI/` 三仓 + `orgs/MiniMaxAI/repos` **全部 404**，正确是 `MiniMax-AI/`。⇒ **第三方官方仓引用须以 `repos/<owner>/<name>` 实读为准**，不能凭印象拼前缀（与 K400 的 `leejet/` 同型，**本轮第 2 例**）。
+- **坑④（复现）ComfyUI 的 GitHub API 首跳 301**：`api.github.com/repos/comfyanonymous/ComfyUI/...` 返回 **301 → `repositories/589831718/...`**，`curl -s` 不带 `-L` 会把 301 体喂给 `json.load` ⇒ `TypeError: string indices must be integers`。⇒ **本轮踩到并修正**，与记忆里「301/307/308 假信号」一致。
+- **坑⑤（复现）`huggingface.co` 官方域名仍 HTTP 000**，全部走 `hf-mirror.com`；`WebSearch` 本轮未调用（连续不可用）。
+
+### 下一步（第 54 轮）
+
+- **P110（新，★★ 中）「latent upscaler 变体判别」**：`metal-minimax-h3-latent-upscaler.cc:209-214` 的自检从「**必须 5 维**」改成判别式——`conv_in.weight` **4 维** ⇒ 2D 分支（网络在 `resizer.` 下，加 `resizer.` 前缀解析）；**5 维** ⇒ 沿用现 3D 分支。**零下载可做**，但**先等 sd.cpp #2357 是否合入**（17 天无更新，若被作者放弃则本机没有可对照的实现，需自己定义 2D 的 stage A/B 驱动）。
+- **P97（维持，★★★ 高）「本机 TP 逐位一致判据」**：AIPod 已用 SHA256 证明双机序列并行**逐位无损**，本机两台 Mac 的 `valtz` TP **从未做过这个判据**——这是**本机最便宜且可证伪**的一条（不需要新下载，只需同 prompt 同 seed 在 TP 开/关两态各跑一次比像素/音频 md5）。
+- **P107/P108/P109**（第 53 轮）、**P102/P103/P104/P105/P106**（第 51–52 轮）仍待做。**优先级**：P78（AdaLN 诊断粒度）仍最高，**P110 是本轮新增最便宜项**。
+

@@ -1368,3 +1368,49 @@ metadata 原文：`pruned_conversion: "adaln alpha folded into lora_B; lora_A pr
 
 ⇒ 这类件**只能挂 pruned 基座**（有 8 宽曲线基），挂 released DiT 会**正常加载但 AdaLN 全部不生效，无告警**。
 ⚠️ 反例判据：alpha 实测 qkv **30** / out **29**（≈1.03×）⇒ **「qkv alpha 恒为 3×」在裁秩件上失效**，不能当自检。
+
+## 第 54 轮（2026-12-02 06:30）—— latent upscaler 的 2D/3D 变体判别判据（K404）
+
+> 来源：GitHub PR `leejet/stable-diffusion.cpp#2357` 正文（**open 未合**，created 11-14，**updated 11-15 起 17 天无更新**，1 commit / +904/−95 / 3 文件）+ 本机 `repo/vpipe/generative-models/minimax-h3/metal-minimax-h3-latent-upscaler.cc`。
+
+**1. ★★★ 这是**判别判据**，不是一份新权重**
+
+- PR **#2357** `feat: support the MiniMax-H3 2D-conv latent upscaler` 新增 `minimax_h3_latent_upscaler_2d_conv_v1`，是官方 3D-conv upscaler 的**精简姊妹版**：**2D conv 主干 + 两个共享时间块，无 attention / 无 squeeze-excite / 无大核分支 / 无 post-upsample refine / 无 learned pixel-shuffle 阶段**。
+- **是 H3 家族目前唯一仍 open 的布局类 PR**（12-01 的 open PR 共 15 条，其余为 RD Flow 64 / 视频内存解码 / Hatchlight / Q8 MLP fusion / DGL vid_gen 等，与 H3 布局无关）。
+
+**2. ★★★ 判别判据（逐字）——**维数**这一个维度**
+
+- **`resizer.conv_in.weight` 以 4 维 kernel 出现 ⇒ 2D 变体**（网络嵌在 **`resizer`** 模块下）；
+- **否则 ⇒ 3D 变体**（根层 **5D** kernel，绑定时折叠）。
+
+**3. 两代共用同一驱动，逐变体只有「网络本体 + stage leaf」**
+
+- 共用 `src/model/upscaler/h3_latent_upscaler.hpp`、**相同的 latent normalization 常量**、**相同的输入契约**、**`stage A → bilinear resize → stage B` 驱动**。
+- stage leaf：**3D 是标量 scale**；**2D 是 Fourier scale + tier 特征**。
+- `create_upscaler_runner()` 把变体选择藏在 `H3LatentUpscalerRunnerBase` 单个句柄后面，**视频 pipeline 不再分支**；`UpsamplerScope` 持一个 runner 指针，`init` / `collect_params` / `compute` 各一次调用。
+- 两个文档修复随行：usage guide 增 `Supported variants` 小节（含两件的 fp16 体积与选型建议）。
+
+**4. 本机现状：自检是「单形态断言」，不是「同族判别」**
+
+- 本机 `metal-minimax-h3-latent-upscaler.cc:209-214`：
+
+```cpp
+const auto* ci = src.info("conv_in.weight");
+if (ci == nullptr || ci->shape.size() != 5) {
+  return no("no conv_in.weight [C, 24, 3, 3, 3] -- not the MiniMax-H3 "
+            "latent upscaler");
+}
+```
+
+- **硬要求 5 维 + 3×3×3** ⇒ **2D 件（4 维）会直接判为「不是 H3 latent upscaler」，而它就是**。
+- **登记 P110**：把自检改成**判别式**——**4 维** ⇒ 2D 分支（网络在 `resizer.` 下，需加 `resizer.` 前缀解析）；**5 维** ⇒ 沿用现 3D 分支。
+- ⚠️ **先等 #2357 是否合入**：**17 天无更新，可能永不合**。若它被放弃，本机**没有可对照的 2D 实现**，需自己定义 2D 的 stage A/B 驱动 —— **当前只登记，不做**。
+
+**5. 纪律（本轮最贵的一条）**
+
+- **任何「同族变体」的自检都要写成「判别式」，不写「断言唯一值」**。同一个张量的**维数**就能区分两个变体，而本机把**一个维度（3D）当成了唯一合法形态** ⇒ 同族新件被误拒（与 K391 覆盖件、K392 声明层级同源：**判据维度单一**）。
+- 判据来源要**注明 PR 状态**：**open 未合**的 PR 给的是「上游打算怎么做」，**不是本机已有能力**，引用须带状态与更新时间。
+
+**本轮其他（K403 工程口径，非本文件主题）**
+
+- AI Pod 的 Duo 仓公开 **31 档「无损」加速候选矩阵**（98.42 → 41.40 s，`pixel_audio_exact` 全 True + SHA256 逐位一致）——**Jetson Thor 双机 CUDA/NCCL，本机不可复现**，可借的是「候选矩阵 + 逐位校验」的方法（详见 `h3-ecosystem-map.md` 第 54 轮）。
