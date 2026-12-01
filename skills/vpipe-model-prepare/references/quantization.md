@@ -464,3 +464,46 @@ K     = scales_cols * group
 ⚠️ **声明源分裂**：本机读侧只认 **`config.json` 的 `quantization`**（`model-detect.cc:576`、`transformer.cc:5659-5684`）与 **`.comfy_quant` 逐层键**（`fp8-layout.cc:74-92`）。`quant_config.json` 读侧 grep = **0**（`model-memory.cc:149` 认的是 `hf_quant_config.json`，且只喂 NVFP4 显存估算）。⇒ **作者只写 `quant_config.json` 的件一律视为「无量化声明」**。
 
 ⚠️ **位宽栅栏按模型族**：`model-catalog.cc:445-465` 写 qwen3.8-flash 的 MLX 包「experts 4/5/6/8-bit」——那是 `metal-qwen-hc.cc` 的 LLM 加载器。仓库级 grep 会给假阳，**必须落到「哪族哪个加载器」**。
+
+---
+
+## 2026-12-02 第 51 轮补：Tela 仓扩成三件套，且「同一仓内前缀策略不一致」
+
+来源 `hf-mirror.com/api/models/sfumato-ai/MiniMax-H3-INT4/commits/main` + 三次 Range 读头（2026-12-01）。
+
+**该仓 11-29 只有 Ref2VA 一件（11,773,628,456 B），12-01 一天内扩成三件**（`calibration/manifest.json` 逐件给 bytes/sha256/tensors）：
+
+| 件 | bytes | tensors | `__metadata__.format` |
+|---|---:|---:|---|
+| `dit/minimax-h3-ref2va-int4.safetensors` | 11,773,628,456 | 1332 | `tela_w4a4_v1` |
+| `dit/minimax-h3-fl2va-int4.safetensors` | 11,776,375,210 | 1332 | **`h3_svdquant_w4a4_v1`** |
+| `dit/minimax-h3-image-int4.safetensors` | 11,785,306,586 | 1378 | `tela_w4a4_v1` |
+
+**★★ 同一作者、同一天、同一布局，`format` 字符串却有两种** ⇒ `format` 不是判据（没有白名单），只能当**来源指纹**读。
+
+**★★★ 前缀策略逐件不同（本轮最贵的判据修正）**：
+
+| 件 | 裸 `blocks.N.*` | `model.diffusion_model.*` | 结论 |
+|---|---:|---:|---|
+| ref2va | 1000 | 332 | **双前缀**（同第 48 轮 K362） |
+| fl2va | 1300 | 0 | **全裸**，含 `audio_patch_proj.*` / `final_layer.audio_out.*` |
+| image | 1350 | 0 | **全裸**，无 `audio_*` 任何键 |
+
+⇒ **纪律：前缀分布必须逐件统计，不能按仓推断。** 同一仓三个文件两种写法，按「这仓是双前缀」→ fl2va/image 会被当成「缺 332 张非块键」而整体失配。
+
+**新增键种类：`blocks.N.attn.comfy_attention.config`（U8[37]，载荷是 JSON）**
+
+H3-Image 件的 50 个块各带一个 37 字节 U8 张量，实测载荷（`8 + 144184 + 1774624` 起 37 B）：
+
+```
+[{"attention": "comfy_kitchen_int8"}]
+```
+
+⇒ ①这是**把编码声明塞进张量载荷**，不是 metadata、不是 `.comfy_quant` 键；②它是 `U8`，**任何「U8 = 量化码」的读法都会把它当码解**（本机 `grep comfy_attention` = **0**）。判据：量化件里出现 `U8` 而 shape 是 `[<64]` 的一维小张量，先看是不是 JSON。
+
+**失败位第 7 类：声明封装位置（比前六类都早）**
+
+Tela 三件的 `__metadata__` 顶层有 `format`/`group_size`/`hadamard`/`rank`/`smooth_alpha`…，但**没有 `config` 键**。本机判链：
+`comfy::is_component(p, "config")`（`comfy-checkpoint.cc:110-120`，只查 `__metadata__` 有没有该键）⇒ **false** ⇒ 落到 `config.json` 分支（`transformer.cc:718-731`）⇒ `p` 是普通文件不是目录 ⇒ `std::ifstream f(p)` 直接拿 safetensors 二进制当 JSON 解析 ⇒ `fail("cannot parse <path>")`。
+
+⇒ **连「这是什么模型」都没读到就退出**，比 K377（bits=6：配置能解析、值不在集合）更早一层。判据表应在「契约内可读」之前加一格：**声明封装位置**（`__metadata__.config` / 旁置 `config.json` / 都没有）。

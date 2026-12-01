@@ -121,3 +121,15 @@
 
 **纪律**：读任何 metadata 字段前，先问它在说 **自身 / 来源 / 对标 / 工艺** 四类中的哪一类。
 （前两例：K314 `nvfp4_reference_vessel` 指别处、K283 `alpha` 四义。）
+
+---
+
+## 2026-12-02 第 51 轮：三类新包装形态（都在「结构可见、能力不可用」这一格）
+
+| 形态 | 件 | 关键数 | 本机 |
+|---|---|---|---|
+| **NPU 全栈导出** | `AXERA-TECH/MiniMax-H3-AX8860`（387 dl，12-01） | 文本/视觉/DiT/视频 VAE/音频 VAE **全部 axmodel**，4 步无 CFG，24 fps + 32 kHz 立体声；`txt2video` / `img2video`（首帧）/ `ref2video`（1–3 参考图） | **不是权重件**，是与 `axdiffusion.cpp` 绑定的 NPU 二进制；`axmodels/*.axmodel` 有内容哈希后缀 |
+| **文本编码器量化矩阵** | `ansteinhuynh/MiniMax-H3-TextEncoder-ComfyUI-Quants`（14 dl，12-01） | 6 档：`w6a8_g32` 21.81 GB（relL2 0.0234，1.19 s/203 tok）/ `w4a8_g16` 16.48 GB（0.0732）/ GGUF `Q5_K_M` 19.05 GB 等；**W6A8 与 GGUF 都不是本机会读的编码** | 本机 TE 只认 `quantization.bits ∈ {4,8}`（`minimax-h3-text-encoder.cc:445-446`），**6-bit 与 GGUF 都落空** |
+| **8-16MP 图像权重复刻** | `linkqpsfa/minimax-h3-image-edit-weights`（**gated manual**，README/文件 403） | 目录可见：`minimax_h3_image_pruned_int8_convrot` 20.98 GB / `_w4a8_hybrid` 15.92 GB / `_w4a8` 12.55 GB / TE `qwen3.8_27b_..._w4a8_gptq` 17.29 GB / VAE 1.17 GB | **结构未知档**：符合第 3 档 gated（`api/models` 能列、`resolve` 403 + 纯文本）⇒ 禁止计入能力矩阵 |
+
+**判据补充：`axmodel` / `axdiffusion.json` 是「引擎私有二进制」，与 `gguf`/`safetensors` 完全不同类**——`unsupported_quant()` 的 marker 列表（`comfy-checkpoint.cc:125-127`）没有 `axmodel`，所以一个把 axmodel 改名成 `.safetensors` 的件会绕过该闸。

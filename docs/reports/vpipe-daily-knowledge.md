@@ -3533,3 +3533,76 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - 轮次 40→50（3 天），链路稳定：3 次假成功被 P41 自动重试兜住、1 次真超时由下个槽补跑、无锁无僵死进程。11-30 整天+12-01 00:30 无日志是整机断电时 launchd 不补跑（用户手动补 r44–47 追平），非脚本故障。
 - **发现并修复两处 SOP prompt 陈旧指引**：① WebSearch 连续 10 轮 `Authentication required`（agent 靠 curl 兜底、质量未降但浪费工具调用）；② 基线写死 `a6a1f53` 而实际已破静默到 `41a694a2`。修复：工具优先级改 curl→WebFetch→WebSearch(降级+失败即弃)、写入 K301 判活口径(pushed_at 不用 updated_at)、基线更新为 41a694a2。备份 `.bak-20261201`，占位符完整，同步脚本自动覆盖。
 - **方法论**：SOP prompt 是会腐化的配置项，"结果对"掩盖"指引错"——与静默配置陷阱家族同源；判活口径必须写进执行 prompt 而非只留在台账。
+
+---
+
+## 第 51 轮（2026-12-02 00:30 · ★★★ Tela 仓一夜从 1 件扩到 3 件，「同一仓内前缀策略逐件不同」（ref2va 双前缀 / fl2va·image 全裸）＋ ★★★ 失败位第 7 类「声明封装位置」：`__metadata__` 无 `config` 键 ⇒ 本机把 safetensors 二进制当 `config.json` 解析 ⇒ `cannot parse`（比前六类都早一层）＋ ★★★ `comfy_attention.config` 把 37 B JSON 塞进 **U8 张量载荷**（U8＝量化码的读法会把它解码）＋ ★★★ sd.cpp 用 `frame_index` 让 Ref2VA 与 guides **共存**，而本机 Ref2VA builder **签名里没有 guides 参数** ＋ ★★ LightX2V 一天 4 提交把 H3-Image 升为一等公民 ＋ ★ 上游第 19 日静默）
+
+> 编号 **K382–K390**。主报告对应第 **18.51** 节。检索窗口 00:30–01:06（36 min）。0 下载 / 0 生成，磁盘 0 变更（可用 68 GiB）。
+> `WebSearch` 连续第 12 轮 `Authentication required`（一次即弃）；全部走 GitHub API + `hf-mirror.com` + ModelScope + 本机源码树。
+> 去重：`comfy_attention` / `frame_index` / `axmodel` / `h3-image-int4` / `h3_svdquant_w4a4_v1` 主报告**全 0 命中**；`tela_w4a4_v1` 仅 18.58/K362 一处（本轮是**同仓第 2/3 件**且 `format` 变了）。
+
+### 检索范围与来源
+
+| # | 源 | 端点 | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub `tgo-app-dev/vpipe` | repo / commits / releases / issues / pulls | 实时 | star **282** / open **14** / `pushed_at 2026-11-26T23:20:21Z` / HEAD **`41a694a2`** / release v0.1.110（落后 **31 天**）/ PR **0**；14 条 issue `updated_at` **逐条不变**（#59 仍 11-16、0 评论）⇒ **第 19 日静默** |
+| 2 | ★★★ `sfumato-ai/MiniMax-H3-INT4` 提交线 | 镜像 `commits/main` + `calibration/manifest.json` | 11-29 → **12-01** | 头一次上传 **11-29 19:47**（ref2va 一件），**12-01 一天 3 次提交**扩成三件套：ref2va 11,773,628,456 / fl2va 11,776,375,210 / **image 11,785,306,586**；manifest 给三件 sha256 + tensors（1332/1332/1378） |
+| 3 | ★★★ 三件 Range 读头 | `-r 0-7` + `-r 8-<hdr>`（140,610 / 140,610 / 144,184 B） | 本轮 | **前缀逐件不同**：ref2va `blocks.*` 1000 + `model.diffusion_model.*` 332；fl2va **1300 全裸**（含 audio_patch_proj / audio_out）；image **1350 全裸**（无任何 audio 键） |
+| 4 | ★★★ `format` 字段 | 同 3 | 本轮 | ref2va `tela_w4a4_v1` / **fl2va `h3_svdquant_w4a4_v1`** / image `tela_w4a4_v1` ⇒ 同作者同日同布局**两种 format 字符串** |
+| 5 | ★★★ `comfy_attention.config` 载荷 | `-r <8+144184+1774624>-<…+36>`，37 B | 本轮 | 原文 `[{"attention": "comfy_kitchen_int8"}]`；每块一个，50 块共 50 个 `U8[37]` |
+| 6 | ★★★ sd.cpp PR **#2463** | `pulls/2463` + commit `7c35fe40bc` patch | merged 12-01T14:32Z | `reference_blocks` 加可选 **`frame_index`**（零基输出帧）；带帧号的块排所有 reference span 之后 ⇒ **参考与 guides 共存**；280 输入回归「不含 frame_index 的布局逐字节相同」；5090 实测 37.8 s、首帧 PSNR 37.6 dB / 尾帧 30.6 dB / 错位 9.5·9.4 dB |
+| 7 | ★★ sd.cpp PR **#2476** | commit `2d043b129c` files | 12-01T15:17Z | H3 视频 VAE 编解码：新增 CUDA `swiglu_f16.cu` / `vae_frame_norm.cu` / `vae_pad.cu` + Vulkan 4 个 shader + `runtime/tiling.cpp` 改 |
+| 8 | ★★ LightX2V 12-01 提交线 | `ModelTC/lightx2v` commits ×4 + PR #1779/#1777/#1773 | 12-01 | **全部围绕 H3-Image**：8×L40S 优化（#1779）、JPEG/WebP 质量（#1777）、H3 序列并行优化 + Wan I2V 尺寸修（#1773）；仓 3,043★/223 open |
+| 9 | ★★ `ansteinhuynh/MiniMax-H3-TextEncoder-ComfyUI-Quants` | 镜像 blobs + README | 12-01（14 dl） | 6 档 TE：`w6a8_g32` 21.81 GB relL2 0.0234 / `w4a8_g16` 16.48 / GGUF Q5_K_M 19.05 等；README 自己承认「决定速度的是显存余量」 |
+| 10 | ★ `AXERA-TECH/MiniMax-H3-AX8860` | 镜像 blobs + README | 12-01（387 dl） | 文本/视觉/DiT/视频 VAE/音频 VAE **全 axmodel**，`axdiffusion.json` 描述符 + 预编译 aarch64 CLI/HTTP；t2v / 首帧 i2v / 1–3 参考图 ref2v |
+| 11 | ★ `linkqpsfa/*` 两仓 | 镜像 blobs / raw README | 12-01 | `-image-edit-weights` **gated manual（README 403）**、`-video-extra-weights` 亦 gated；目录可见 H3-Image pruned int8 20.98 / w4a8_hybrid 15.92 / w4a8 12.55 GB ⇒ **第 3 档 gated，结构不可计** |
+| 12 | 官方仓 / ComfyUI | `MiniMaxAI/*` + `Comfy-Org/*` + ComfyUI commits | 实时 | `MiniMax-H3` 11-24、`H3-Image` 11-16、`H3-Image-PE` 11-10 **均无新提交**；ComfyUI 到 **v0.47.0**（12-01），H3 相关无新 PR |
+| 13 | ModelScope Turbo | `repo/files` | 实时 | 仍 **31 项 / 26 safetensors**，逐名与体积零变化（`v1.2 768p_bf16` 1,383,677,808） |
+
+### 新增知识
+
+| 编号 | 等级 | 结论 | 来源 / 日期 | 与本机实测 |
+|---|---|---|---|---|
+| **K382** | ★★★ | **Tela 仓一夜从 1 件扩到 3 件，且「前缀策略」与「format 字符串」都逐件不同**。① 件数：11-29 只 `ref2va`（11,773,628,456 B），12-01 三件（`manifest.json` 逐件 sha256 + tensors 1332/1332/**1378**）；② **前缀**：ref2va = `blocks.N.*` **1000** + `model.diffusion_model.*` **332**（第 48 轮 K362 的双前缀），**fl2va = 1300 全裸**（且有 `audio_patch_proj.*` / `final_layer.audio_out.*`），**image = 1350 全裸**（`audio` 键 **0**）；③ `__metadata__.format`：ref2va 与 image 都是 **`tela_w4a4_v1`**，fl2va 却是 **`h3_svdquant_w4a4_v1`**。⇒ ★ **纪律修正**：前缀分布**必须逐件统计，不能按仓推断**——按「这仓是双前缀」读 fl2va/image，会把「全裸 1300 张键」当成「缺 332 张非块键」整体失配。★ `format` 无白名单项，只能当**来源指纹**，不能当判据 | 镜像 `commits/main` + `manifest.json` + 三次 Range 读头 | 2026-12-01 | **三件全落判据层**；前缀策略「同仓不一致」是第 48 轮之后的新事实 |
+| **K383** | ★★★ | **失败位第 7 类「声明封装位置」，比前六类都早一层**。三件的 `__metadata__` 顶层有 `format/group_size/hadamard/rank/smooth_alpha/clip_w/self_contained`，**但没有 `config` 键**。本机判链：`comfy::is_component(p, "config")`（`comfy-checkpoint.cc:110-120`，**只查 `__metadata__` 有没有该键**）⇒ **false** ⇒ 落 `config.json` 分支（`metal-minimax-h3-transformer.cc:718-731`）⇒ `fs::is_directory(p)` 假、`p` 仍是 `.safetensors` 文件 ⇒ `std::ifstream f(p)` 把 **safetensors 二进制当 JSON** 解析 ⇒ `fail("cannot parse " + p)`。★ 与 K377（6-bit：配置解析成功、`bits` 不在集合）相比更早一步：**连"这是什么模型"都没读到**。⇒ 判据表在「契约内可读」之前补一格 **声明封装位置**：`__metadata__.config`（Comfy 单文件）/ 旁置 `config.json`（目录件）/ **都没有**（本轮） | 本机源码 + 行号 | 本地 `d72c22f` | **能力表新增格「有格式声明但放错位置」**；第 6 类（值编码）之后、第 5 类（装配范式）之前的一段新链路 |
+| **K384** | ★★★ | **`comfy_attention.config` 把 37 B JSON 塞进 `U8` 张量载荷——U8 ≠ 量化码**。H3-Image 件的 50 个块各带 `blocks.N.attn.comfy_attention.config`，`U8[37]`，实测载荷（`8 + 144184 + 1774624` 起）：`[{"attention": "comfy_kitchen_int8"}]`。⇒ ①这是**第三种声明封装位置**（既非 metadata，也非 `.comfy_quant` 后缀键，而是**张量载荷**）；②它的 dtype 是 `U8`，**任何「U8 ⇒ 解码成码本」的读法都会把 JSON 当量化码**；③本机 `grep comfy_attention` = **0**、`comfy_kitchen` 14 命中但全在 `fp8.h` / `i8-gemm.h` / 单测的**注释**里（描述旋转约定），**没有一处读这个键**。判据：量化件里 `U8` 且 shape 是 `[<64]` 的一维小张量，**先按 JSON 读一次再决定是不是码** | 镜像 Range 读 37 B + 本机 grep | 2026-12-01 | 新增静默坑：形状像码、内容不是码 |
+| **K385** | ★★★ | **sd.cpp 用 `frame_index` 让 Ref2VA 与 guides 共存，而本机 Ref2VA 布局在结构层就没有入口**。社区侧（PR #2463）：`reference_blocks` 每条目可带**零基输出帧号** `frame_index`；带的块锚在输出时间轴、排在所有 reference span **之后**，不带的是前置参考。回归证据 280 输入逐字节相同；5090 + Ref2VA INT8 convrot + Turbo 4 步实测 37.8 s，首帧 vs `frame_index=0` **PSNR 37.6 dB**、尾帧 vs `frame_index=55` **30.6 dB**、**错位 9.5/9.4 dB**（掉 28 dB ⇒ 锚定确实生效）。本机侧：① `docs/MINIMAX-H3.md:1477-1481` 明写「互斥**不是分区问题**，是 reference 布局**没有槽**」；② `generate-video-stage.cc:5173`「guide 只走 keyframe 布局」、`:6823` 有参考就 warn 丢弃 guide；③ ★★★ **`build_ref2va_packed_sequence(...)` 签名（`minimax-h3-layout.h:301-306`）根本没有 `guides` 参数** ⇒ 差的是**布局能力**，不是配置项 | sd.cpp PR + 本机 docs/源码/签名 | 2026-12-01 | 登记 **P101**；与 18.56「AddGuide 本机早有」互补——guide 早有，**guide×reference 同请求没有** |
+| **K386** | ★★ | **LightX2V 一天 4 提交把 H3-Image 升成一等公民**：#1779（8×L40S 优化 H3-Image 推理）、#1777（H3-Image JPEG/WebP 质量 + 同步响应）、#1773（**H3 序列并行优化** + Wan I2V 尺寸修）、#1770/#1769/#1767 为非 H3。仓 3,043★ / 223 open / `pushed 12-01T13:30Z`，**H3 线从 `81ad1560`（11-27）前进了**。⇒ 社区把 H3-Image 当独立模型族优化（多卡 + 有损输出），本机侧 **H3-Image 早已完整**（`model-catalog.cc:3246` 独立记录 + `pdd_fused_heads` 逐步头 + 2D-VAE `rope_axes==2`）⇒ **又一次「社区新动作 = 本机早已一等公民」**（第 5 例） | LightX2V commits + PR API | 2026-12-01 | 印证而非新增能力；⚠️ 多卡 8×L40S 与本机 1–2 台 Mac 不可换算 |
+| **K387** | ★★ | **sd.cpp 12-01 两条 H3 提交，一条是布局扩展（K385），一条是 VAE 编解码的内核化**。#2476（`2d043b129c`）：新增 CUDA `swiglu_f16.cu`(230) / `vae_frame_norm.cu`(94) / `vae_pad.cu`(62)、Vulkan 4 个 shader（`rms_rope_head64` / `swiglu_bias` / `vae_frame_norm` / `vae_pad_3d`）、`minimax_h3_vae.hpp` +114/−129、`runtime/tiling.cpp` +44/−31。⇒ **把 VAE 的 frame-norm / pad / swiglu 从通用算子换成专用 kernel**。本机侧：同三个算子在 **Metal** 已有专用入口（`metal-minimax-h3-video-vae.cc:48-50` 的 `conv3d_hw_causal_*_f16` 候选表 + `mma-tile.h`，`:219-221` 记「15 tiles 解 1.88× 像素 ⇒ 88% overlap」；`metal-minimax-h3-fast-vae.cc:466` 的 `swiglu_split_gate_first_f16`）⇒ 结论同向：**VAE 解码瓶颈在 tile 重叠而非 GEMM** | sd.cpp commit files + 本机 VAE 源码 | 2026-12-01 | 印证（同一优化方向，不同后端） |
+| **K388** | ★★ | **6-bit 位宽栅栏的第 2 例，这回在「文本编码器」而不是 DiT**。`ansteinhuynh/…-TextEncoder-ComfyUI-Quants`（12-01）6 档：`w6a8_g32` **21.81 GB**（relL2 0.0234、1.19 s/203 tok）/ `w4a8_g16` 16.48（0.0732）/ `Q5_K_M` GGUF 19.05 / `Q5_K_M_Dynamic-21G` 20.91 / `_Dynamic-24G` 22.48。本机 TE 读声明处 `minimax-h3-text-encoder.cc:445-446`：`if (b == 4 || b == 8) { c.quant_bits = b; out.quantized = true; }` ⇒ **6 与 GGUF 都不进集合**，`quantized` 停 false；且注释明写「8-bit 件若按 4-bit 内核解码会**返回垃圾而不是失败**」（`:438-441`）⇒ 这是一条**静默错值**路径。★ 与 K378 合并：位宽栅栏**按加载器**，DiT 是 `{4,8}`、TE 也是 `{4,8}`、LLM 是 `{2,4,5,6,8}`——**三处三个集合** | 镜像 blobs + README + 本机 TE 源码 | 2026-12-01 | 第 6 类的第 2 个实例；TE 侧还多一条「静默错值」 |
+| **K389** | ★ | **NPU 全栈导出是第 4 种「件」形态，且绕得过本机的量化闸**。`AXERA-TECH/MiniMax-H3-AX8860`（387 dl）：`axmodels/` 下文本编码器、视觉编码器、DiT、视频 VAE、音频 VAE **全部 `.axmodel`**（文件名带内容哈希后缀如 `audio-upsample.051fcb708c8d6ac2.axmodel`），`axdiffusion.json` 描述符 + 预编译 aarch64 CLI/HTTP。⇒ ①不是权重件，是**引擎私有二进制**；②本机 `unsupported_quant()` 的 marker 列表（`comfy-checkpoint.cc:125-127`：`int8_convrot`/`fp8_scaled`/`fp8_e4m3`/`fp8_e5m2`/`nvfp4`/`int4`/`gguf`）**没有 `axmodel`** ⇒ 改名成 `.safetensors` 可绕过该闸，然后在 safetensors 头解析处失败（另有兜底，但**闸的语义漏了这一类**） | 镜像 blobs + README + 本机 marker 列表 | 2026-12-01 | 登记为「第 4 种件形态：引擎导出」；与「第 3 档 gated」并列 |
+| **K390** | ★ | **上游第 19 日静默；社区托盘只剩三类（权重复刻 / 引擎导出 / 工作流），无新范式**。上游 star 282（+2）、open 14、`pushed_at 11-26T23:20:21Z`、HEAD `41a694a2`、release v0.1.110 **落后 31 天**、PR 0；14 条 issue `updated_at` 逐条不变。官方 `MiniMax-H3`（11-24）/ `H3-Image`（11-16）/ `H3-Image-PE`（11-10）**零提交**。ModelScope Turbo 31 项逐名不变。ComfyUI 到 v0.47.0 但 H3 无新 PR。`linkqpsfa` 两仓 **gated manual**（README 403）⇒ 第 3 档，结构不可计 | GitHub + 镜像 API ×多 | 2026-12-02 | 时效快照 |
+
+### 印证 / 冲突（第 51 轮）
+
+- **★★★ 印证（判据分层继续下沉）**：K383 在第 48/49/50 轮的三类失败位**之前**又插进一层。现在的完整链路是：**声明封装位置**（K383，`__metadata__.config` 有无）→ **完整性**（K371，有没有 `blocks.0`）→ **前缀分布**（K362/K382，逐件统计）→ **键名**（K362）→ **dtype**（K363）→ **量化声明值**（K377，`bits ∈ {4,8}`）→ **语义/机制**（K367/K380）。**七层，每层都可能各自失败**。
+- **★★ 冲突①（推翻「按仓推断前缀」）**：K362 记「Tela 是单文件双前缀」。12-01 的同仓另两件**全裸**。⇒ 「双前缀」不是**族特征**，是**件特征**。这是 18.58「引用必须带件名」的**第 3 例**（前两例：QuantFunc 的 AdaLN 折叠基、W4A8 体积）。
+- **★★ 冲突②（`format` 字符串不是判据）**：fl2va 件写 `h3_svdquant_w4a4_v1`，另两件写 `tela_w4a4_v1`，**同一算法、同一作者、同一天**。⇒ 与 18.58 的「`format` 无白名单项 ⇒ 掉判据层」互补：**它连当判据的资格都没有，因为自由文本**。
+- **★★ 冲突③（「U8 就是量化码」不成立）**：`comfy_attention.config U8[37]` 是 JSON。⇒ 与 K363「量化件里的异构张量＝功能位」（`router.weight F32`、`adaln bias`）同族，但这次是**同 dtype、异语义**——比 dtype 断层更难看出。
+- **★ 印证 K378 的三集合**：DiT `{4,8}` / TE `{4,8}` / LLM `{2,4,5,6,8}`，三个加载器三个集合；K388 给出 TE 侧实例，且 TE 的注释自曝「错位宽 ⇒ 静默垃圾」。
+- **★ 印证 K386（第 5 例）**：社区在为 H3-Image 做多卡优化，本机 catalog 早已有独立记录 + 逐步头 + 2D VAE。与 K350/K356/K364 的「社媒新词但本机早有」同型，但这次是**新代码**而非新词。
+- **不冲突（正交）**：声明封装（K383）× 前缀（K382）× 键名 × dtype × 位宽（K377/K388）× 布局能力（K385）——**六维可同时踩**。一个件可以「全裸 + 无 config + U8 JSON + 6-bit」四连败，失败会停在**最早那一层**。
+
+### 本轮实验（第 51 轮）
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0 变更，可用 68 GiB > 15 GiB 红线）。** 理由：
+1. K382/K383/K384 的判决**零下载即得**：三次 Range（8 B + 140,610 B + 140,610 B + 144,184 B）+ 一次 37 B + 一份 19.9 KB manifest，合计 **≈ 0.4 MB**。要真跑需 11.77 GB 下载，且**本机要先实现「声明封装位置」识别（K383）**才有意义——属实现任务（P102）。
+2. K385 需 sd.cpp/CUDA 构建才能复现 PSNR，本机无 CUDA；本机侧要改的是**布局函数签名**（`build_ref2va_packed_sequence` 加 guides），属实现任务（P101）。
+3. K388 的 6 档 TE 最小 16.48 GB，超出本轮预算，且前提是**先放开 6-bit**（P98 未做）。
+4. 时间：00:30–01:06 检索 36 min，按 SOP 优先保证「两份报告 + 技能双副本 + sync + release」。
+
+### 坑（第 51 轮）
+
+- **坑①（新，本轮最贵）「双前缀」是件属性不是仓属性**：11-29 读了 ref2va 得出「Tela = 双前缀」，12-01 同仓另两件全裸。若把结论按仓缓存，下次读 fl2va 会**判「缺 332 张非块键」而整体失配**，且失配报告会指向错误原因。⇒ **纪律：任何前缀/键名结论必须带件名与日期，且每件重算一次分布**。
+- **坑②（新）`__metadata__` 里没有 `config` 键 ⇒ 本机去读 `config.json`，而路径是文件不是目录**：`is_component()` 只查键存在；不存在就落 `ifstream f(p)`，直接把 **safetensors 二进制当 JSON** 喂 `from_json`。错误信息是 `cannot parse <path>`，**看起来像文件损坏**，实际是**封装位置不对**。⇒ 见到 `cannot parse *.safetensors` 先查 `__metadata__` 有没有 `config`。
+- **坑③（新）`U8` 一维小张量可能是 JSON**：37 字节，shape `[37]`，与「w4 的 2 值/字节码」在同 dtype 空间里。⇒ 读任何 `U8` 前先看 **shape 是否 `[<64]`**，是则按 UTF-8 读一次。
+- **坑④（复现）`WebSearch` 连续第 12 轮不可用**；YouTube/Reddit 仍不可达 ⇒ 社区实测类证据为空，K385 的 PSNR 是**作者自报**（且是 CUDA 单卡），按「待复现」记。
+- **坑⑤（新）「一天内同仓多次提交」会让「按仓缓存」全线失效**：该仓 11-29 一件 → 12-01 三件，中间只有 **2 天**。⇒ 夜间同步的检索必须**每次重读 `commits/main`**，不能只读 `api/models`（后者只给 `lastModified`，不给「新增了哪个文件」）。
+
+### 下一步（第 51 轮）
+
+- **P101（新，★★ 中，零下载可设计）「Ref2VA × guides 共存（`frame_index` 语义）」**：`minimax-h3-layout.h:301` 的 `build_ref2va_packed_sequence` 加 `guides` 参数 + `Reference` 增「锚在输出帧 N」的表达 + `generate-video-stage.cc:5173/6823` 的互斥 warn 改成分流。**这是本轮唯一「社区已跑通、本机有明确缺口」的项**，但仍是实现任务（改布局 + 打包 + 条件行时间步）。
+- **P102（新，★ 低）「声明封装位置」三态识别**：`comfy::is_component(p,"config")` false 时，先查 `__metadata__` 有无 `format`/`group_size` 等指纹，命中则**别去读 `config.json`**，直接报「这是自包含量化件，本机不认它的封装」。约 30 行，可把「cannot parse」换成具名错误。
+- **P103（新，★ 低）`unsupported_quant` 补 `axmodel` / `axdiffusion` marker**：一行常量。当前闸语义漏了「引擎私有二进制」这一类（K389）。
+- **优先级**：P78（AdaLN 诊断粒度）仍最高；**P102/P103 是本轮新增最便宜的两项（各 1 处小改）**；P97（TP bit-exact，零下载）仍是最便宜可执行实验；P99（判据表重排）现在应扩成**七层**。

@@ -108,3 +108,39 @@ reference 1 fitted -- rescaled 1920x1080 -> 1344x736 (48% of the pixels),
 - 缩放：靠画布相关的键解决
 
 一个什么都不需要改的参考会以 debug 级别记为 *taken as given* —— 自己把尺寸设好之后，这就是应该追求的结果。
+
+---
+
+## 2026-12-02 第 51 轮补：Ref2VA 与 guide **不能并存**是两家的共识（sd.cpp 已绕开，本机明确不绕）
+
+来源 `github.com/leejet/stable-diffusion.cpp` PR **#2463**（merged 2026-12-01T14:32Z，commit `7c35fe40bc`）+ 本机 `docs/MINIMAX-H3.md:1479` / `generate-video-stage.cc:5173` / `minimax-h3-layout.h:301`（2026-12-02 读）。
+
+**社区做法**：给 `reference_blocks` 的每个条目加**可选 `frame_index`**（零基输出帧号）。带 `frame_index` 的块锚在输出时间轴上、排在所有 reference span **之后**；不带的维持「Ref2VA 参考」语义（前置到时间轴之前）。于是「参考图 + 首帧 guide + 尾帧 guide + 锚在第 24 帧的音频 guide」可以同一次请求里共存。
+
+DGL 示例（`docs/dgl/minimax_h3/minimax-h3-reference-guides.dgl`）：
+
+```dgl
+reference_blocks = [
+  {kind = "video", video = 0, frame_index = 0},
+  {kind = "video", video = 1, frame_index = aligned_frames - 1},
+  {kind = "audio", audio = 0, frame_index = guide_audio_frame},
+  {kind = "image", video = 2}            // 无 frame_index = 普通参考
+]
+```
+
+作者给了 **280 个不含 `frame_index` 的输入在 master vs branch 上 `build_layout` 输出逐字节相同** 的回归证据（位置 / modulation span / 序列段 / 时间步表）。
+
+RTX 5090 + Ref2VA INT8 convrot + Turbo 4 步 LoRA（864×480/56f/4 步/seed 42）实测：采样 **37.8 s**；首帧 vs `frame_index=0` guide **PSNR 37.6 dB**、尾帧 vs `frame_index=55` guide **30.6 dB**、**错位**（首帧对尾 guide / 尾帧对首 guide）**9.5 / 9.4 dB**。⇒ 锚定生效且位置正确（错位掉 28 dB）。
+
+**本机现状（明确不支持，且是主动设计）**：
+
+| 处 | 原文 | 含义 |
+|---|---|---|
+| `docs/MINIMAX-H3.md:1477-1481` | "References and a keyframe anchor remain mutually exclusive, and that was never about the partition: there is no slot for an anchor in the reference layout" | 互斥**不是**分区问题，是**布局没有槽** |
+| `generate-video-stage.cc:5173` | "A guide rides the keyframe layout only; process() leaves it null for any other" | guide 只走 keyframe 布局 |
+| `generate-video-stage.cc:6823` | `have_r2v ? "a request with references packs the reference layout, which has no slot for one"` | 有参考就 warn 并丢弃 guide |
+| `minimax-h3-layout.h:301-306` | `build_ref2va_packed_sequence(...)` **签名没有 guides 参数** | 结构层就没有入口 |
+
+⇒ 与社区差的是**布局能力**，不是配置项：`build_ref2va_packed_sequence` 需要加「带帧号的 conditioning 块」这一概念（sd.cpp 的 `reference_end` + `frame_index` 语义），并且 `Reference` 结构要能表达「锚在输出帧 N」而非「前置参考」。**登记 P101。**
+
+⚠️ 社区二手/作者自报口径：PSNR 数字来自作者 PR 描述，**待复现**（本机无 CUDA、无 sd.cpp 构建）。
