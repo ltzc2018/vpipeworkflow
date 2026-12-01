@@ -8,12 +8,19 @@
 - ⚠️ **禁止手工改 `.auto-round-state.json` / `.auto-round.lock`**。轮次推进只能通过 `nightly_guard.sh release <R> "<时间>"`，且必须在 nightly_sync.sh 成功之后执行。
 
 ## 第 1 步：联网自搜索（必做）
-用 WebSearch / WebFetch 检索：
+**工具优先级（2026-12-01 修订）——WebSearch 已连续 10 轮报 `Authentication required`，勿再依赖它**：
+- **首选**：Bash 里 `curl` 直连官方 API（GitHub REST / HuggingFace / ModelScope），这条路已验证稳定、每轮都在用；Python `urllib` 亦可（注意 308 重定向不自动跟随，用 `curl -L`）。
+- **备选**：WebFetch（能取公开 URL 时可用）。
+- **WebSearch**：仅在 curl/WebFetch 都拿不到时才试；失败一次即放弃，不要反复重试浪费预算。
+- 已知不可达：YouTube/Reddit（000）、hf-mirror 直连偶发 308，改 `curl -L` 或走官方域名。
+
+检索目标（每轮逐项覆盖，缺一不可）：
 1. GitHub `tgo-app-dev/vpipe`（commits API per_page=5、releases API、search/issues open、pulls open）
-   - **基线 main @ a6a1f53（2026-11-23，85 文件 +17617 行），release v0.1.110 落后 main**
+   - **判活口径（K301 修订）**：用 `pushed_at` + `commits[0].sha`，**不要用 `updated_at`**（它只反映 star 变化）。
+   - **当前基线 main @ 41a694a2（2026-11-26，122 文件 +28663/−418 行）**；release 仍 v0.1.110 落后 main。基线会变，务必以本轮 API 实读为准。
 2. 官方文档站 + ModelScope `lightx2v/Minimax-h3-Turbo` 新适配器
 3. MiniMax-H3 官方公告 / HF 模型页 / ComfyUI / stable-diffusion.cpp 生态
-4. 社区实测（YouTube/Reddit/掘金/知乎/B站）
+4. 社区实测（掘金/知乎/B站；YouTube/Reddit 不可达时跳过并注明）
 5. `report/vpipe-upstream-issues.md` 里 issue 状态变化
 
 搜索词中英双语覆盖：vpipe、vpipeline、MiniMax H3、FL2VA、Ref2VA、TAE-H3、HyperFlow、lightx2v 768p、video_shift、pi-H3、LoRA、DWD、FlashGen、RelayVSR。
