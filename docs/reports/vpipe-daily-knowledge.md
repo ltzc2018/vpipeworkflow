@@ -3675,3 +3675,62 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **P106（新，★ 低）「声明层级校验」**：`transformer.cc:615-628` 在 `image_model` 缺失时，先看 `cfg` 是否只有 `pdd_*` 键；是则报「this file's `config` carries the PDD inference grid, not the architecture」而非「not a minimax_h3 checkpoint」。约 10 行，把 K392 的误导性报错变成指向正确的。
 - **P102 / P103**（第 51 轮）仍待做，P106 可与其合并为「声明与报错对齐」一次小改。
 - **优先级**：P78（AdaLN 诊断粒度）仍最高；**P104 是本轮新增最便宜项**；P97（TP bit-exact，零下载）仍是最便宜可执行实验；P99 判据表应扩成**八层**（在第 7 类里拆 a/b）。
+
+## 第 53 轮（2026-12-02 04:30 · ★★★ sd.cpp #2476 的**性能实测数据首记**并纠正第 52 轮 K395 的窗口遗漏（K387 第 51 轮已记文件结构，但 K395 复述「14:32 之后」窗口时漏列 #2476，与 K387 自相矛盾） ＋ ★★★ canonical sd.cpp 仓＝**`leejet/stable-diffusion.cpp`**（`comfyorg/` 已 404，引用须固定 `leejet/`） ＋ ★★★ ComfyUI Partner Node 出现 **H3 专属节点**（#18102 Fabric H3，纠正第 52 轮「H3 无关」判断） ＋ ★★ `DeepBeepMeep/MiniMax-H3`「WanGP 全家桶」单仓收全 H3 家族并新增 **NVFP4 第 2 件**（12.8 GiB，本机运行判死） ＋ ★★ `linkqpsfa` 出现「全 401」**第三档** gated ＋ ★ 上游第 21 日静默（代码线））
+
+### 检索范围与来源
+
+| # | 源 | 端点 | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub `tgo-app-dev/vpipe` | repo / commits×5 / releases / issues / pulls | 实时 | star 282 / open 14 / `pushed_at 2026-11-26T23:20:21Z` / HEAD **`41a694a2`** / release v0.1.110（落后 **31 天**）/ PR **0**；14 条 issue `updated_at` 逐条不变；repo `updated_at` 走到 `12-01T12:07`（**纯 star**）⇒ **第 21 日静默** |
+| 2 | ★★★ sd.cpp `leejet/stable-diffusion.cpp` | commits×6 + PR #2476/#2477–#2480 | 12-01 | **#2476 是 H3 VAE 大优化**（19 文件 +1,206/−200）；#2477–#2480 与 H3 无关。**canonical 是 `leejet/`，`comfyorg/` 已 404** |
+| 3 | ★★★ ComfyUI `comfyanonymous/ComfyUI` | commits×3 + PR #18102 | 12-01 | **#18102 `[Partner Nodes] feat(VEED): add Fabric H3 node`** merged 12-01T20:07Z ⇒ **H3 进入付费节点目录**（纠正上轮「H3 无关」） |
+| 4 | ★★ `DeepBeepMeep/MiniMax-H3` | 镜像 `api/models` + `x-linked-size` 头 + README | 12-01T19:44Z（1,790,925 dl） | **43 文件「WanGP 全家桶」单仓**收全 H3 家族；**NVFP4 第 2 件** 13,785,188,410 B；换编码器新增 **4B 档** |
+| 5 | ★★ `linkqpsfa/minimax-h3-video-extra-weights` | `api/models` + `resolve` + README | 12-01T12:25Z | `api/models` 可列 11 文件，**README 与 resolve 一律 401** ⇒ gated **第三档** |
+| 6 | ★ ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files` + README + configuration.json | 实时 | 仍 **31 项 / 26 safetensors** 逐名零变化；`ModelTC/Minimax-H3-Turbo` 自 08-27 无提交 |
+| 7 | ModelTC/LightX2V | commits×5 | 12-01 | 仍为第 51 轮 K386 那批（#1779/#1777/#1773 等），无新增 H3 线 |
+| 8 | HF 镜像 `api/models?search=MiniMax-H3` | 按 lastModified 降序 | 12-01 | 新增 `DeepBeepMeep`（179 万 dl）/ `ibyteohdear/*` / `sfumato-ai` 等多为已记复刻；无全新品类 |
+| 9 | `tgo-app-dev.github.io/vpipe` | 直取 | 实时 | **404**（文档只在仓内 `docs/`） |
+| 10 | 社区实测（掘金/知乎/B站） | — | — | **不可达，跳过**（YouTube/Reddit 同不可达，本轮未获取） |
+
+### 新增知识
+
+| 编号 | 等级 | 结论 | 来源 / 日期 | 与本机实测 |
+|---|---|---|---|---|
+| **K396** | ★★★ | **纠正第 52 轮 K395 的窗口遗漏（与第 51 轮 K387 不冲突）**：sd.cpp **#2476**「perf: optimize MiniMax H3 video VAE encoding and decoding」merged **2026-12-01T15:17:24Z**，19 文件 **+1,206/−200**。**K387（第 51 轮）已记其文件结构**（CUDA `swiglu_f16.cu`/`vae_frame_norm.cu`/`vae_pad.cu` + Vulkan 4 shader + `minimax_h3_vae.hpp` +114/−129），但**K395 复述「12-01 14:32 之后」窗口时只列 #2477–#2480，漏掉同日 15:17 的 #2476，与 K387 自相矛盾**。本轮补齐**性能实测**：RTX 4090 / 864×480/124f、20 GiB 预算——Encoder norm fusion CUDA **17.08→13.15 s（−23.0%）**、Vulkan **13.65→10.33（−24.3%）**；Decoder FFN CUDA **0.880→0.670 s/chunk（−23.9%）**、Vulkan **0.771→0.666（−13.6%）**。**三算子＝frame-norm / pad / swiglu，与本机 Metal H3 VAE 同方向**（K387 已记本机 `metal-minimax-h3-video-vae.cc:48-50` 专用入口） | PR #2476 + commit files | 2026-12-02 | 本机 Metal 无 CUDA/Vulkan kernel ⇒ **不可直接移植**（P107 登记不做）；方向印证 |
+| **K397** | ★★★ | **纠正第 52 轮「ComfyUI Partner Node H3 无关」**：ComfyUI **#18102** `[Partner Nodes] feat(VEED): add Fabric H3 node`，merged **2026-12-01T20:07:09Z**，2 文件，checklist 勾选「Need pricing update + Metronome rate cards」⇒ **H3 进入 ComfyUI 付费（Partner）节点目录**。第 52 轮把 12-01 后两条 Partner Nodes 一并判为「H3 无关」是**判错**——标题里就带 H3 | PR #18102 | 2026-12-02 | 属 VEED 付费节点，**不是核心 H3 支持**；仅登记存在性（P109），不影响本机能力矩阵 |
+| **K398** | ★★ | **NVFP4 家族第 2 件**：`DeepBeepMeep/MiniMax-H3:FastH3-Omni-NVFP4-QAD-pruned_rank8_nvfp4.safetensors` = **13,785,188,410 B（12.8 GiB）**，`x-linked-size` 实测。签名 `NVFP4-QAD-pruned_rank8` ⇒ NVFP4(QAD) + rank-8 AdaLN + pruned，与 K234（`pi-H3-NVFP4-GPTQ`）**同族不同件** | 镜像头 12-01T19:44Z | 2026-12-02 | 本机**源码 `scan(nvfp4=true)` 在**（`41d2789`/11-12），**已装 dylib `nvfp4_dequant` 命中 0**（K235）⇒ **结构可解析、运行判死**；判据是 **kernel 名存在性** |
+| **K399** | ★★ | **`DeepBeepMeep/MiniMax-H3` 是「WanGP 全家桶」单仓**：43 文件，`diffusion-single-file`/`onnx`/`gguf`，收全 H3 家族——FastH3-Omni（bf16 / int8_convrot / NVFP4-QAD）、FL2VA / Ref2VA（bf16 / int8_convrot / pruned / pruned_rank8）、Fun-Control-Union-2.0、**`P-H3-Image-Qwen3-VL-4B/`（4B 编码器，配 config.json + tokenizer）**、**`Qwen3-VL-32B-Instruct/`（layer50 bf16 + int8）**、audio/video VAE | 镜像 `api/models` siblings | 2026-12-02 | **换编码器家族新增 4B 档**，结构未知（子目录件，登记待验证） |
+| **K400** | ★★ | **canonical sd.cpp 仓＝`leejet/stable-diffusion.cpp`**：`api.github.com/repos/comfyorg/stable-diffusion.cpp/commits` 返回 **404**；`search/repositories?q=stable-diffusion.cpp` 确认 canonical 为 **`leejet/stable-diffusion.cpp`**（8,174★，pushed 12-01T19:44Z）⇒ 此前混用 `comfyorg/` 前缀，引用须固定 `leejet/` | GitHub search + repo API | 2026-12-02 | 检索口径修正，不改变能力结论 |
+| **K401** | ★★ | **gated 仓出现「全 401」第三档**：`linkqpsfa/minimax-h3-video-extra-weights`（12-01T12:25Z）`api/models` 可列 11 文件（`diffusion_models/` 6 件 int8_convrot 合并 DiT + `loras/` 5 件），但 **`README.md` 与所有 `resolve` 一律 401** `Access to model ... is restricted`——与前两个 linkqpsfa 仓（README 200 可读、权重 403）**不同档** ⇒ gated **三档：README 可读/权重 403 → api 可列/resolve 全拒 → 全 401**。内容指向 NSFW/角色 LoRA + int8 convrot 合并件 | 镜像 api + resolve + README | 2026-12-02 | **结构不可知，不计入能力矩阵**；与 K251/K390 同族新档位 |
+| **K402** | ★ | **上游第 21 日静默（代码线）+ 文档站 404**：vpipe `pushed_at` 仍 `11-26T23:20:21Z` / HEAD `41a694a2` / release v0.1.110 落后 31 天 / open issue 14 逐条 `updated_at` 不变 / PR 0；**`updated_at` 走到 `12-01T12:07:41Z`（纯 star，非代码）**。ModelScope Turbo 仍 31 项 / 26 safetensors 逐名零变化；`ModelTC/Minimax-H3-Turbo` 自 08-27 起无提交；**`tgo-app-dev.github.io/vpipe` 文档站 404** | GitHub + 镜像 + ModelScope | 2026-12-02 | 时效快照；文档只在仓内 `docs/` |
+
+### 印证 / 冲突（第 53 轮）
+
+- **★★★ 冲突（K395 与 K387 自相矛盾）**：K387（第 51 轮）明确记了 #2476 的 H3 VAE 内核化，但 K395（第 52 轮）复述「14:32 之后」窗口时**把它漏掉**，反而说「四条都不碰 H3 VAE」。⇒ **「上游某时刻之后无 H3 动作」的概括必须：①拉全窗口内 merged PR 编号+标题，不能只取 commits 末尾几条；②与同仓历史条目交叉核对**。这是**同一仓前后轮次自相矛盾**的实例，属去重对账失误。
+- **★★★ 冲突（纠正第 52 轮「ComfyUI Partner Node H3 无关」）**：#18102 标题明带 **Fabric H3**。⇒ **「某端某能力无关」必须逐条核标题**，不能按类别打包判。
+- **★★ 印证 K235（NVFP4 判据链）**：K398 第 2 件同判「**源码认、dylib 无 kernel ⇒ 结构可解析、运行判死**」。⇒ **判「本机能不能跑某个量化」第一个动作是 `strings libvpipe.0.dylib` 查 kernel 名**，不是读 README 或 grep 源码，也不拿源码树代答。
+- **★★ 印证「gated 分档」（K251/K390）**：K401 给出第三档「全 401」。⇒ **gated 件一律标「结构未知」，不计入能力矩阵**。
+- **★ 印证 K301（`updated_at` 只反映 star）**：repo `updated_at` 走到 12-01T12:07 而代码线 21 日静默，再次证明**不能用 `updated_at` 当新提交信号**。
+
+### 本轮实验（第 53 轮）
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0 变更，可用空间仍 > 15 GiB 红线）。** 理由：
+1. K396 是 sd.cpp **CUDA/HIP/Vulkan/MUSA kernel**，本机 Metal 不可直接移植，结论来自上游作者实测表；若要对齐属实现任务（P107 登记不做）。
+2. K398 判运行性只需 K235 已有的 `strings` 结论，**无需下 12.8 GiB**；结构可读性需下载但属 P108 登记项。
+3. K401 全 401 **结构不可知**，无实验意义。
+4. 时间：04:30–04:5x 检索 20 min，按 SOP 把预算留给「两份报告 + 技能双副本 + sync + release」最小闭环。
+
+### 坑（第 53 轮）
+
+- **坑①（新，本轮最贵）「同一仓前后轮次自相矛盾」**：K395 复述窗口时漏列 K387 已记的 #2476。⇒ **每轮「上游无 H3 动作」的概括，必须拉全窗口 merged PR 且与上轮已记条目对账**，否则把**已录知识当新发现**、或漏记后与前轮冲突。
+- **坑②（新）「某端某能力无关」的逐条核**：按类别打包判会漏标题里就带 H3 的条目（#18102 Fabric H3）。
+- **坑③（新）仓库前缀漂移**：sd.cpp canonical 是 `leejet/`，`comfyorg/` 已 404。⇒ **引用第三方仓须固定 canonical 前缀**，旧前缀直接 404 会误判为「仓没了」。
+- **坑④（复现）`huggingface.co` 官方域名仍 HTTP 000**：全部走 `hf-mirror.com`；`WebSearch` 本轮未调用（连续不可用）。
+
+### 下一步（第 53 轮）
+
+- **P107（新，★★ 中）「H3 VAE 三算子内核化对齐」登记不做**：若未来优化本机 H3 VAE 速度，照 #2476 的 frame-norm/pad/swiglu 结构列候选算子与显存/精度口径；本机无 CUDA/Vulkan，仅文档/判据级。
+- **P108（新，★★ 中）「NVFP4 第 2 件本机字节可读性」登记不下载**：若未来升级二进制，先 `strings libvpipe.0.dylib` 核 `nvfp4_dequant` 再判，不可拿源码树代答。
+- **P109（新，★ 低）「ComfyUI H3 Partner Node 结构」登记不做**：付费节点，结构未知，仅登记存在性。
+- **P102/P103**（第 51 轮）、**P104/P105/P106**（第 52 轮）仍待做。**优先级**：P78（AdaLN 诊断粒度）仍最高。

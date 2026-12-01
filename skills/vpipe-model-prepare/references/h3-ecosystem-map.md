@@ -1099,3 +1099,40 @@ README 自报（**待复现，社区单源**）：16 GB M4 Air / 1024² / 6 步 
 **4. 上游第 18 日静默（2026-12-01 06:3x 逐字段）**
 
 star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `updated_at 2026-11-30T16:50:54Z` / HEAD `41a694a2` / release v0.1.110（11-01，**落后 30 天**）/ open PR 0；14 条 issue `updated_at` 逐条不变（#59 仍 11-16、0 评论）。LightX2V 新 3 条（#1770 / #1769 / #1767）**均非 H3**，H3 线仍 `81ad1560`（11-27 #1764）；sd.cpp 新 3 条（#2473 LTX 音频时间步 / #2472 WebUI 预设 σ / SYCL PCH）**均非 H3**，8,165★ / 138 open。ModelScope Turbo 仍 31 项 / 26 safetensors 逐名零变化；QuantFunc 4 主件字节不变。
+
+---
+
+## 第 53 轮 · 2026-12-02 04:30（sd.cpp H3 VAE 内核化补记 + NVFP4 再增一件 + gated 第三档 + ComfyUI H3 Partner Node）
+
+> 来源：GitHub API（`leejet/stable-diffusion.cpp`、`comfyanonymous/ComfyUI`、`ModelTC/*`、`tgo-app-dev/vpipe`）、HF 镜像 `api/models` + `x-linked-size` 读头、ModelScope `repo/files`。日期 2026-12-02。仅追加，不改写历史。
+
+**1. ★★★ sd.cpp **#2476**「perf: optimize MiniMax H3 video VAE encoding and decoding」——性能实测首记 + 纠正 K395 窗口遗漏**
+
+- 合并 **2026-12-01T15:17:24Z**，**19 文件 +1,206 / −200**。**第 51 轮 K387 已记其文件结构**，但第 52 轮 **K395 复述「12-01 14:32 之后」窗口时只列 #2477/#2478/#2479/#2480，漏掉同日 15:17 的 #2476**，与 K387 自相矛盾。本轮补齐并给出**性能实测数据**。⇒ 「上游某时刻之后无 H3 动作」必须拉全窗口内 merged PR，且与同仓历史条目交叉核对。
+- 改动面：新增 CUDA `src/core/cuda/swiglu_f16.cu`(+230) / `vae_frame_norm.cu`(+94) / `vae_pad.cu`(+62)；Vulkan `shaders/rms_rope_head64.comp` / `swiglu_bias.comp` / `vae_frame_norm.comp` / `vae_pad_3d.comp` + `src/core/vulkan/vae.cpp`(+166)；`src/model/vae/minimax_h3_vae.hpp` +114/−129；`src/runtime/tiling.cpp` +44/−31；`registration.cu` / `ggml_extensions.{cpp,h}` / `rope.{cu,cpp}`。
+- 作者实测（RTX 4090，864×480/124f，20 GiB 预算）：Encoder normalization fusion CUDA **17.08→13.15 s（−23.0%）**、Vulkan **13.65→10.33 s（−24.3%）**；Decoder FFN fusion CUDA **0.880→0.670 s/chunk（−23.9%）**、Vulkan **0.771→0.666（−13.6%）**。三算子＝**frame-norm / pad / swiglu**，与本机 Metal H3 VAE 同三算子方向一致（K387 曾简记，本轮补全文件级细节）。
+- **本机侧**：这些是 CUDA/HIP/Vulkan/MUSA kernel，**本机 Metal 不可直接移植**；但确认「H3 VAE 是活跃优化靶标」，且给出内核化结构，供 P107 对齐。
+
+**2. ★★ canonical sd.cpp 仓＝`leejet/stable-diffusion.cpp`（8,174★，pushed 12-01T19:44Z）；`comfyorg/stable-diffusion.cpp` 已 404**
+
+- 本轮 `api.github.com/repos/comfyorg/stable-diffusion.cpp/commits` 返回 **404 Not Found**；`search/repositories?q=stable-diffusion.cpp` 确认 canonical 为 **`leejet/stable-diffusion.cpp`**。此前轮次混用两个前缀，引用须固定 `leejet/`。
+
+**3. ★★ ComfyUI Partner Node 出现 H3 专属节点（纠正第 52 轮「H3 无关」判断）**
+
+- **#18102 `[Partner Nodes] feat(VEED): add Fabric H3 node`**，merged **2026-12-01T20:07:09Z**，2 文件，checklist 勾选「Need pricing update + Metronome rate cards」。⇒ 第 52 轮称 12-01 后 Partner Nodes「H3 无关」**判错**——其中一条就是 H3（VEED 付费 Partner Node，非核心 H3 支持）。H3 进入 ComfyUI 付费节点目录。
+
+**4. ★★ `DeepBeepMeep/MiniMax-H3`（1,790,925 dl，12-01T19:44:53Z 更新）——「WanGP 全家桶」单仓收全 H3 家族**
+
+- 43 文件，`diffusion-single-file` / `onnx` / `gguf`。含：**FastH3-Omni** 三档（bf16 / **int8_convrot** / **NVFP4-QAD pruned rank8**）、FL2VA / Ref2VA（bf16 / int8_convrot / pruned / pruned_rank8）、Fun-Control-Union-2.0、**`P-H3-Image-Qwen3-VL-4B/`（4B 编码器，配 config.json + tokenizer）**、**`Qwen3-VL-32B-Instruct/`（layer50 bf16 + int8）**、audio/video VAE。
+- **NVFP4 再增一件**：`FastH3-Omni-NVFP4-QAD-pruned_rank8_nvfp4.safetensors`，`x-linked-size 13,785,188,410 B`（12.8 GiB）⇒ 与 K234/K235 同族，**本机 dylib 仍无 `nvfp4_dequant`** ⇒ 「字节可读性」待验（P108）、运行性判死。
+- **换编码器家族新增 4B 档**：`P-H3-Image-Qwen3-VL-4B` 与 32B layer50 并列，结构未知（子目录件），登记待验证。
+
+**5. ★★ `linkqpsfa/minimax-h3-video-extra-weights`（12-01T12:25:12Z）——「连 README 都 401」的全 gated 仓**
+
+- `api/models` 列出 11+ 文件（`diffusion_models/` 6 件 int8_convrot 合并 DiT + `loras/` 5 件），但 **`resolve` 与 `README.md` 一律 401** `Access to model ... is restricted`。
+- 与前两个 linkqpsfa 仓（README 200 可读、权重 403）**不同档** ⇒ gated 分三档：**README 可读/权重 403 → 全 401**。内容指向「NSFW/角色 LoRA + int8 convrot 合并件」的社区合并文化。**结构不可知，不计入能力矩阵。**
+
+**6. ★ 上游第 21 日静默（代码线）+ 文档站 404**
+
+- vpipe：`pushed_at` 仍 `2026-11-26T23:20:21Z` / HEAD `41a694a2` / release v0.1.110（落后 31 天）/ open issue 14 逐条 `updated_at` 不变 / open PR 0；**repo `updated_at` 走到 `2026-12-01T12:07:41Z`（纯 star 变化，非代码）**。
+- ModelScope `lightx2v/Minimax-h3-Turbo` 仍 31 项 / 26 safetensors 逐名零变化（LastUpdated 11-24，70,039 dl）；`ModelTC/Minimax-H3-Turbo` 自 08-27 起无提交；`tgo-app-dev.github.io/vpipe` 文档站 **404**（文档只在仓内 `docs/`）。

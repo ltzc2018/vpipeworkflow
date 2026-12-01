@@ -557,3 +557,11 @@ ref2va 与 image 同写 `tela_w4a4_v1`，fl2va 写 `h3_svdquant_w4a4_v1`；而 m
 ### 判据补充（第 8 类失败位候选）
 
 **「同一作者的 manifest 与件内 metadata 不同步」**：manifest 说 `self_contained=true`，件内 fl2va 根本没这键；manifest 说三件同工艺，件内 `format` 两种；manifest 说 `clip_w` 是工艺参数，ref2va 件填的是 0.9 常数。⇒ 夜间同步读任何「伴随 manifest」时，**必须逐件回读 `__metadata__` 校验，不能拿 manifest 当件的代理**。这与第 51 轮 K382 的「件属性 vs 仓属性」同型，但这次错在 **manifest 层**。
+
+## NVFP4 家族第 2 件（第 53 轮 · 2026-12-02）
+
+`DeepBeepMeep/MiniMax-H3:FastH3-Omni-NVFP4-QAD-pruned_rank8_nvfp4.safetensors`（12-01T19:44:53Z，仓 1,790,925 dl）= **13,785,188,410 B（12.8 GiB）**，`x-linked-size` 实测。
+
+- 文件名签名 `NVFP4-QAD-pruned_rank8` ⇒ **NVFP4（QAD = 量化后自适应微调）+ rank-8 AdaLN 曲线 + pruned**，与第 34 轮 K234（`pi-H3-NVFP4-GPTQ`，`qkv/out/fc1` NVFP4 + `fc2` INT8 ConvRot 逐投影混合）**同族不同件**。
+- **本机判「字节可读性」待验（P108）**：NVFP4 走 `scan(nvfp4=true)`（源码在，`41d2789` 2026-11-12 合入），但**已装 `libvpipe.0.dylib`（`0.1 (9db5dd7*0)`）`strings` 查 `nvfp4_dequant` = 0**（K235）⇒ **运行性判死**，判据是 **kernel 名存在性**而非格式白名单。
+- 纪律：每轮新见 NVFP4 件一律记为**「结构可解析、运行被 kernel 阻」**，不直接写「本机支持 / 不支持 NVFP4」，必须 `strings libvpipe.0.dylib` 先核。
