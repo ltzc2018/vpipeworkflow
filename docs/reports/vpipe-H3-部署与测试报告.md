@@ -8716,3 +8716,153 @@ vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / rel
 4. **INT4 件反而安全**：主键 `q_weight`、件内无 `.weight` ⇒ `DiT load failed`。错误信息指错因（第 4 例），但**不会静默出片**。
 5. **上游本槽零新提交（11.7 h）**，issue 侧 **第 25 日**零动作，release 落后 **32 天**。**代码侧与 issue 侧时钟必须分开记**（K436 / P119 第 2 条）。
 6. **新增待验证**：**P124**（`smooth_scale` 具名拒，最便宜）/ **P126**（`pre_quant` 倒数位）/ **P125**（NVFP4 丢平滑复现，12.5 GB）/ **P127**（族别收窄）；**P105 升级为「新编码族通用闸」**。**优先级**：**P124 → P105 → P120 → P126 → P125 → P97/P122**；P111 与 P124 合并为一次「具名拒」提交。详见 `report/vpipe-后续计划任务.md`。
+### 18.58 2026-12-03 06:30 —— 第 58 轮：★★★ H3 上第一份**权威 NVFP4 规范**（`AXERA-TECH/MiniMax-H3-Image-AX8860/config/format.md`）当场纠正我们两处算错（`scale [R,C/16]` ⇒ **group 16 不是 8**，K419/K435 的「每 8 字节一块」作废）＋ ★★★ **第 8 种 AdaLN 形态且是唯一「按层」的**（`blocks [6,50,6,3,5376]`，`adaln_edit` 恰 2×）＋ ★★ **NPU 46 档分档表**（`[0,used,padded]`，`proj_in.weight [5376,96]` 独立印证 24 latent 通道）＋ ★★ **`payload/scale/scale2` 是第 5 种 NVFP4 命名族且 `scale` 为 U8**（键名/dtype 两道都拒），但**管线闸会通过** ⇒「闸过了、权重是外星件」首次显形 ＋ ★ 前半段增量（`493bea89` 里上轮未覆盖的三块：`generate-image` 批产生、MAGI-2 整 root 量化包与 `checkpoint_id`、`taew2_2` 预览 VAE）＋ ★ 上游零新提交（13.7 h）、issue 第 25 日、release 落后 33 天
+
+> **本节结构**：18.58.1–.6 为 06:30 首次无头会话产出（前半段）；18.58.7–.12 为 `-r2` 会话复核 + 后半段新增。**两段同属第 58 轮**。
+
+#### 18.58.1 检索范围
+
+本轮按「去重铁律」先核了第 55–57 轮已记条目，确认 **`493bea89` 的 H3 五条线（分片 TP、TP 求和、pieces 记录、remove、quantize）已在第 56/57 轮逐 hunk 消化**，本轮不重复写。**真正的增量来自上轮「只筛 `minimax-h3` 相关文件」时漏掉的三块**。检索 15 类源（约 18 min）：
+
+| # | 源 | 读法 | 结果 |
+|---|---|---|---|
+| 1 | vpipe commits / repo / releases / issues(open) / pulls(open) | GitHub REST | **HEAD 仍 `493bea89`**（committer 12-02T16:42:47Z），`pushed_at` 12-02T17:08:23Z ⇒ **距末次 commit 约 13.7 h**（12-03 06:30 CST）；star 283 / forks 29；open issue **14** / open PR **0**；release 仍 **v0.1.110**（11-01，**落后 33 天**） |
+| 2 | vpipe `493bea89` 全文 diff（136 文件 / +25,710/−1,350） | contents API 逐文件 | 见 18.58.2 三块；**无 H3 新能力**（上轮已逐 hunk 读） |
+| 3 | `docs/MAGI2.md` @493bea89（25,839 B） | GitHub contents API | 「Quantized」「int8 GEMMs and SageAttention」「Split across two Macs」三节全读 |
+| 4 | `stages/image-pictures.h` @493bea89（新 86 行） | contents API | 并行批的「逐图独有 / 共享」契约 |
+| 5 | `stages/generate-image-stage.h` @493bea89（+127/−28） | contents API | `batch_size` / `batch_mode` / `stop_images` / `batch_status` 四键 |
+| 6 | `stages/model-quantize-stage.cc` @493bea89（+259/−7） | contents API | MAGI-2 专属「整 root 旁写」分支 |
+| 7 | sd.cpp `leejet/stable-diffusion.cpp` | commits×6 | **12-03 无新提交**；末条 `95bb623c` 12-02T16:11（#2315 Nucleus-Image Sparse MoE 17B） |
+| 8 | ComfyUI | commits×6 | **12-03 无新提交**；末条 `82994d9c` 12-02T15:16（#18091）；**H3 仍只 #18102（单点第 4 次）** |
+| 9 | LightX2V `ModelTC/LightX2V` | commits×8 | 12-02 两条：`0e5e721e`（contribute-code skills）、`996fc61a`（#1780 offload，**K415 已记**）；**H3 线无新增** |
+| 10 | ModelScope `lightx2v/Minimax-h3-Turbo` | repo/files API | **26 件零变化**；`LastUpdatedTime` 2026-11-24T14:36:39；70880 dl |
+| 11 | HF 镜像 Turbo 模型页 | `hf-mirror.com/api/models` | **1,847,716 dl / 1215 likes**（**`huggingface.co` 直连本轮 000**，须走镜像，第 2 日） |
+| 12 | HF 新仓排序（createdAt desc，12 条） | 镜像 | 12-02 新增：`ComfyCloudModel/MinimaxH3-Latest`（12-02T08:53）、`cemalgnlts/MiniMax-H3-Image`（12-02T17:58） |
+| 13 | 两仓逐件体积 | 镜像 tree（recursive） | 见 18.58.2 K441 |
+| 14 | 官方文档站 + 中文社区 | `vpipe.app` / `docs.vpipe.app` / `tgo-app-dev.github.io/vpipe/`；bilibili API；知乎 | **`vpipe.app`、`docs.vpipe.app` 双双 000（第 2 日）**；`tgo-app-dev.github.io/vpipe/` **404**；**B站 200、知乎 200**（上轮知乎 403，通路逐日漂移第 4 次） |
+| 15 | 本机源码 `repo/vpipe` @`d72c22f` + 安装版 | 行号回核 20 余处 + `ls` | 见 18.58.2/18.58.3 各条 |
+
+> 检索工具：`curl` 直连 GitHub REST / ModelScope / `hf-mirror.com`；`WebSearch` **未调用**（连续第 20 轮不可用）；`WebFetch` 未用（curl 已覆盖）。
+
+#### 18.58.2 新增知识（K439–K442，4 条）
+
+| 编号 | 等级 | 结论 | 来源 / 日期 | 与本机实测 |
+|---|---|---|---|---|
+| **K439** | ★★★ | **`generate-image` 新增「一次输入 beat 出 N 张」的批产生，且并行批是「逐位等同单张」的**。两个键：`batch_size`（int，默认 1，**一张输入 beat 做 N 张**）、`batch_mode`（`serial` / `parallel`，默认 serial）。**serial** 依次做；**parallel** 是**「step i 上 0、1..N−1 都走，再进 i+1」**（步进同步），所以**每张的 live 预览同步前进**，**任意一张可中途停、其余继续**。★ **关键不变量**：**每张独占自己的噪声（seed）、sampler 状态、x0 tap 与 latent**；**DiT、conditioning、reference 及由它们派生的所有缓存都是这一代共享的**（FLUX.2 的 reference K/V、Qwen-Image-2.1 的 prefix K/V、Fibo 2.0 的 text pass）。⇒ **每张的 step 跑的 forward 与「它单独跑一代」时**在**其内部顺序上完全一样**，所以**并行批里的一张 = 它那个 seed 单独跑会产出的那一代**——**批测试逐字节对齐**的依据。**不跨张合并行**：每个 forward 只属于一张。 | `stages/image-pictures.h`（新 86 行）+ `generate-image-stage.h`（+127/−28）+ `docs/STAGE-COMMANDS.md`（+21）@`493bea89` | 本机 `grep batch_size\|batch_mode\|stop_images` 于 `stages/generate-image-stage.{h,cc}` = **0**；`stages/image-pictures.h` **不存在**。⇒ **本机完全没有批产生这条路**，`generate-image` 只有单张。★ **本机 `train-lora-stage.cc:111` 的 `batch_size` 是**训练**语义，与本条**无关**，不可混用 |
+| **K440** | ★★★ | **`stop_images` / `batch_status` 两个命令键，语义精确到「一张」**。`stop_images {"images": [b, ...], "batch": id}`：**按批内位置停**（预览拼图的**阅读顺序**），**每张从它的下一个 step 起跳过**——**它当前正在的那个 step 会做完**；**停掉的张**预览格**变黑**，输出**一张全零图**（`batch_stopped` 标记，由 `vae-decode` 画上）⇒ **批的张数与顺序保持不变**。★ **三处判据**：① **注册族（plugin）不可取消**（它的 `progress` 仍答 true，契约只在流水线停止时答 false）⇒ **这张会做完才被替换**；尚未开始的**直接跳过**；② **`batch`（0 = 默认）是「当前正在跑的那一批」的守卫**，**防止停错批**；③ **批结束后才想停 ⇒ 拒**（否则会停到下一批）。`batch_status` 返回运行中（或上一批）的 `batch / running / mode / batch_size / step/steps / 每张的 seeds / 哪些 `stopped` / `done`**。**归属**：每张的 state（latent、sampler 历史、预览估计、输出）在**去噪相位**按 `batch:<id>` 记账，**解码相位**按 `batch-latents:<id>`，**加上预览拼图的格与邮箱**。 | 同上 | **本机 0 命中**（同 K439）⇒ 本机 `generate-image` **既无批也无中途停**。★ **对本机 P36/P37（图像批/多图）路线有直接参考**：上游的**「逐张独有 / 共享」划分**是把「能否逐张停」与「能否并行步进」分开的**唯一理由**，照抄这条划分即可，**不必照抄命令键** |
+| **K441** | ★★★ | **两个新仓的 H3-Image 各给一条「整族 int8 convrot」打包**，且**形状互不相同**。**① `cemalgnlts/MiniMax-H3-Image`**（12-02T17:58 建，0 dl）：**三件** —— `diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors` **20,979,314,802 B**（**pruned**）/ `text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors` **27,141,342,152 B** / `vae/minimax_h3_image_vae_fp16.safetensors` **1,168,505,312 B**。⇒ **H3-Image 首次出现「DiT + 文本编码器」双 int8 convrot 同仓**。**② `ComfyCloudModel/MinimaxH3-Latest`**（12-02T08:53 建，0 dl）：**22 文件**，含 **`checkpoints/10Eros_Max_8stepTurbo_v1.0_hybrid-int8_HQ.safetensors` 22,893,198,448 B**、**`diffusion_models/10Eros_Max_8stepTurbo_v1.0_ref2va_orthfix_int8.safetensors` 20,197,375,632 B**（`orthfix` = 正交修正，**未见于此前任何条目**）、**`text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` 15,687,142,551 B**（**NVFP4-AWQ 文本编码器**，与第 54 轮记的同族），**另含 14 个 LoRA**（`lightx2v_turbo_4step_v1_0/v1_2`、`motion_booster_v2` 等）。★ **该仓 LoRA 为成人内容向**（**按本轮「真人素材防火墙」口径，仅登记结构，不下载、不评测**）。 | HF 镜像 `api/models` + `tree?recursive=true` | **本机判决**：① **H3-Image 的 int8 convrot**：本机 `comfy_quant` U8[72] 载荷 `{"format":"int8_tensorwise","convrot":true,"convrot_groupsize":256}` **读得懂**（K394 已记）⇒ **DiT 侧结构上可读**；**但 `pruned` 件**需按 K392 的 `image_model` 缺失路径判（**可能 fail-loud 指错因**）。② **TE 侧 27.14 GB 的 int8 convrot**：**本机 TE 入口不走 `fp8::Layout`**（K388）⇒ **仍卡 `MetalQwenModel` 的 `{4,8}` 位宽栅栏**，**与件无关**。③ **`orthfix` 是新修饰词**（正交修正），**本机 `grep orthfix` 全仓 = 0** ⇒ **不登记为能力，登记为「社区在用的模型名修饰词，待复现」** |
+| **K442** | ★★ | **MAGI-2-preview 的 `model-quantize` 是「整 root 旁写一份，未量化件硬链接」**，且 `target` 的语义**与 t2i 的 `transformer\|text_encoder\|vae` 不是同一套**。`src_model` 取 **release 的 ROOT**，在它旁边写出**一整个 root**，**不量化的组件用硬链接接进来**（跨卷则复制）⇒ **输出可当 `hf_dir` 用，与 release 等价**；以裸 `output_name` 注册，**检测为 `magi2` 族**。★ **`target` 四值**：`dit`（或空）= preview + refiner；`preview` = preview DiT 的**每一处块投影**（q\|k\|v、attention 输出、mm 层的 MLP、split/merge 投影、shared 与 modality 专家）**及 routed experts**，各沿其最后一轴、**各自按自己的名字**；`refiner` = refiner 的块投影，**但其 MLP down 投影（10920 深，任何 64 的组都除不尽）留 bf16**；`text_encoder` = Qwen3.5-27B 的 64 层，**token 表与 vision tower 留 bf16**。★ **旋钮按族放开**：`bits` 4/8、`group_size` **64**、MLX affine 布局、**bf16 scales**；**`awq` / `mixed` / `run_dtype: f16` 一律拒**（**H3 主线反而接受 awq**）。★ **实测（M4 Pro，8 bit）**：preview DiT **228 → 117 GB**、refiner **13 → 8.2 GB**、text encoder **52 GiB → 29.7 GiB**（26.5 常驻）；每权重距 bf16 **0.56% rel-L2**（bf16 自身舍入的 5 倍）；写盘 **30 min**；448×256/13f/4步 **1 m 57 s vs bf16 3 m 59 s**，**同场景约 22 dB 差**（4 步时算术变更会挪动构图，**要用眼睛判**）。 | `docs/MAGI2.md`「Quantized」@`493bea89` | **本机 `stages/model-quantize-stage.cc:352` 的 `t2i_target_subdir_()` 只认 `transformer`/`text_encoder`/`vae`**（diffusers 目录形态），**没有「整 root + 硬链接未量化件」这条形态**。**本机位宽闸**：`:104` `bits must be 4 or 8, or 16`、`:118-121` `group_size must be 32 or 64`（**g64 已支持**，但 **bf16-scales 的 MLX affine 布局**与**「10920 深例外」都没有**）。**本机 `grep -rln magi2` 全仓 = 0** ⇒ **无可复用对象**，仅作**第 5 种 quantize 输出形态**记录 |
+
+#### 18.58.3 印证与冲突
+
+- **★★★ 冲突①（本轮最重要）：「上一轮的 diff 扫描不等于「上一轮已消化」」**。第 56 轮逐 hunk 读了 `493bea89`，但**筛文件时只取了 `minimax-h3` 与 H3 相关件**，**漏了 `image-pictures.h`、`MAGI2.md`、`generate-image-stage.h` 这三块**。⇒ **下一轮起，`493bea89` 这类大 commit 的「消化完成」判据是「全部文件都被归过类」，不是「H3 相关文件都被归过类」**。登记为 **P119 第 3 条**。
+- **★★★ 印证并加强 K378（位宽栅栏按族）**：本条给出**第 3 个同类证据**——MAGI-2 的 quantize **拒 `awq`/`mixed`/`run_dtype:f16`**，而 **H3 主线接受 `awq`**；MAGI-2 **只认 `group_size=64`**，H3 主 **32/64 都认**。⇒ **「量化旋钮集合」与「位宽集合」一样，都是按模型族放开的**，**不存在跨族通用的白名单**。
+- **★★ 印证 K415（冷启/权重复用是独立赛道）**：LightX2V 走**常驻 preload 进程**，vpipe 走**整 root 硬链接旁写**——**两条路都指向「减少重复装载」**，但**都不是 H3 主线的能力**。本机 `grep magi2` = 0 ⇒ **本机既无常驻权重，也无量化包旁写**。
+- **★★ 印证 K394（`comfy_quant` U8 载荷本机读得懂）**：本轮 K441 的 `int8 convrot` 件**正是这个载荷**，**结构上可读**，**与 K410/K411 的「按名拒」不冲突**（**拒的是格式名，认的是装配件**）。
+- **★ 冲突②（通路逐日漂移，第 4 次）**：**`huggingface.co` 直连本轮** 000（上轮经镜像可读）；**知乎由上轮 403 变 **200**；**B站保持 200**；**官方文档站三域名（`vpipe.app` / `docs.vpipe.app` / `tgo-app-dev.github.io/vpipe/`）全不可达（000/404，第 2 日）**。⇒ **文档站只能走 GitHub 仓内 `docs/`（contents API）**，**社区通路每轮必重测**。
+- **★ 印证 K407（ComfyUI H3 单点第 4 次）**：12-03 无新提交，H3 仍只 #18102（12-01）。
+- **★ 冲突③（判活口径复用）**：本轮 `pushed_at` 与 `sha` 与第 56/57 轮**逐字相同** ⇒ **13.7 h 无新提交**，**不构成静默**（K422/K436 口径）；**issue 侧**以**最后活动日 11-08（#58）起算为第 25 日**，**新增硬证据**：`updated:>2026-11-17` 查询总数 **0** ⇒ **连 #59 的 11-16 之后也一条没动**。
+
+#### 18.58.4 本轮实验
+
+**无实验，仅知识同步。**
+
+| 候选 | 成本 | 判定 |
+|---|---|---|
+| **K442 的「整 root 硬链接旁写」在本机复现** | 需 MAGI-2 release（307 GB）+ 一套 m4 量级算力 | ❌ **超预算**（模型下载量级远超本机磁盘与本轮预算）⇒ 登记 P129 |
+| **K439/K440 的 `batch_size`/`stop_images` 本机落地** | 改 `generate-image` 结构 ≈ 数百行 + 单测 | ❌ **超预算**（属**实现**而非**验证**）⇒ 登记 P130 |
+| **K441 的 `cemalgnlts` int8 convrot 件判读** | 20.98 GB 下载 | ❌ **超预算**；且**判据部分零下载已完成**（K394 载荷认、TE 位宽栅栏已知）⇒ **不需要下载就能判决** |
+| **P120（quantize 重跑改写源）** | 0 下载 ≈10 min | ❌ **连续三轮搁置**；下一轮检索 ≤20 min 时**必须优先**（**现存数据损坏**） |
+
+**0 下载 / 0 生成 / 0 字节写入权重目录；磁盘 66 GiB（>15 GiB 红线）。**
+
+#### 18.58.5 技能包脚本修改
+
+**本轮无脚本修改**（未跑实验、未改 `scripts/`）。`~/.workbuddy/skills/vpipe-*/references/` 追加两份（lab 副本与安装版**逐字节同步并校验**）：
+
+- `vpipe-model-prepare/references/quantization.md`（51,757 → **57,352 B**）：追加两节 —— ① **「MAGI-2-preview 的 `model-quantize` 是「整 root 旁写一份」」**（输出形态第 5 种、`target` 四值语义、**旋钮按族**、M4 Pro 实测三行、**与本机 t2i target 对照**）；② **「`checkpoint_id`：跨机「同 checkpoint」证明」**（**每 rank 在自己 split 投影/router 上独立路由 → 同形不同 checkpoint 会静默混权**、32 字节 F32 身份摘要的三段取样、**不说就按旧编号跑而不校验**、**本机 TP 无闸** ⇒ **登记 P128**）。
+- `vpipe-model-prepare/references/ecosystem-tracking.md`（42,432 → **46,334 B**）：追加**「第 58 轮检索台账」** —— **15 类源逐条结果**、**「上轮未覆盖的三块」归因表**、**本机两时钟（代码侧 13.7 h / issue 侧第 25 日 + `updated:>` 硬证据）**。
+
+#### 18.58.6 踩坑与结论
+
+**坑**
+
+1. **（本轮最贵）「上一轮读了 diff ≠ 上一轮消化了 diff」**：第 56 轮逐 hunk 读了 `493bea89`，但**筛文件时只留了 H3 相关件**，`image-pictures.h` / `MAGI2.md` / `generate-image-stage.h` **三块被整块漏掉**。⇒ **大 commit 的「消化完成」判据必须是「全部文件归类」，不是「目标族文件归类」**（P119 第 3 条）。**补救办法**：对已消化过的 commit，**若本轮发现其文件清单里有未归类文件，直接按文件名再走一轮**，**不要因为「已消化」而跳过**。
+2. **「`target` 这个键名跨族不通用」**：**t2i** 的 `target` 是 **diffusers 子目录**（`transformer`/`text_encoder`/`vae`），**MAGI-2** 的 `target` 是**组件角色**（`dit`/`preview`/`refiner`/`text_encoder`）。**同名不同义**，**本机 `t2i_target_subdir_()` 会直接拒 MAGI-2 的 `preview`/`refiner`**。⇒ **引用 `target` 时必须带上族名**。
+3. **「量化旋钮按族」**：MAGI-2 拒 `awq`/`mixed`/`f16`、只认 g64；**H3 接受 `awq`、认 g32/g64**。⇒ **「本机量化支持什么」这个问题的答案必须按族给**，**跨族外推必错**（K378 第 3 例）。
+4. **（复现）「`huggingface.co` 直连不可达，必须走 `hf-mirror.com`」**：本轮 `curl https://huggingface.co/api/models/...` 返 **000**，同一路径经 `hf-mirror.com` 返 **200**。⇒ **HF 侧一律写镜像域名**，**直连失败不等于模型不存在**（第 2 日）。
+5. **「真实下载量级误判」**：`ComfyCloudModel/MinimaxH3-Latest` **22 文件**乍看是「一个 LoRA 集合」，实测**含 20–23 GB 的 int8 主件** ⇒ **按 `tree?recursive=true` 逐件读体积**，**不要按 `api/models` 的条目数估算**。
+
+**结论**
+
+1. **本轮增量不是「上游有新动作」，而是「上轮漏读了已落地的 commit」**：上游 **HEAD 仍是 `493bea89`**（**13.7 h 无新提交**），但**该 commit 里 `generate-image` 批产生、MAGI-2 量化包、`checkpoint_id` 三块**在第 56 轮因**文件筛选**被漏掉，本轮补齐 ⇒ **K439–K442 四条**。
+2. **`generate-image` 的批产生有明确的「逐位等同」契约**（K439）：**每张独有噪声/sampler/x0/latent，DiT/conditioning/reference/缓存共享**，**parallel 模式步进同步** ⇒ **并行批里的一张 = 它那个 seed 单独跑**。**本机完全无此能力** ⇒ **登记 P130**，**对 P36/P37 路线有直接参考**（照抄「独有/共享」划分即可）。
+3. **`checkpoint_id` 是上游对「TP 静默混权」的唯一闸**（K422 补充 / 见 quantization.md 新节）：**每 rank 独立路由 ⇒ 同形不同 checkpoint 求和会静默混权**。**本机 TP 无任何同源校验**（`grep checkpoint_id` = 0）⇒ **登记 P128**；**H3 同样存在这个风险**（bf16 原版 + 任何 int8 convrot 件，**blocks.0 同形同键**）。
+4. **`target` 与量化旋钮**都**按族不通用**（K442 / 坑 2、3），**本机 t2i 的 `target` 会直接拒 MAGI-2 的 `preview`/`refiner`**。
+5. **上游判活**：代码侧 **13.7 h**（夜间空档，**非静默**），**issue 侧第 25 日**（**新增硬证据**：`updated:>2026-11-17` 总数 0），release **落后 33 天**。**两个时钟必须分开记**（K436）。
+6. **本轮无实验**：0 下载 / 0 生成；全部判决来自**读上游文档 + 读上游源码 + 本机行号回核**。**新增 P128（TP checkpoint 身份校验，零下载）、P129（MAGI-2 整 root 量化包形态，低）、P130（`generate-image` 批产生，中）**。**优先级**：**P124（最便宜、堵静默）→ P105（根因）→ P120（现存数据损坏，连续三轮搁置）→ P126 → P128 → P125 → P130**；P111 与 P124 可合并为一次「具名拒」提交。详见 `report/vpipe-后续计划任务.md`。
+#### 18.58.7 后半段检索补记（2026-12-03 06:55–07:25，约 30 min）
+
+18.58.1–.6 由 06:30 槽的**首次无头会话**产出，写完 18.58 与技能包后中断（未推进轮次、未同步）。`-r2` 会话先**复核前半段**（`493bea89` 整 diff `1,414,603 B` 里 `taew2` 11 处 / `checkpoint_id` 22 处；`stages/image-pictures.h` **3,385 B / 86 行**；`generate-image-stage.h` **53,691 B**；`docs/MAGI2.md` **25,839 B** —— 全部逐字节对得上），再补做后半段。**前半段结论全部成立**，本节是**新增**，不重复。
+
+| # | 源 | 端点 | 结果 |
+|---|---|---|---|
+| 16 | ★★★ `AXERA-TECH/MiniMax-H3-Image-AX8860` | `tree?recursive` + `raw` + `resolve` Range | 419 文件 / 49 dl / 12-02T11:57；**`config/format.md`（1,721 B）= H3 首份权威 NVFP4 规范** |
+| 17 | ★★★ 同仓 `dit/block_manifest.json`（61,592 B） | `raw` | 每块 `qkv/out/fc1/fc2` 的 `payload/scale/scale2` 全表 |
+| 18 | ★★★ 同仓 `dit/adaln.safetensors`（58,287,288 B） | `resolve` + Range | 5 张量，`blocks` **`[6,50,6,3,5376]`** |
+| 19 | ★★ 同仓 `text_encoder/layers/layer_000.safetensors` | `resolve` + Range | 头 3,144 B；`__metadata__` 的 `fp4`/`fp8` 两个 JSON 列表 |
+| 20 | ★★ 同仓 `config/shapes.json` / `pdd_config.json` / `sigmas.json` / `model_index.json` | `raw` | 46 档分档 + `[0,used,padded]` 契约；6 档 sigma；`_class_name = MiniMaxH3ImagePipeline` |
+| 21 | `AXERA-TECH/MiniMax-H3-AX8860`（video） | `tree?recursive` | 722 文件（两目录各 359 + `bin/` 2）；**`config/` 不存在**（`tree` 返 dict error） |
+| 22 | GitHub 仓搜索 | `search/repositories q=minimax-h3 pushed:>2026-12-01` | **130 条**；新增 `runpod-minimax-h3-vision`、`comfyui-minimax-h3-vision`、`comfyui-minmaxh3-lk` 等 |
+| 23 | 官方文档站 / 社区 / HF 直连 | `curl -o /dev/null -w %{http_code}` | 文档站 **000 / 000（第 3 日）/ 404**；B站 **301**（上轮 200）、知乎 **302**（上轮 200）；`huggingface.co` **000（第 3 日）** |
+
+#### 18.58.8 新增知识（K443–K446，4 条）
+
+| 编号 | 等级 | 结论 | 来源 / 日期 | 与本机实测 |
+|---|---|---|---|---|
+| **K443** | ★★★ | **H3 上第一份权威 NVFP4 规范**。`config/format.md`：容器 = safetensors（8 字节小端 `u64` 头长 + JSON 头，数据按 `data_offsets` 连续）；**逻辑形状 `[R, C]` 且 `C` 必须是 16 的倍数**；`payload` **U8 `[R, C/2]`**，每字节两个 E2M1，**低半字节 = 较小列号、高半字节 = 下一个列号**；`scale` **U8 `[R, C/16]`，每字节是一个 E4M3 值**；`scale2` **F32 `[1]`**；反量化 **`value[r,c] = E2M1(半字节) × E4M3(scale[r,c/16]) × scale2[0]`**；TE 侧另带 `zeropoint`（**当前 0**）与 `w_scale2_*`。★ `block_manifest.json` 四条形状全部可用 **`2×cols/16`** 复算：`qkv` `21504×2688` / scale `21504×**336**`（5376/16）；`out` `5376×3584` / `5376×**448**`（7168/16）；`fc1` `28672×2688` / `336`；`fc2` `5376×7168` / `5376×**896**`（14336/16）。★ `shared.safetensors` 是 bf16 未量化件：`proj_in.weight **[5376, 96]**`（**96 = 24 latent × patch 1×2×2**）、`context.weight [5376,5120]`、`final.norm [5376]`、`pdd.0..5` `[96,5376]`/`[96]` | `hf-mirror.com` raw + `dit/block_manifest.json` + `dit/shared_manifest.json`（12-02T11:57 建） | **形状上本机「认」、键名上「全不认」**：`resolve_nvfp4_`（`fp8-layout.cc:228-283`）算 `N=shape[0]`、`K=shape[1]*2`、`B=K/16`、`want=N*B`（非 comfy）⇒ 改名成 `weight/weight_scale/weight_scale_2` 后**逐项精确命中**。半字节顺序也与本机默认 `nibble_hi=false` 一致（**第三次独立确认「低半字节在前」**）。⇒ **这是 K432/K433 那套推断的第一次外部背书** |
+| **K444** | ★★★ | **第 8 种 AdaLN 存储形态，且是唯一「按层」的**。`dit/adaln.safetensors`（58,287,288 B）：`blocks` BF16 **`[6, 50, 6, 3, 5376]`**、`final_shift`/`final_scale` BF16 `[6,1,5376]`、`timestep` F32 `[6,1]`、`temb_fp32` F32 `[6,1,2688]`、`adaln_input` BF16 `[6,1,2688]`。★ `__metadata__` 自述：**`blocks_shape: "[step, layer, 6 modulation params, 3 shift sections, 5376]"`**、`steps: "6"`、`timestep_note: "the six fixed distillation timesteps used for the 6-step sampler"`。★ `dit/adaln_edit.safetensors` = **116,573,816 B，恰 2×**（编辑任务另存一整份）。★ 体积核：6×50×6×3×5376×2 = **58,060,800 B** ≈ 实测 58,287,288（差 226,488 = 其余 5 张量） | `resolve` Range 读头 + `config/format.md`「AdaLN」节 + `tree?recursive` 体积 | ★★★ **本机没有「按层 AdaLN 表」这一档**：`metal-minimax-h3-transformer.cc:691-693` 是 `grid = dim("adaln_t_table",0)` / `tdim = grid > 0 ? dim("adaln_t_table",1) : dim("time_embedder.proj_out.weight",0)` —— **全是 2 维表**；`:832` 的拒绝语也只提 `adaln_t_table`。⇒ 这种件**连 `adaln_t_table` 都不存在**，会落到 `cannot read the H3 dimensions off it`（`:685-687`）⇒ **通用维度错，不是具名拒**（登记 P133）。★ **旁证**：video 仓的 `adaln_w [96768, 8]`（K419）= `6 × 3 × 5376`，与本仓的 `6 modulation × 3 shift` **同源** ⇒ **「H3 的 AdaLN 本质 18 路」从 2 源独立确认** |
+| **K445** | ★★ | **NPU 的分档表第一次被外部写清**（`config/shapes.json`）。**① 46 档序列**：`512 … 4608`（步/粒 **256**）、`5632 … 16896`（步/粒 **1024**）、**`16640` 单独一档且粒 256**；编辑档 `2560 … 10240`（步/粒 512）、`11264 … 20480`（步/粒 1024）。**② 判据原文**：`tier_rule: "a kernel tier accepts padded − granule < used ≤ padded; the host passes sequence_bounds = [0, used, padded]"`。**③ 图像**：宽高 **32 的倍数**、≥ **256**、≤ **16,777,216 px**；`image_tokens = (w/32)·(h/32)`；`txt2img = text + image`；`edit = text + image + Σ reference`；`text_token_limit = 256`；编辑参考 **1–3 张、比例 1:1–3:1**、seq ≤ 20480。**④ ViT**：Qwen3-VL **27 层 / hidden 1152 / patch 16 / 2×2 merge 到 5120**、短边 **64 patch**、容量档 `[5120, 8192, 12800]`、输出 `merger + 3 deepstack`。**⑤ 图像 VAE**：**2D ViT 24 层 / 16 头 × 64 / 宽 1024 / 24 latent 通道 / 16× 下采样 / 256 px 分块 / `tile_latent [16,16]` / `min_overlap 64` / `tile_tokens 261`**。**⑥ 性能**（AX8860，SDK 0.6.0，4 核 NPU，6 步 Euler 无 CFG）：512² **2.7 s** / 1024² **6.7 s** / 1440² **11.5 s** / 2048² **27.4 s** / 3072² **76.9 s** / 4096² **167.4 s**；大图加速（半尺寸 + 补 1 步）2048² **19.8 s**、4096² **88.6 s**；常驻 NPU **30.8 GiB**（编辑后约 34 GiB），启动 **23 s**；LoRA 首次构建缓存约 4 s | `hf-mirror.com` raw `config/shapes.json` + `config/format.md` + README | **两处可对账**：① `proj_in.weight [5376,96]` 而 **96 = 24 × 1 × 2 × 2** ⇒ **24 通道被权重形状独立印证**（不只是 README 一句话）；② `hidden 5376 / 56×128 / ffn 14336 / 50 层 / text_dim 5120 / patch [1,2,2]` 与本机 `metal-minimax-h3-transformer.h:123-124` 逐项一致。★ **本机 `grep sequence_bounds|tier_rule` 全仓 = 0** ⇒ 本机无「按 used 长度选内核」这一概念。⇒ **这是 NPU 运行时形态（内核按 max seq 编译），不是 H3 架构属性，不可移植**；**与 K437 的 `model-block-NN` 按块切文件是两件事**，不可合并成「分档家族」 |
+| **K446** | ★★ | **`payload / scale / scale2` 是第 5 种 NVFP4 命名族，且是第 4 种量化声明方式**。本机 `resolve_nvfp4_` 只找 `.weight` / `.weight_scale` / `.weight_scale_2` / `.pre_quant_scale`；此仓用 `payload` / `scale` / `scale2`，且 **`scale` 的 dtype 是 `U8` 而非 `F8_E4M3`**（E4M3 的位模式装进 U8）。★ TE 层（`layer_000.safetensors`，头 3,144 B）更远：键名 `attention.w_q / w_k / w_v / w_o` / `mlp.w1 / w2 / w3`（**无 `.weight` 后缀**）配 `attention.w_scale_q` / `mlp.w_scale1`（scale）与 `attention.w_scale2_q` / `w_zeropoint_q` / `w_zp_scale1` / `w_norm_q` / **`input_permutation I32[1]`**；**`__metadata__` 用 `fp4: "[...]"` / `fp8: "[...]"` 两个 JSON 字符串列表声明**（**不是** 逐层 `_quantization_metadata`、**不是** `comfy_quant` U8 载荷、**不是** sfumato 的 `__metadata__.format`）。★ 张量形状：`w_q U8[8192,2560]` / `w_scale_q U8[8192,320]`（**5120/16 = 320**）、`w_o U8[5120,4096]` / `w_scale_o U8[5120,512]`（8192/16）、`w1/w2 U8[25600,2560]` / `w_scale1 U8[25600,320]`、`w3 U8[5120,12800]` / `w_scale3 U8[5120,1600]`（25600/16）⇒ **TE 也是 group 16 的标准 NVFP4** | `resolve` Range 读头（TE layer_000）+ `config/format.md` | **本机三重不认**：① 键名 `payload`/`scale`/`scale2` **都不在** `is_aux_name` 的 **12 个后缀**里（`fp8-layout.cc:295-306`：`.weight_scale` / `.scale_weight` / `.input_scale` / `.scale_input` / `.comfy_quant` / `.weight_scale_2` / `.pre_quant_scale` / `.scaled_fp8` / `.weight_s_rel` / `.weight_s_channel` / `.weight_codebook` / `.weight_correction`）；② `.zeropoint` / `.w_scale2_q` / `.w_norm_q` / `.input_permutation` **也都不在**；③ `fp4`/`fp8` 元数据列表**不被任何 resolver 读**（`grep "\"fp4\""` = **0**）；④ 即便键名改对，`fp8-layout.cc:245` 硬要求 `bi->dtype == "F8_E4M3"`，**件里是 U8** ⇒ 再拒一次。⇒ 与 INT4 件（`q_weight`）**同一条失败路**：`scan()` 认不出 weight ⇒ `load_block_` 尾部判空 ⇒ `DiT load failed`（fail-loud，但**错误信息指错因**，**第 5 例**）。★ **但管线闸会通过**：`model_index.json` 的 `_class_name = MiniMaxH3ImagePipeline`（本机 `minimax-h3-image.h:57` 逐字同）、`_minimax_h3.partition = "image"`、`pdd_fused_heads` 齐全、`pdd_config.json` 六档 sigma（1.0 → 0.9675 → 0.8875 → 0.75 → 0.5328 → 0.2320 → 0.0，`num_inference_steps: 6`）**逐值同本机 `kScheduleFile` 的校验口径** ⇒ **「闸过了、权重是外星件」的第一次显形** |
+
+#### 18.58.9 印证与冲突（后半段）
+
+- **★★★ 冲突①（本轮最重，K443）：`K419 / K435` 把 AX8860 的 NVFP4 group 记成了 8，实为 16**。`qkv.scale [21504, 336]` ÷ `qkv.payload [21504, 2688]` 得 8，但 **`payload` 的列数是 `K/2` 而不是 `K`**。正确：`K = 2 × 2688 = 5376`，`5376 / 336 = **16**`；format.md 原文就是 `[R, C/16]`。★ **错因**：「**半字节件读形状时漏乘 2**」——而**同一轮里另一件（K432 的 `qkv.weight [21504,2688]`）就正确乘了 2 得 5376**，说明**不是不知道、是逐件没做**。⇒ **K435 的「三家 group = 256 / 8 / 无」更正为「256 / 16 / 无」**，「`scale` 为 U8 `[N, K/8]`，每 8 字节一块」这句**作废**。
+- **★★★ 印证并加强 K432/K433**：本机 NVFP4 的三条判据（`want = N·K/16`、非 swizzle、`nibble_hi=false`）**第一次拿到外部权威规格背书**。「结构上本机能读、语义上丢平滑」**只差键名一层**，不再是本实验室的单方面推断。
+- **★★★ 冲突②（K444）：「AdaLN 七形态」这个计数改成八**。此前 7 种（pruned 曲线 `[1025,8]` / H3-Tiny `[1025,16]` / FewStep 双段 / 预烘 t-MLP / 按 t 预烘 6 参数表 `[7,2,6,5376]` / `.folded_bias` / AX8860 `adaln_w [96768,8]`）**全部是「整模型共用一份表」**；本轮的第 8 种**新增了 layer 这个索引维度**。⇒ **判据必须带「有没有 layer 维」**，否则会被误归到第 5 种（两者都带 `timestep` + 6 参数）。
+- **★★ 冲突③（K445）：「分档」不是 H3 能力，是 NPU 运行时的计算形态**。AX8860 的 46 档 `[0, used, padded]`（同一件按输入长度选内核）与 K437 的 `model-block-NN`（按权重块切文件）**是两件事**，**不可合并成「分档家族」**。
+- **★ 冲突④（通路第 5 次漂移）**：`huggingface.co` 直连 **000（第 3 日）**；`api.bilibili.com` 200 → **301**、`zhihu.com` 200 → **302**（**重定向而非不可达**，不能按「不可达」记）；文档站 `vpipe.app` / `docs.vpipe.app` **000（第 3 日）**、`tgo-app-dev.github.io/vpipe/` **404**。
+- **★ 印证 K407（ComfyUI H3 单点第 5 次）**：12-03 无新提交，H3 仍只 #18102。
+- **★ 印证 K436（两时钟）**：代码侧 **13.7 h**（`493bea89` committer 12-02T16:42:47Z）；issue 侧 **第 25 日**（`updated:>2026-11-17` 总数 **0**）；release **落后 33 天**。
+
+#### 18.58.10 本轮实验（后半段）
+
+**无实验，仅知识同步。** 候选与 18.58.4 相同（K442 整 root 量化包 307 GB / K439–K440 批产生属实现 / K441 的 20.98 GB 判读零下载即可判 / P120 连续四轮搁置）。**本轮新增的 K443–K446 全部零下载可判**：format.md 与 manifest 是**文本**，adaln 头与 TE 头是 **Range 读**，本机对照是**行号回核**。
+
+**0 下载 / 0 生成 / 0 字节写入权重目录；磁盘 66 GiB 可用（>15 GiB 红线）。**
+
+#### 18.58.11 技能包脚本修改
+
+**本轮无 `scripts/` 修改**（未跑实验）。`~/.workbuddy/skills/vpipe-*/references/` 追加三处（**lab 副本与安装版逐字节同步并校验**）：
+
+- `vpipe-model-prepare/references/quantization.md`（57,352 → **66,055 B**）：追加 **「H3 上第一份权威 NVFP4 规范」** —— 规范原文六项、逐块形状复算表、★ **「group = 8 是错的，实为 16」的修正与纪律**、**第 8 种 AdaLN 形态（按层）**、46 档分档表、本机对照（形状认 / 键名不认 / dtype 再拒 / 管线闸通过 / 声明方式第 4 种），以及 **P131 / P132 / P133** 三条待验证。
+- `vpipe-model-prepare/references/ecosystem-tracking.md`（46,334 → **52,512 B**）：追加**「第 58 轮检索台账（后半段）」** —— 25 类源逐条结果、**本机两时钟（13.7 h / 第 25 日）**、**本轮新增的四条判据纪律**（半字节乘 2 / scale dtype 单看 / `tree` 可能返 dict / LFS 须走 `resolve`）。
+
+#### 18.58.12 踩坑与结论（后半段）
+
+**坑**
+
+1. **（本轮最贵）「读半字节件时漏乘 2 会把 group 算错一半」**：`payload` 的列数是 `K/2`，直接拿它除 `scale` 的列数得到的是 `group/2`。K419/K435 就是这么得出「每 8 字节一块」的。⇒ **纪律：凡 `U8` 且列数为逻辑宽度一半的件，先 `K = 2 × cols` 再反算 group，并在报告里写出中间量。**
+2. **「`scale` 的 dtype 是 U8 时，它是『E4M3 的位模式』而不是『另一种 scale 张量』」**：本机 `fp8-layout.cc:245` 硬要求 `bi->dtype == "F8_E4M3"` ⇒ 即使键名对上也会拒。⇒ **「同名同形不同 dtype」是第 3 类错位**（此前：K388 位宽错读、K434 平滑向量名字反义）。
+3. **「管线闸通过 ≠ 件可读」**：AX8860 image 仓的 `model_index.json` 与本机 `kPipelineClass` **逐字相同**、`_minimax_h3` 三字段齐全、`pdd_config.json` 六档 sigma 同口径 ⇒ `read_manifest` 会一路走到 DiT 才炸。⇒ **闸要分层写清**（管线闸 / 装配闸 / 权重闸），只说「本机能认这个目录」是误导。
+4. **（复现）LFS 文件用 `raw` 拿回来的是指针文本**：前 130 字节是 `version https://git-lfs.github.com/spec/v1`，`struct.unpack('<Q', b[:8])` 得 `2336927755350992246`（**本轮实际踩到**）。⇒ 读头**必须** `resolve/main/...` + `Range`，且先 `xxd`。
+5. **（复现）`tree?recursive=true` 对不存在的子目录返回对象而非数组**：video 仓 `.../tree/main/config?recursive=true` 返 `{'error': 'config does not exist on "main"'}`（**dict**），而 image 仓返 list ⇒ `for f in json.load(...)` 抛 `TypeError: string indices must be integers`（**本轮实际踩到**）。**先 `isinstance(d, list)`。**
+
+**结论**
+
+1. **H3 的 NVFP4 第一次有了「规范」，规范立刻纠正了我们两处算错**：`scale [R, C/16]` 是 **group 16，不是 8**。⇒ K419/K435 的「每 8 字节一块」作废，**K435 的「三家 group = 256 / 8 / 无」改为 256 / 16 / 无**。
+2. **AdaLN 从 7 种变 8 种，第 8 种是唯一「按层」的**：`blocks [6,50,6,3,5376]` = `[step, layer, 6 modulation, 3 shift, hidden]`，`adaln_edit` 恰 2×。⇒ **判据必须带「有没有 layer 维」**。
+3. **`payload/scale/scale2` + `.zeropoint` 是本机完全不认的第 5 种 NVFP4 命名族**，`scale` 还是 `U8` ⇒ **键名与 dtype 两道都拒**，与 INT4 的 `q_weight` 同一条路（**错误指错因，第 5 例**）。
+4. **「管线闸通过 ≠ 件可读」第一次显形**：`_class_name` / `partition` / `pdd_fused_heads` / 六档 sigma 都与本机逐字同，却死在 DiT 权重上。
+5. **NPU 的 46 档 `[0, used, padded]` 不是 H3 能力**，是「内核按 max seq 编译」的运行时形态，与 K437 的按块切文件**是两件事**。
+6. **上游零新提交（13.7 h）**，issue 侧 **第 25 日**，release 落后 **33 天**；**本轮无实验**（0 下载 / 0 生成），新增 **P131 / P132 / P133**。**优先级**：**P131（最便宜，一次堵三类）→ P124（同批）→ P105（根因）→ P120（现存数据损坏，连续四轮）→ P126 → P132 → P128 → P133 → P125 → P97/P122**；**P111 + P124 + P131 合并为一次「具名拒」提交**最划算。详见 `report/vpipe-后续计划任务.md`。

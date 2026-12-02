@@ -742,3 +742,139 @@ xs = x2d[m0:m1].float() * inv_smooth                     # 推理：激活乘 1/
 - **判活两时钟**：代码侧写**距末次 commit 的小时数**（`pushed_at` + `committer.date` + `sha` 三读），issue 侧写**距最近 `updated_at` 的天数**。混成一个「静默 N 日」会同时误导两边。
 - **`api/models` 可列 ≠ 可下载**：`Shiftedx` 三仓 `tree` 返 173 件完整清单但 `resolve` 返 401 文本 ⇒ **读 safetensors 头前先 `xxd` 前 16 字节**确认是长度字段而不是 `Access to model`。
 - **档案重推会改目录但不改体积**：`MiniMax-H3-INT4` 三件字节数与上一版逐字同，但多了 `calibration/`。⇒ `__metadata__` 与 dtype 计数**必须逐轮重读**。
+---
+
+## 第 58 轮追加（2026-12-03 06:30）· MAGI-2-preview 的 `model-quantize` 是「整 root 旁写一份」
+
+来源：`https://github.com/tgo-app-dev/vpipe/blob/493bea89/docs/MAGI2.md#quantized`（commit `493bea89`，2026-12-02）· 文档站不可达（`vpipe.app` 000），经 GitHub contents API 实读 25,839 B
+
+### 输出形态：不是「写一个权重文件」，是「复制整个 root，未量化件硬链接」
+
+- `model-quantize` 的 `src_model` 取 **release 的 ROOT**（或注册名），在它旁边写出**一整个 root**；
+  **它不量化的组件用硬链接接进来**（跨卷则复制）⇒ 输出可以**当 `hf_dir` 用，与 release 完全等价**。
+- 以裸 `output_name` 注册，检测为 `magi2` 族。
+- ⇒ 这是**第 5 种 quantize 输出形态**（前四种：单文件覆盖件 / 逐组件目录 / `_vpipe_dense` 后缀 / 目录原地截断写）。
+
+### `target` 语义（四个值，与 t2i 的 `transformer|text_encoder|vae` 不是同一套）
+
+| `target` | 打包什么 |
+|---|---|
+| `dit`（或空） | preview + refiner |
+| `preview` | preview DiT 的**每一处块投影**（q\|k\|v、attention 输出、mm 层的 MLP、split/merge 投影、shared 与 modality 专家）**以及 routed experts**，各沿其最后一轴、**各自按自己的名字** |
+| `refiner` | refiner 的块投影；**它的 MLP down 投影（10920 深，任何 64 的组都除不尽）保持 bf16** |
+| `text_encoder` | Qwen3.5-27B 的 64 层（attention、gated-DeltaNet、MLP 投影）；**token 表与 vision tower 保持 bf16** |
+
+- `bits` 4 或 8、`group_size` **64**、MLX affine 布局、**bf16 scales**（模型跑 bf16）。
+- **`awq` / `mixed` / `run_dtype: f16` 一律拒**（H3 主线反而接受 awq）；⇒ **量化旋钮是按族放开的，不是全局**（K378「位宽集合按族」的第 3 个同类证据）。
+- 跑两次打两半（8-bit 图就是：先 DiTs，再在它的输出上打 encoder）。
+- turbo 解码器 / Stable Audio Open / Wan2.2 VAE 都是卷积网，**原样不动**。
+
+### 实测（M4 Pro，release 在 Thunderbolt 5 SSD），8 bit
+
+| 组件 | bf16 | 8-bit | 对参照 fp32（x 它自己的 bf16 距离）|
+|---|---|---|---|
+| preview DiT | 228 GB（一个专家层 5760 MB） | **117 GB**（3060 MB） | 1.4–1.5x video，0.8–1.1x audio（它的五层）|
+| refiner | 13 GB | **8.2 GB**（down 投影留 bf16） | 4.4x（它的五层）|
+| text encoder | 52 GiB | **29.7 GiB**（26.5 常驻：层 + embedding） | 0.7–0.9x at its tap |
+
+- 每个权重 8 bit 时距 bf16 约 **0.56% rel-L2**（约 bf16 自身舍入的 5 倍），**这就是全部差异**：pack 计算的就等于它的反量化权重，逐位。
+- 写 8-bit root 花 **30 分钟**。
+- 448×256 / 13 帧 / 4 步：8-bit 跑 **1 m 57 s** vs bf16 **3 m 59 s**（36 个 MoE 层里 9 层常驻，bf16 时 0 层；encoder 常驻）；**同一场景，约 22 dB 差** ⇒ 「4 步时任何算术变更都会挪动构图，pack 要用眼睛判」。
+
+### 与本机对照（`repo/vpipe` @ `d72c22f`，11-20）
+
+- 本机 `stages/model-quantize-stage.cc:352` 的 `t2i_target_subdir_()` **只认 `transformer` / `text_encoder` / `vae`**（diffusers 目录形态），**没有「整 root + 硬链接未量化件」这条形态**。
+- 本机位宽闸：`:104` `bits must be 4 or 8, or 16`；`:118-121` `group_size must be 32 or 64`。**g64 已支持，但 bf16-scales 的 MLX affine 布局与「refiner down 投影 10920 深例外」都没有**。
+- 本机 **没有 `magi2` 族**（`grep -rln magi2` 全仓 = 0）⇒ 这条形态**在 H3 主线上无可复用对象**，仅作「输出形态菜单」的第 5 项记录。
+
+## 第 58 轮追加（2026-12-03 06:30）· `checkpoint_id`：跨机「同 checkpoint」证明（量化 pack 的第一个静默混权闸）
+
+来源：`docs/MAGI2.md`「ONE CHECKPOINT」+ `docs/PLUGINS.md`（`493bea89`）
+
+- 场景：`tensor_parallel` 的每个 rank **在自己的 split 投影和 router 上独立路由每个 token**。⇒ 两个**同形但不同 checkpoint**（一个 pack 与它的原文、两个微调）会**选出不同的专家**，然后把两边 partial 求和 ⇒ **静默的混合权重**。
+- 闸：`tensor_parallel: {checkpoint_id: true}`，且**所有 rank 都列 `tensor-parallel-checkpoint-id/1`**。
+- 传输：一代的**第一次 exchange**（preview DiT 的 `seq 0`；refiner 是 preview 之后的第一次，在任何 partial 之前），每 rank 送 **32 字节 `TpDType::kF32`** 的 checkpoint 身份 —— **每个张量的 name + dtype + shape，加每个张量在开头 / 中间 / 结尾各 64 字节的摘要**（精确，无论 transport 是复制还是求和）。
+- 不一致 ⇒ **每个 rank 都失败，并点名两个**。
+- 不说 ⇒ 不交换身份，exchange 按旧 rank 的编号继续；**两个 checkpoint 的结合就跑而不校验**。
+- ⇒ **这是「静默混权」这个失败位目前唯一已知的闸**。与 K391（覆盖件静默丢弃）、K430（基座配错）、K434（丢平滑向量）并列：都属于「结构合法、语义错」，但这一条**上游给了闸**。
+- 本机：`grep -rc checkpoint_id`（`repo/vpipe`）= **0**；`grep magi2-packs|checkpoint-id/1` = **0** ⇒ 本机 TP 无任何同源校验。**H3 的 TP 也存在「两个同形件混跑」的可能**（如 bf16 原版 + 某人的 int8 convrot，两者 blocks.0 同形同键），本机目前无闸。⇒ 登记 **P128**（H3 TP 的 checkpoint 身份校验，零下载，约 40 行）。⚠️ **编号注意**：P127 已被第 57 轮占用（「族别收窄」），本条用 P128。
+## 第 58 轮追加（2026-12-03 06:30）· H3 上第一份**权威 NVFP4 规范**（`AXERA-TECH/MiniMax-H3-Image-AX8860/config/format.md`）
+
+来源：`hf-mirror.com` raw `config/format.md`（1,721 B）+ `dit/block_manifest.json`（61,592 B）+ `dit/shared_manifest.json` + `config/shapes.json`；仓建于 2026-12-02T11:57（419 文件 / 49 dl）。**这是第一次有外部文档把 NVFP4 的容器、位序、scale 语义、反量化式写死** —— 此前 K432/K433/K435 全是靠件头反推。
+
+### 规范原文要点
+
+| 项 | 规范 |
+|---|---|
+| 容器 | safetensors，8 字节小端 `u64` 头长 + JSON 头，数据按 `data_offsets` 连续；bf16 = 2 字节小端，fp32 = 4 字节小端 |
+| 逻辑形状 | `[R, C]`，**`C` 必须为 16 的倍数** |
+| `payload` | `uint8 [R, C/2]`；**每字节两个 E2M1，低半字节 = 较小列号，高半字节 = 下一个列号** |
+| `scale` | **`uint8 [R, C/16]`**；**每字节是一个 E4M3 值**（**dtype 是 U8 不是 F8_E4M3**） |
+| `scale2` | **`FP32 [1]`**，每张量的全局缩放 |
+| 反量化 | **`value[r,c] = E2M1(payload[r,c/2] 的对应半字节) × E4M3(scale[r,c/16]) × scale2[0]`** |
+| 文本编码器额外 | 层内带 `zeropoint`（**当前为 0**）与 `w_scale2_*`；「语义相同」 |
+
+### 逐块形状（`block_manifest.json`，可用 `2×cols/16` 全部复算）
+
+| 投影 | payload | scale | 复算 |
+|---|---|---|---|
+| `qkv` | `[21504, 2688]` | `[21504, **336**]` | 2688×2 = 5376；5376/16 = **336** ✓ |
+| `out` | `[5376, 3584]` | `[5376, **448**]` | 3584×2 = 7168；7168/16 = **448** ✓ |
+| `fc1` | `[28672, 2688]` | `[28672, 336]` | 5376/16 = **336** ✓（28672 = 2 × 14336） |
+| `fc2` | `[5376, 7168]` | `[5376, **896**]` | 7168×2 = 14336；14336/16 = **896** ✓ |
+
+`shared.safetensors`（bf16 未量化）：`proj_in.weight [5376, **96**]` / `.bias [5376]`、`context.weight [5376,5120]` / `.bias`、`final.norm [5376]`、`pdd.0..5.weight [96,5376]` / `.bias [96]`。
+**96 = 24 latent × patch 1×2×2** ⇒ 图像 VAE 的 24 通道被**权重形状**独立印证（不只是 README 的一句话）。
+
+### ★★★ 修正：`K419 / K435` 的「group = 8 字节」是错的，实为 **16**
+
+`qkv.scale [21504, 336]` ÷ `qkv.payload [21504, 2688]` 得 **8** —— 但**这个 8 是 `group/2`**，因为 payload 的列数是 `K/2` 而不是 `K`。
+正确算法：**`K = 2 × payload_cols`**，再 `K / scale_cols`。⇒ `5376 / 336 = 16`，与 format.md 的 `[R, C/16]` 一致。
+⇒ **`K435` 的「三家 group = 256 / 8 / 无」改为「256 / 16 / 无」**；「每 8 个 U8（4-bit code）= 32 个权重一个 scale」这句**作废**。
+⇒ **纪律：凡半字节件（U8 且列数为逻辑宽度一半），先 `K = 2 × cols` 再反算 group，并在报告里写出中间量。**
+
+### 与本机对照（`repo/vpipe` @ `d72c22f`）
+
+- **形状层面本机「认」**：`resolve_nvfp4_`（`fp8-layout.cc:228-283`）算 `N = shape[0]`、`K = shape[1]*2`、`B = K/16`、`want = N*B`（非 comfy）⇒ 上面四条逐项精确命中。半字节顺序也与本机默认 `nibble_hi=false` 一致（**第三次独立确认「低半字节在前」**）。
+- **键名层面本机「全不认」**：本机只找 `.weight` / `.weight_scale` / `.weight_scale_2` / `.pre_quant_scale`；这仓是 `payload` / `scale` / `scale2`。且 `.zeropoint` / `.w_scale2_*` / `.w_norm_q` / `.input_permutation` **都不在** `is_aux_name` 的 12 个后缀里（`:295-306`）。
+- **dtype 层面本机「再拒一次」**：`:245` 硬要求 `bi->dtype == "F8_E4M3"`，而件里是 **`U8`**（E4M3 的位模式）。⇒ 即使把键名改对，**仍会在 dtype 上被拒**。
+- **量化声明方式（第 4 种）**：TE 层用 `__metadata__` 里的 **`fp4: "[...]"` / `fp8: "[...]"` 两个 JSON 字符串列表**；不是 sd.cpp 的 `_quantization_metadata`，不是 ComfyUI 的 `comfy_quant` U8 载荷，也不是 sfumato 的 `__metadata__.format`。本机 `grep "\"fp4\""` = **0** ⇒ 不读。
+- **管线闸「会通过」**：`model_index.json` 的 `_class_name` = **`MiniMaxH3ImagePipeline`**（本机 `minimax-h3-image.h:57` 逐字相同）、`_minimax_h3.partition = "image"`、`pdd_fused_heads = "pdd_fused_heads.safetensors"`、`pdd_config.json` 六档 sigma **逐值同本机 `kScheduleFile` 校验口径**（1.0 → 0.0，严格递减，`num_inference_steps: 6`）。⇒ **闸一路过到 DiT 才炸** → 「闸过了、权重是外星件」的第一次出现。
+
+### ★★★ 第 8 种 AdaLN 形态：**按层**预烘预算表
+
+`dit/adaln.safetensors`（58,287,288 B）与 `dit/adaln_edit.safetensors`（**116,573,816 B**，恰 2×）：
+
+| 键 | dtype | shape |
+|---|---|---|
+| `blocks` | BF16 | **`[6, 50, 6, 3, 5376]`** |
+| `final_shift` / `final_scale` | BF16 | `[6, 1, 5376]` |
+| `timestep` | F32 | `[6, 1]` |
+| `temb_fp32` | F32 | `[6, 1, 2688]` |
+| `adaln_input` | BF16 | `[6, 1, 2688]` |
+
+`__metadata__` 自述：`blocks_shape: "[step, layer, 6 modulation params, 3 shift sections, 5376]"`、`steps: "6"`、`timestep_note: "the six fixed distillation timesteps used for the 6-step sampler"`。
+体积核：6×50×6×3×5376×2 = **58,060,800 B** ≈ 实测 58,287,288（差 226,488 = 其余 5 张量）✓
+
+**为什么是「第 8 种」而不是「第 5 种的变体」**：第 5 种（K312）是 `[7,2,6,5376]`（**t × 两套 × 6 参数**，**每模型一张**），本种第 2 维是 **50 层**。**「有没有 layer 维」是新的判别维度** —— 不看这个会把 5 维表当成 4 维表的同族。
+
+本机：`metal-minimax-h3-transformer.cc:691-693` 的 `grid = dim("adaln_t_table", 0)` / `tdim = grid > 0 ? dim("adaln_t_table",1) : dim("time_embedder.proj_out.weight",0)` **全是 2 维表**；`:832` 的拒绝语也只提 `adaln_t_table`。⇒ 这种件**连 `adaln_t_table` 都不存在**，会落到 `cannot read the H3 dimensions off it`（`:685-687`）—— **通用维度错，不是具名拒**。
+
+**旁证**：video 仓的 `adaln_w [96768, 8]`（K419）= `6 × 3 × 5376`，与本仓的 `6 modulation × 3 shift sections` **同源**。⇒ **「H3 的 AdaLN 本质是 18 路」从 2 源独立确认。**
+
+### 分档表（`config/shapes.json`）—— **NPU 运行时形态，不是 H3 能力**
+
+- **46 档序列**：`512 … 4608`（步 **256**，粒 **256**）、`5632 … 16896`（步 **1024**，粒 **1024**）、**`16640` 单独一档且粒 256**；编辑档 `2560 … 10240`（步/粒 **512**）、`11264 … 20480`（步/粒 **1024**）。
+- **判据原文**：`tier_rule: "a kernel tier accepts padded − granule < used ≤ padded; the host passes sequence_bounds = [0, used, padded]"`。
+- 图像：宽高 **32 的倍数**、≥ **256**、≤ **16,777,216 px**；`image_tokens = (w/32)·(h/32)`；`txt2img = text + image`；`edit = text + image + Σ reference`；`text_token_limit = 256`；编辑参考 **1–3 张、比例 1:1–3:1**、seq ≤ 20480。
+- 视觉编码器：Qwen3-VL ViT **27 层 / hidden 1152 / patch 16 / 2×2 merge 到 5120**、短边 **64 patch**、容量档 `[5120, 8192, 12800]`、输出 `merger + 3 deepstack`。
+- 图像 VAE：**2D ViT 24 层 / 16 头 × 64 / 宽 1024 / 24 latent 通道 / 16× 下采样 / 256 px 分块 / `tile_latent [16,16]` / `min_overlap 64` / `tile_tokens 261`**。
+- 性能（AX8860，SDK 0.6.0，4 核 NPU，6 步 Euler，无 CFG）：512² **2.7 s** / 1024² **6.7 s** / 2048² **27.4 s** / 4096² **167.4 s**；大图加速（半尺寸 + 补 1 步）2048² **19.8 s**、4096² **88.6 s**；常驻 NPU 内存 **30.8 GiB**（编辑后约 34 GiB），启动 **23 s**。
+
+本机 `grep sequence_bounds` / `tier_rule` 全仓 = **0** ⇒ 本机无「按 used 长度选内核」这一概念。**与 K437 的 `model-block-NN` 分块是两件事**（前者按输入切内核，后者按权重切文件），**不可合并成「分档家族」**。
+
+### 待验证登记
+
+- **P131（新，★★★ 高，零下载 ≈8 行）**：`is_aux_name` / `resolve()` 加两条具名拒 —— ① `<layer>.payload` 而无 `.weight` ⇒ 「NVFP4 stored as `payload/scale/scale2` (axdiffusion); this build reads `weight/weight_scale/weight_scale_2`」；② `<layer>.zeropoint` / `.w_scale2_*` ⇒ 「zero-pointed NVFP4 is not read」。**与 P124 / P111 合并成一次提交**。
+- **P132（新，★★ 中，零下载 ≈30 行）**：`resolve_nvfp4_:245` 的 `dtype != "F8_E4M3"` 放宽到接受 `U8`（按 E4M3 位模式）。**必须在 P131 之后**，否则先去读不存在的 `payload` 路。
+- **P133（新，★★ 低，零下载 ≈20 行）**：`:685-696` 处，件内有 `blocks` 且 `shape.size()==5` 且 `shape[1]==层数` 时**具名拒「per-layer AdaLN tables are not read」**，与通用维度错区分。

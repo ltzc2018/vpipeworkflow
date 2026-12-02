@@ -366,3 +366,88 @@ lora_scale    1.0
 - **代码侧**：距末次 commit 的**小时数** —— 本轮 **11.7 h**（`pushed_at` + `committer.date` + `sha` 三读齐）。
 - **issue 侧**：距最近 `updated_at` 的**天数** —— 本轮 **25 日**。
 - **不要混写成一个「静默 N 日」**（K436）。
+---
+
+## 第 58 轮检索台账（2026-12-03 06:30 · 槽位 R=57，无实验）
+
+> 判活三读：`pushed_at` / `commits[0].sha` / `commits[0].committer.date`。**HEAD 仍 `493bea89`**（committer 12-02T16:42:47Z），`pushed_at` 12-02T17:08:23Z ⇒ **距末次 commit 约 13.7 h**（本地 12-03 06:30）。issue 侧最新 `updated_at` 仍 **2026-11-16T09:12:21Z（#59）** ⇒ **第 25 日零动作**（以 issue 侧最后活动日 2026-11-08 的 #58 起算，12-03 − 11-08 = 25 日，与第 57 轮同值；**新增硬证据**：`updated:>2026-11-17` 的查询总数 **0** ⇒ 连 #59 的 11-16 之后也一条没动）。open PR 仍 **0**，release 仍 **v0.1.110**（11-01，落后 33 天）。
+
+### 本轮真正的增量：`493bea89` 里「上轮 diff 扫描未覆盖的三块」
+
+上轮（第 56/57 轮）逐 hunk 读了 `493bea89` 的 H3 分片 / TP / catalog / remove / quantize 五条线，但下面三块**当时只扫了 H3 相关文件**，未落到条目：
+
+| # | 主题 | 上游位置 | 与 H3 的关系 |
+|---|---|---|---|
+| 1 | **`generate-image` 的 `batch_size` / `batch_mode` / `stop_images` / `batch_status`** | `stages/image-pictures.h`（新 86 行）+ `generate-image-stage.h` +127/−28 + `docs/STAGE-COMMANDS.md` +21 | 间接：H3-Image 走同一 stage |
+| 2 | **MAGI-2 的 `model-quantize` 整 root 旁写 + `checkpoint_id` 跨机身份** | `docs/MAGI2.md` `493bea89` 版 + `docs/PLUGINS.md` +14 | 通用件：TP 同源校验对 H3 同样缺 |
+| 3 | **`taew2_2` 作 MAGI-2 的 live preview VAE（36.3 dB / 0.45 s）** | `docs/MAGI2.md`「Knobs」 | H3 侧有自己的 TAE-H3 预览线，**不可互换** |
+
+### 源覆盖台账（本轮 15 类）
+
+| # | 源 | 读法 | 结果 |
+|---|---|---|---|
+| 1 | vpipe commits / repo / releases / issues / pulls | GitHub REST | **HEAD `493bea89` 未变**；open issue 14 / PR 0 / release v0.1.110 |
+| 2 | vpipe `493bea89` 全文 | contents API 逐文件 | 见上表三块 |
+| 3 | `docs/MAGI2.md` @493bea89 | contents API（25,839 B） | Quantized / int8+Sol / 两机分片四节全读 |
+| 4 | `stages/image-pictures.h` @493bea89 | contents API（3,385 B） | 并行批的「逐图独有 / 共享」契约 |
+| 5 | sd.cpp `leejet/` | commits×6 | **12-03 无新提交**；末条 `95bb623c` 12-02T16:11（#2315 Nucleus-Image） |
+| 6 | ComfyUI | commits×6 | **12-03 无新提交**；末条 `82994d9c` 12-02T15:16 |
+| 7 | LightX2V | commits×8 | 12-02 两条（`0e5e721e` skills / `996fc61a` offload，后者已在 K415）；**H3 线无新增** |
+| 8 | ModelScope `lightx2v/Minimax-h3-Turbo` | api | **26 件零变化**，`LastUpdatedTime` 2026-11-24T14:36:39，70880 dl |
+| 9 | HF 镜像 Turbo | `hf-mirror.com/api/models` | 1,847,716 dl / 1215 likes（首个可读的 HF 侧计数；`huggingface.co` 直连 **000**） |
+| 10 | HF 新仓排序（createdAt desc，12 条） | 镜像 | 12-02 新增 `ComfyCloudModel/MinimaxH3-Latest`（含 `ref2va_orthfix_int8` 20.2 GB）、`cemalgnlts/MiniMax-H3-Image`（**int8_convrot 全套**：DiT 20.98 GB / TE 27.14 GB / VAE 1.17 GB） |
+| 11 | `cemalgnlts` 逐件体积 | 镜像 tree | 三件全 int8 convrot ⇒ **H3-Image 首次有「整族 int8 convrot」第三方打包** |
+| 12 | 官方文档站 | `vpipe.app` / `docs.vpipe.app` | **双双 000**（第 2 日）；`tgo-app-dev.github.io/vpipe/` **404** |
+| 13 | 中文社区 | bilibili API / 知乎 | B站 **200**、知乎 **200**（上轮 403） |
+| 14 | 本机源码 `repo/vpipe` @`d72c22f` | 行号回核 | 见各条目「与本机对照」 |
+| 15 | 安装版二进制 | `ls` + 版本 | `/Applications/Vpipe Manager.app/.../vpipe` 107,088 B，11-14 01:21 |
+
+### 本机两时钟（第 58 轮）
+
+- 代码侧：**约 13.7 h**（`493bea89` committer 12-02T16:42:47Z → 12-03 06:30 CST）
+- issue 侧：**第 25 日**（最后活动日 11-08 / #58；最近一条 `updated_at` 是 #59 的 11-16T09:12:21Z）
+- release：落后 main **33 天**
+## 第 58 轮检索台账（2026-12-03 06:30，后半段）
+
+检索窗口 06:55–07:25（约 30 min）；前半段 06:30–06:50（约 18 min，已写入 18.58.1–.6 与本节前一条）。`WebSearch` **未调用（连续第 21 轮）**；`WebFetch` 未用。全部 `curl` 直连 GitHub REST / ModelScope / `hf-mirror.com`。
+
+| # | 源 | 端点 | 结果 |
+|---|---|---|---|
+| 1 | vpipe repo | `repos/tgo-app-dev/vpipe` | `pushed_at` **`2026-12-02T17:08:23Z`**（与第 56/57 轮逐字同）、`updated_at` `2026-12-02T01:31:49Z`、star 283 / forks 29 / open issue 14 |
+| 2 | vpipe commits×5 | `commits?per_page=5` | HEAD 仍 **`493bea89`**（committer **12-02T16:42:47Z** / author 12-02T08:53:27Z）⇒ **距末次 commit 13.7 h**（12-03 06:30 CST） |
+| 3 | vpipe releases | `releases?per_page=2` | **v0.1.110（2026-11-01T11:12:27Z）**、v0.1.109（10-31）⇒ **落后 main 33 天** |
+| 4 | vpipe open issues | `issues?state=open` | **14 条**，`updated_at` 逐条与 54/55/56/57 轮一致（#59 11-16 / #58 11-08 / #56 10-22 / #55 10-21 / #53 10-13 …） |
+| 5 | vpipe open pulls | `pulls?state=open` | **0** |
+| 6 | issue 时窗硬证据 | `search/issues q=repo:…+state:open+updated:>2026-11-17` | **total 0** ⇒ issue 侧 **第 25 日**零动作 |
+| 7 | vpipe `493bea89` 文件树 | `git/trees/493bea89?recursive=1` | **1,900 项**；`taew2` 命中 **0**（路径级） |
+| 8 | vpipe `493bea89` 整 commit diff | `Accept: application/vnd.github.v3.diff` | **1,414,603 B**；`taew2` **11 处**（`docs/STAGE-COMMANDS.md` 的 `preview_vae` 行 + `madebyollin/taew2_2` catalog + 896×512×125 实测），`checkpoint_id` **22 处** ⇒ 前一条 18.58.1 的「三块」在 diff 中全部找到 |
+| 9 | `stages/image-pictures.h` @493bea89 | contents API | **3,385 B / 86 行**，逐字核对 18.58.2 的 K439 引文（「each picture owns its noise…」）✓ |
+| 10 | `stages/generate-image-stage.h` @493bea89 | contents API | **53,691 B / 995 行** ✓ |
+| 11 | `docs/MAGI2.md` @493bea89 | contents API | **25,839 B / 423 行** ✓ |
+| 12 | ★★★ `AXERA-TECH/MiniMax-H3-Image-AX8860` | `tree?recursive` + `raw` + `resolve` Range | 419 文件 / 49 dl / 12-02T11:57；**`config/format.md`（1,721 B）= H3 首份权威 NVFP4 规范**；`adaln.safetensors` 头 5 张量；TE layer_000 头 3,144 B |
+| 13 | ★★★ 同仓 `dit/block_manifest.json`（61,592 B） | `raw` | 每块 `qkv/out/fc1/fc2` 的 `payload/scale/scale2` 形状全表 |
+| 14 | ★★ 同仓 `config/shapes.json` / `pdd_config.json` / `sigmas.json` / `model_index.json` | `raw` | 46 档分档 + `[0,used,padded]` 契约；6 档 sigma（1.0→0.0）；`_class_name = MiniMaxH3ImagePipeline` |
+| 15 | `AXERA-TECH/MiniMax-H3-AX8860`（video） | `tree?recursive` | **722 文件**，两并列目录各 359 + `bin/axdiffusion-{cli,server}`；**`config/` 目录不存在**（`tree` 返 dict error） |
+| 16 | sd.cpp `leejet/stable-diffusion.cpp` | `commits?per_page=6` | 末条 **`95bb623c` 12-02T16:11**（#2315 Nucleus-Image）⇒ **12-03 无新提交** |
+| 17 | ComfyUI | `repositories/589831718/commits` | 末条 **`82994d9c` 12-02T15:16**（#18091）⇒ **12-03 无新提交**；H3 仍只 #18102（**单点第 5 次**） |
+| 18 | LightX2V `ModelTC/LightX2V` | `commits?per_page=6` | 12-02 两条 `0e5e721e`（#1781 contribute-code skills）/ `996fc61a`（#1780 offload，K415 已记）；**H3 线无新增** |
+| 19 | ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files?Root=` | **31 件**；`4step_v1.0` **1,383,677,888** / README 7,810 ⇒ **与 K270/K284/K289 逐字节一致，零变化** |
+| 20 | HF 镜像新仓排序（12 条） | `hf-mirror.com/api/models?search=MiniMax-H3&sort=lastModified` | 12-02 最新：`sfumato-ai/MiniMax-H3-NVFP4`（16:50）、`Shiftedx/*-stream2` ×3（16:31）、`ComfyCloudModel/MinimaxH3-Latest`（13:57）、`AXERA-TECH/MiniMax-H3-Image-AX8860`（**11:57 / 49 dl**）、`javawock7618/comfy-MiniMax-H3-workflows`、`Deno2026/MiniMax-H3-DenoMix`（129,846 dl） |
+| 21 | GitHub 仓搜索 | `search/repositories q=minimax-h3 pushed:>2026-12-01` | **130 结果**；新增 `nohave1688-k/comfyui-minmaxh3-lk`、`Timster666/runpod-minimax-h3-vision`、`Timster666/comfyui-minimax-h3-vision`、`Lido95/ai-video-director-skills`、`alaintoore-byte/SolarRenderer`；`fblissjr/ComfyUI-h3-explorations` 18★、`rogerwu188/qingshan-short-drama-production-line` 8★ |
+| 22 | 官方文档站 | `vpipe.app` / `docs.vpipe.app` / `tgo-app-dev.github.io/vpipe/` | **000 / 000（第 3 日）/ 404** |
+| 23 | 中文社区 | `api.bilibili.com` / `zhihu.com` | **301**（上轮 200）/ **302**（上轮 200）⇒ **重定向而非不可达**，第 5 次通路漂移 |
+| 24 | HF 直连 | `huggingface.co/api/models` | **000**（第 3 日）⇒ 一律走镜像 |
+| 25 | 本机源码 `repo/vpipe` @`d72c22f` | 行号回核 | `fp8-layout.cc:228-283`（nvfp4 resolver）/`:295-306`（`is_aux_name` 12 后缀）/`:245`（`F8_E4M3` 硬要求）；`metal-minimax-h3-transformer.cc:685-696`（AdaLN 维度）/`:832`（pruned 拒绝语）/`:969-1004`（`adaln_t_table` 分支）；`minimax-h3-image.h:57,60,61`；`minimax-h3-image.cc:47-72,90-140` |
+
+### 本机两时钟（第 58 轮）
+
+- 代码侧：**约 13.7 h**（`493bea89` committer 12-02T16:42:47Z → 12-03 06:30 CST）⇒ **夜间空档，非静默**
+- issue 侧：**第 25 日**（最近 `updated_at` = #59 的 11-16T09:12；`updated:>2026-11-17` 总数 **0**）
+- release：**落后 main 33 天**（v0.1.110 / 11-01）
+
+### 本轮判据口径（新增一条纪律）
+
+- **半字节件的 group 必须 `K = 2 × payload_cols` 再除**，否则得到 `group/2`。本轮就是靠这条纠正了 K419/K435 的「8 字节块」⇒ 实为 16。
+- **`scale` 的 dtype 要单独看**：`U8` 装的 E4M3 位模式 ≠ `F8_E4M3` 张量。本机 `fp8-layout.cc:245` 只认后者。
+- **`tree?recursive` 的返回值可能是 dict（error）而非 list**：先 `isinstance(d, list)`，否则 `TypeError: string indices must be integers`。
+- **LFS 件不能用 `raw` 读头**：`raw/.../x.safetensors` 返回 130 字节指针文本，`struct.unpack('<Q', b[:8])` 得到 2.3e18。**必须 `resolve/main/...` + `Range` 并先 `xxd`。**
