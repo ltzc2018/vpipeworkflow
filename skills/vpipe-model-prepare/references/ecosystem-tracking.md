@@ -250,3 +250,90 @@
 | Shiftedx | 12-02T16:31 | 4 仓同秒发布，`gated: auto`，README **401** |
 
 **坑**：`format` 实读件头（勿抄 README）；I8 可是 W4（判 `shape[1]*2`）；`curl -L` 跟 308；PR diff 走 API media type；镜像可用格式名直搜。
+
+---
+
+## 2026-12-03 02:30 · 第 56 轮（K422 / K425 / K426 / K427 / K430 / K431）
+
+### K422 · 判活三读（本轮最重要的流程修正）
+
+第 55 轮（12-03 00:30）在 `pushed_at` 仍显示 `2026-11-26T23:20:21Z` 时下了「**第 23 日静默**」的结论。实读本轮：
+
+```
+pushed_at              2026-12-02T17:08:23Z
+commits[0].sha         493bea89fc242be
+commits[0].author.date 2026-12-02T08:53:27Z
+commits[0].committer   2026-12-02T16:42:47Z     <- 默认排序按这个
+41a694a2               退到第 2 位
+```
+
+⇒ 该 commit 在 **12-02T16:42** 已落库，距第 55 轮检索**已 8 小时** ⇒ **静默是 6 天，不是 23 天**。
+
+**规则（P119）**：每轮「静默 N 日」必须同时记录 **`pushed_at` / `committer.date` / `sha`** 三值，并写「与上轮 `last_run` 的差」。**「`pushed_at` 与上轮完全相同」本身就要重核 `commits` 列表再下结论**——不要直接采信。
+
+**另一个陷阱**：`commits?per_page=N` 默认按 **committer** 排序。用 author 时间口述「最新提交是 08:53（8 小时前）」会得到与 committer 不同的故事。
+
+### K422b · 官方前缀在 GitHub 与 HF 上是相反的
+
+| 平台 | 正确前缀 | 反例 |
+|---|---|---|
+| GitHub org | **`MiniMax-AI`**（42 个仓） | `MiniMaxAI` org = 404 |
+| HF org | **`MiniMaxAI`**（`MiniMax-H3` 5,446,995 dl / 6,679 like） | `MiniMax-AI/` 全部 404 |
+
+⇒ **任何「canonical 前缀」结论必须带平台限定词**。本机 `stages/model-catalog.cc` 的 `.hf_path = "MiniMaxAI/MiniMax-H3"` 是**对的**（HF 侧）；K406 的「canonical 是 `MiniMax-AI/`」只对 GitHub 成立。
+
+### K425 · H3 分区的 pieces 三条记录（上游做法，本机不可直接照抄）
+
+```
+H3-FL2VA-DiT  model_type minimax-h3-fl2va-dit  files = 整清单 - text_encoder/ - video_vae/ - audio_vae/
+H3-Ref2VA-DiT model_type minimax-h3-ref2va-dit 同上
+H3-VAE        model_type minimax-h3-vae        files = 只留 video_vae/ + audio_vae/
+```
+
+三条约束：① **无 alias**（`fl2va`/`ref2va` 仍是整分区句柄，精确名 > 包含名）；② **version 不得等于裸 `h3`**，故 VAE 用 `H3-VAE`；③ **取 pieces 的一方负责把共享目录铺进各分区**（链接或复制）。**三条都无 `parent_model_type`**（有 parent 会被 model-fetch 当 supplement 列缺）。
+
+体积（官方 HF 逐层 tree 实测）：`FL2VA/transformer` 66.28 GB、`Ref2VA/transformer` 66.28 GB、`text_encoder` 66.73 GB、`video_vae/source/model.safetensors` 10.42 GB、`audio_vae/model.safetensors` 605.4 MB；**两分区 `text_encoder` 的 14 个 safetensors LFS oid 逐一对齐**（`6b9dfbc9…` / `d8bb44b4…` / `54f22e8b…`）⇒ 共享件确为同一字节。
+
+### K426 · 删件必须「按件」而不是「按目录」
+
+上游新增 `stages/model-repo-dir.h`（33 行，`{dir, named}`）+ `record_files_()` + `held_()`，删件只删**记录自己 pin 的 `files`**，并 `fs::equivalent` 跳过同一 inode（硬链接）。
+
+**本机现状（危险）**：`stages/model-remove-stage.cc:193` 是 `fs::remove_all(lp, ec)`，`safe_to_delete_`（`:31-41`）只挡「空 / 根 / `.`」。而 **`MiniMaxAI/MiniMax-H3` 的 FL2VA 与 Ref2VA 两条记录共用同一 `local_dir`** ⇒ **删任一条会连另一条的 66 GB DiT 一起删**。
+
+另一处：`stages/model-fetch-stage.cc:681-687` 的 `local_subdir` 只退**一层** `parent_path()`（注释自己写 "one level up"），而 Comfy-Org 的 `split_files/diffusion_models` 是**两层深** ⇒ 本机对该类件的「缺失检测」会指向错的目录。
+
+### K427 · model-quantize 重跑同一输出目录会改写源
+
+同时存在的三件事：
+
+1. `stages/model-quantize-stage.cc:441` **`fs::create_hard_link(src, dst, le)`** —— 输出目录用硬链接铺；
+2. `generative-models/quantize/model-quantizer.cc:148-155` **`std::ofstream out(path, std::ios::binary | std::ios::trunc)`** —— 原地截断写；
+3. 同文件 `:398-400` **`fs::copy_file(..., fs::copy_options::overwrite_existing, ec)`** —— 覆盖硬链接目标同样改写源。
+
+⇒ **输出目录复用（chained pass / 重跑）时，上面三条撞在一起 = 源权重目录的 `config.json` 与 sidecar 被改写**。上游修法：`write_file_` 改 `path + ".vpipe-tmp"` → `fs::rename`；`copy_sidecars_` **先 `fs::remove(dst)` 再 copy** + `fs::equivalent` 跳过原地；清旧权重时**额外按源目录的文件名清**（`diffusion_pytorch_model-*.safetensors` 前缀不含 `model`）；dense 输出写 **`_vpipe_dense: true`** 而非 `quantization`（后者会被 loader 当 affine pack 读）。
+
+### K430 · MoE 专家件的 `base_file` 自述
+
+`Winnougan/MiniMax-H3-MoE-Experts`（8 个 15.7 GB 件，共 118.7 GB）`__metadata__` **九至十一键**：
+
+```
+h3_moe        shared_e8t1
+layers        15-34
+hidden        5376
+shared_width  3072
+private_width 6144
+num_experts   8
+convrot_groupsize 256
+base_format   int8_tensorwise/int8_tensorwise
+base_file     minimax_h3_fl2va_pruned_int8_convrot.safetensors
+lora_merged   step-60
+lora_scale    1.0
+```
+
+⇒ 「只能配被构建的基座」从 README 嘱咐变成**件内可校验字段**。**风险分级**：若装配位不读 `base_file`，则「用 TriPRISM 专家件配 Sulphur3 基座」会**装配成功、跑完、出片**，只是数值错 —— 这是 K391「**丢弃**（不绑）」之后的第 2 种静默：「**配错**（绑了但配错）」。
+
+### K431 · 第 11 类件容器：PyTorch pickle `.bin`
+
+`mcuo/Minimax-H3-Turbo-Fusion-INT8`（12-01T23:41，64 dl，tag `diffusers:MiniMaxH3ModularPipeline`）：`transformer_ref_4step/diffusion_pytorch_model-00001..00014.bin`（**34.05 GB**）+ `.bin.index.json`（59,384 B）+ `config.json`，**无一个 `.safetensors`**。
+
+**现有大类（累计 11）**：safetensors 单文件 / diffusers safetensors 目录 / axmodel 引擎导出 / GGUF / 覆盖件 / 权重+代码捆绑 / **pickle `.bin`** / …（判据 = 仓内只有 `diffusion_pytorch_model-*.bin` 且带 `.bin.index.json`）。`unsupported_quant()` 的 marker 列表（`comfy-checkpoint.cc:125-127`）**拦不住**——它按「文件名含某串」判，`.bin` 是后缀不是 marker。

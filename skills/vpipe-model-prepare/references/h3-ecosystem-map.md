@@ -1226,3 +1226,32 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
 3. **Range 读头必须 `curl -L`**（308 到 `cas-bridge.xethub.hf.co`）。
 4. **`patch-diff.githubusercontent.com` 503** ⇒ 用 `Accept: application/vnd.github.v3.diff` 走 API。
 5. **镜像用具体格式名搜索最快**：`api/models?search=convrot_w4a4` 直接命中 5 个仓 ⇒ **找真实件比找模型名更有效**。
+
+---
+
+## 2026-12-03 02:30 · 第 56 轮（上游破静默 · H3 分片 TP 三处）
+
+### 上游：`493bea89`（12-02T16:42 committer，136 文件 +25,710/−1,350）
+
+**不是「第 23 日静默」——静默 6 天（11-26 → 12-02）。** 该提交主体是 Inkling 2 Mini / MAGI-2 量化包 / generate-image 批处理，**H3 侧只有一条主线：分片 TP**。
+
+| 改动 | 文件 | 本机 |
+|---|---|---|
+| TP 接受「一字节码」`kE4M3/kE5M2/kI8`（`gc==0 && !i8x`），列按 `f8_rot` 组边切 | `metal-minimax-h3-transformer.cc:1478-1575`、`tp_held_bytes:2284` | 本机 `:1351` 仍 `dense/affine only` |
+| 求和改 **CPU `wait_done`**（`commit()` → CPU 等 → 再开读 buffer），`TpEnd` 判据 `!finished\|\|pending()`，`forward()` 入口 `failed()` 前置拒，`VPIPE_H3_TP_LATE_PREFETCH` | 同文件五处 hunk | 本机 `:12629` `encode_wait(done,v)`；`grep wait_done`=0 |
+| `partition_of_model_type` 加 `-dit` 两型 + `minimax-h3-vae` 必须为空 | `:371-380` + 单测 | 本机只两型 ⇒ `-dit` 落空分区后偏好 fl2va |
+| H3 分区拆 pieces 三条 catalog 记录 | `model-catalog.cc:225-250/2804-2845` | 本机无；**且不可照抄**（remove_all） |
+| `model-remove` 按件删 + `record_repo_dir` | 新文件 `stages/model-repo-dir.h` | 本机 `fs::remove_all`（`:193`） |
+| `model-quantize` tmp+rename / 先 remove 再 copy / `_vpipe_dense` | `model-quantizer.cc` | 本机 `ios::trunc` + hardlink 并存 |
+
+**故障现象（上游原文，值得记）**：两台 Mac 走**慢链路**时，旧写法把「partial 的 signal」与「读它的 wait」编进同一 command buffer ⇒ GPU 停在一个**只有 peer 推进才会 set** 的事件上 ⇒ **双端 `GPU Timeout`，之后每块 buffer 全 "Ignored"，step 0 就发生**。改后实测 832×480×73 热去噪 **29.8–29.9 s 两态相同、片子逐位相同**。
+
+### 生态侧（12-02 当日，与本机能力的关系）
+
+- **`Deno2026/MiniMax-H3-DenoMix`**（**129,846 dl / 44 like**，全社区 H3 件最高档）：`model.diffusion_model.` 单前缀 + 931 张量 + 50 块 + `adaln_t_table` + 200×`comfy_quant{int8_tensorwise,convrot,g256}` ⇒ **本机结构上可读**（K329 家族），是最合适的「社区最热件本机能否跑」夹具（20 GB，超单轮预算）。
+- **`Winnougan/MiniMax-H3-MoE-Experts`**：8 个 15.7 GB 件（118.7 GB），全 `blocks.15-34` / 1100 张量 / 无 `blocks.0` ⇒ 覆盖件（**第 3 次确认**）；新增 `base_file` 可校验字段。
+- **`ansteinhuynh/...-TextEncoder-ComfyUI-Quants`**：六档 TE（2,623 dl）；`w6a8` = **3 字节 4 code**、`w4a8` 每字节 2 code；**本机形状与拼写都认，但 TE 入口不走 `fp8::Layout`**。
+- **`mcuo/Minimax-H3-Turbo-Fusion-INT8`**：PyTorch pickle `.bin`（34.05 GB）⇒ 第 11 类容器。
+- **`sfumato-ai/tela` v0.3.1**（101★，日更）：新增 **DGX Spark（GB10, sm_121）**、INT4 MMA 被模拟时默认 W4A8。
+- **ComfyUI**：12-02 五条全非 H3；H3 仍只 `#18102`（单点第 2 次印证）。
+- **sd.cpp**：12-02 无新提交；`#2344` open 20 天、`#2357` open 18 天。

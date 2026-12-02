@@ -8544,3 +8544,89 @@ vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / rel
 5. **件的形态账本增至 5 类不可装载**（引擎私有二进制 / GGUF / diffusers 目录件 / 覆盖件 / **权重+代码捆绑件**）；`tela` 的「format 名 ≠ 引擎档名」则是**命名层**的新坑，不影响装载位。
 6. **上游第 23 日静默**，vpipe release v0.1.110 落后 main **32 天**，14 条 open issue 逐条无变化，open PR **0**；生态侧 4 个独立仓同日有动作。**本轮无实验，最小闭环达成**。
 7. **新增待验证**：**P111**（`convrot_w4a4` 具名分支，零下载最便宜）、**P112**（MoE 装配，先 P105）、**P113**（AX8860 命名与 8 字节 scale 块，登记不做）、**P114**（format 名 vs 档名，登记不做）。**优先级**：P78（AdaLN 诊断粒度）仍最高；**P111 是本轮新增最便宜项**，**P105 仍是所有 MoE / 覆盖件 / 覆盖类问题的根因修**。详见 `report/vpipe-后续计划任务.md`。
+
+### 18.56 2026-12-03 02:30 —— 第 56 轮：★★★ 上游静默被推翻（`493bea89` 早在 12-02T16:42 已推，静默实为 6 天而非 23 天，第 55 轮漏读）＋ ★★★ H3 分片 TP 首次支持「一字节码原样切分」（FP8 E4M3/E5M2/I8，而本机 `tp_linear_` 仍 dense/affine only）＋ ★★★ TP 求和改「CPU 等待」——上游实测两台 Mac 慢链路双端 GPU Timeout（step 0 即炸）而本机 `:12629` 正是旧模式 ＋ ★★★ H3 分区拆成三条 pieces catalog 记录（共享件只下一份）但本机 `remove_all` 整目录删、且 FL2VA/Ref2VA **已共目录** ＋ ★★ `model-quantize` in-place 截断写 + hardlink 并存 = 重跑改坏源 ＋ ★★ TE 6-bit 打包「3 字节 4 code」实算 ＋ ★★ MoE 件的 `base_file` 自述（配错基座不报错）＋ ★ 第 11 类容器 PyTorch `.bin`
+
+#### 18.56.1 检索范围
+
+12 类源，约 45 min，**0 下载 / 0 生成**（可用 66 GiB）：
+
+| # | 源 | 端点 | 结论 |
+|---|---|---|---|
+| 1 | GitHub `tgo-app-dev/vpipe` | repo / commits×5 / releases / issues(open 30) / pulls | `pushed_at` **`2026-12-02T17:08:23Z`**（不再是 11-26）/ HEAD **`493bea89`** / star 283 / open issue 14（逐条不变）/ open PR **0** / release 仍 v0.1.110（落后 32 天） |
+| 2 | **`493bea89` 全文 diff** | `Accept: application/vnd.github.v3.diff` ⇒ **1,414,603 B / 33,041 行 / 136 文件** | H3 相关 hunk 逐条回读（见 18.56.2） |
+| 3 | sd.cpp `leejet/` | commits×12 + PR #2344/#2357/#2490/#2447/#2483 | 12-02 **无新提交**；#2344 open 20 天、#2357 open 18 天；新开 #2490/#2447/#2483 **均非 H3** |
+| 4 | ComfyUI（**需 `curl -L`**，308 到 `repositories/589831718`） | commits×15 | 12-02 五条全非 H3；H3 仍只 #18102（单点第 2 次印证） |
+| 5 | HF 镜像官方仓 + 逐层 tree | `author=MiniMaxAI` / `tree/main/{FL2VA,Ref2VA}/{transformer,text_encoder,video_vae,audio_vae}` | **HF org 是 `MiniMaxAI`**（`MiniMax-AI/` 全 404）；两分区 `text_encoder` 14 个 safetensors **LFS oid 逐一对齐** |
+| 6 | HF 镜像新仓排序 | `search=MiniMax-H3&sort=lastModified` 25 条 | `Winnougan/MiniMax-H3-MoE-Experts`（8 件 118.7 GB）/ `mcuo/...-Turbo-Fusion-INT8`（`.bin` 34.05 GB）/ `ansteinhuynh/...-TextEncoder-Quants` / `Deno2026/...-DenoMix`（129,846 dl） |
+| 7 | ★★★ `ansteinhuynh/...-TextEncoder-ComfyUI-Quants` | 三件 header + 逐层 `comfy_quant` 载荷 + `bench_te_encode_results.json` + README | 六档 TE 量化的**打包位宽实算**（K429） |
+| 8 | `Winnougan/MiniMax-H3-MoE-Experts` | README + 头 123,664 B / 1100 张量 | 九键 `__metadata__`（`base_file` / `base_format` / `shared_e8t1`） |
+| 9 | `Deno2026/...-DenoMix` | 头 115,744 B / 931 张量 | K329 家族可读件（int8 ConvRot g256） |
+| 10 | `sfumato-ai/tela` | releases×2 + commits×5 | v0.3.1（12-02T10:13，DGX Spark sm_121 + W4A8 默认）|
+| 11 | GitHub `search/repositories?q=minimax-h3+pushed:>2026-11-28` | 342 结果 | `Zzz1phyrf/ComfyUI-H3-LongVideo`（208★）、`hyukudan/strix-halo-engine-lab`（43★） |
+| 12 | ModelScope / 中文社区 | `repo/files`；掘金 200 / 知乎 403 / B站 412 | Turbo 仍 31 项零变化；**掘金可达但无 H3 新内容** |
+
+#### 18.56.2 新增知识（K422–K431，10 条）
+
+| 编号 | 等级 | 结论 | 本机判决 |
+|---|---|---|---|
+| **K422** | ★★★ | **上游静默被推翻**：`493bea89`（author 12-02T08:53 / committer **12-02T16:42**）已落库；第 55 轮 00:30 检索时已存在 8 h ⇒ **静默 6 天，非 23 天**。另：**HF org `MiniMaxAI` ≠ GitHub org `MiniMax-AI`**（互相 404） | 判活口径补第 3 步（读 `committer.date`），登记 **P119** |
+| **K423** | ★★★ | **H3 分片 TP 首次接受「一字节码」**：`kE4M3/kE5M2/kI8` + `gc==0 && !i8x`，按 dense 字节切行、列按 `f8_rot` 组边切；W4A8/NVFP4/`i8x` 仍按名拒；`tp_held_bytes` 同步记账 | 本机 `:1351-1352` 仍 `dense/affine only` 一律拒；`Linear` 的 `f8/f8_rot/f8_per_row/codes` 字段**已存在** ⇒ 字段在、切分路径缺 |
+| **K424** | ★★★ | **TP 求和从 GPU 等事件改为 CPU `wait_done`**，起因**两台 Mac 慢链路双端 `GPU Timeout`（step 0）**；实测 832×480×73 热去噪 29.8–29.9 s 两态同、**片子逐位同**；`TpEnd` 判据改 `!finished \|\| pending()`、`forward()` 入口加 `failed()` 前置拒、新增 `VPIPE_H3_TP_LATE_PREFETCH` | 本机 `:12629` 正是 `stream.encode_wait(_tp_pipe->done(), v)`（旧模式）；`grep wait_done` = **0**；`abandon()` 仍按 `pending()`。登记 **P122**；**先做 P97 基线** |
+| **K425** | ★★★ | **H3 分区拆 pieces 三条 catalog 记录**（`H3-FL2VA-DiT` / `H3-Ref2VA-DiT` / `H3-VAE`），共享件只下一份；实测体积 `transformer` 66.28 GB ×2 / `text_encoder` 66.73 GB / `video_vae` 10.42 GB / `audio_vae` 605 MB，**两分区 TE 的 14 个 LFS oid 全同** | 本机三条记录全无；**且不可照抄**：`remove_all` 会把另一分区一起删（见 K426） |
+| **K426** | ★★ | **`model-remove` 改为「只删本记录 pin 的 `files`」**，新增 `record_repo_dir`（`{dir, named}`）+ `record_files_` + `held_`，**`fs::equivalent` 跳过同 inode**，从不整目录删；`model-fetch` 的 `local_subdir` 从「一层 parent」改为 `record_repo_dir`（两层深的 `split_files/diffusion_models` 才能对上） | 本机 `remove_all`（`:193`）、无 `model-repo-dir.h`、fetch 仍 `parent_path()` 一层 ⇒ **FL2VA/Ref2VA 共目录已可触发数据丢失**。登记 **P121** |
+| **K427** | ★★ | **`model-quantize` in-place 截断写是数据损坏源**：`write_file_` 改 `tmp + rename`、`copy_sidecars_` 先 `remove` 再 copy（+ `equivalent` 跳过原地）、清旧权重时**额外按源文件名清**、dense 输出写 **`_vpipe_dense`** 而非 `quantization` | 本机 `model-quantizer.cc:148-155` 是 `ios::trunc`、`:398-400` 是 `overwrite_existing`，而 `model-quantize-stage.cc:441` **确实 `create_hard_link`** ⇒ **重跑到同一输出目录必改坏源**。登记 **P120（零下载 ≈10 min，优先最高）** |
+| **K428** | ★★ | **`partition_of_model_type` 扩到四型 + `minimax-h3-vae` 必须为空**；理由「同 repo 根两支 DiT，只能靠 model_type 区分」 | 本机只两型 ⇒ `-dit` 落空分区，而 `resolve_dit_dir`（`:388-392`）对空分区**偏好 fl2va** ⇒ **拿 Ref2VA-DiT 路径会解析到 FL2VA 的 DiT**（加载成功、条件于错任务）。登记 **P123** |
+| **K429** | ★★ | **TE 6-bit 打包实算 = 3 字节 4 code**：`w6a8_g16` `weight I8[5120,19200]`，`s_rel F8_E4M3[5120,1600]` ⇒ `K = 1600×16 = 25,600`，`19,200×8/25,600 = 6.0 bit`；`w4a8_g16` 为 `[5120,12800]` ⇒ 每字节 2 code。三件均带逐层 `comfy_quant` | `fp8::resolve` 路径**会具名拒**（`:326-331`）；但 **TE 入口不走 `fp8::Layout`**（`MetalQwenModel::load`，位宽只从 `config.json.quantization.bits` 取 {4,8}）⇒ 单文件件**位宽停默认、`quantized=false`** |
+| **K430** | ★★ | **MoE 件把基座约束写进 `__metadata__`**：九键含 `base_file: "minimax_h3_fl2va_pruned_int8_convrot.safetensors"` / `base_format: "int8_tensorwise/int8_tensorwise"` / `h3_moe: "shared_e8t1"` / `lora_merged: "step-60"`；8 个 15.7 GB 件各配一个基座 | 本机 `grep base_file` = **0** ⇒ 将来加装配位也**不校验基座配对** ⇒ 「**配错**」是 K391「**丢弃**」之后的第 2 种静默 |
+| **K431** | ★ | **第 11 类件容器 = PyTorch pickle `.bin`**（`transformer_ref_4step/diffusion_pytorch_model-*-of-00014.bin` 34.05 GB + `.bin.index.json`，**无 safetensors**）；另 `DenoMix`（**129,846 dl**，社区最高档）是 **int8 ConvRot g256 的可读件** | 本机只认 safetensors/GGUF，`.bin` 结构性不可装载；`unsupported_quant()` 的 marker 列表拦不住（`comfy-checkpoint.cc:125-127`）|
+
+#### 18.56.3 印证与冲突
+
+- **★★★ 冲突①（K422）**：第 55 轮的「第 23 日静默」**是误报**。⇒ **判活三读**（`pushed_at` / `committer.date` / 与 `last_run` 的差）；**「`pushed_at` 与上轮完全相同」本身要重核 commits**。
+- **★★ K301 首次反向**：本轮 `pushed_at`（12-02T17:08）**晚于** `updated_at`（12-02T01:31）⇒ **不能用「`updated_at` > `pushed_at`」推断「只有 star 在动」**。
+- **★★ 冲突②（K406 半回退）**：官方前缀**两个平台相反**（GitHub `MiniMax-AI` / HF `MiniMaxAI`）。K406 只对 GitHub 成立；本机 catalog 用 `MiniMaxAI/` **正确**。
+- **★★★ 印证并加强 K374**：K424 给出第二种「TP 改动不损数值」证据（"the clip the same to the bit"）⇒ **P97 的价值上升**（先建基线，再改 P122）。
+- **★★ 印证 K391**：K430 的 8 个件全部 `blocks.15-34` / 1100 张量 / 无 `blocks.0`；新增的是 `base_file`（**9 键 vs K391 的 6 键**，属更晚的一批）。
+- **★★ 印证并前移 K388**：K388 记 TE 位宽 `{4,8}` 栅栏；本轮**三条路径**要分开记 —— `fp8::Layout` 读者**响亮拒**（`w6a8_int8` 具名），`MetalQwenModel` 读者**不拒**（位宽停默认 → 在 I8 dtype 上失败）。
+- **★ 冲突③（检索通路逐日漂移）**：知乎 `403`、B站 `412`、**掘金 `200` 可达但无 H3 新内容** ⇒ 中文社区状态**不能沿用上轮结论**。
+
+#### 18.56.4 本轮实验
+
+**无实验，仅知识同步。** 候选与取舍：
+
+| 候选 | 成本 | 判定 |
+|---|---|---|
+| **P120**（量化输出目录重跑改写源，K427） | 零下载 / ≈10 min（`cp -al` 造硬链接目录 + 跑一次到同目录 + 比对源 sha256） | **有能力做但风险高**（可能污染现有输出目录），且本轮需保最小闭环 ⇒ **登记为下一轮首选** |
+| **P122 / P97**（TP 求和改 CPU 等待 / 逐位基线） | 编译 + **需两台 Mac** | 单机无法复现故障面 ⇒ 不做 |
+| **K423**（一字节码 TP 切分） | 需改代码 + 双机 | 超预算 |
+
+**0 下载 / 0 生成 / 0 字节写入权重目录；磁盘 66 GiB（> 15 GiB 红线）。**
+
+#### 18.56.5 技能包脚本修改
+
+**本轮无脚本修改**（未跑实验、未改 `scripts/`）。`~/.workbuddy/skills/vpipe-*/references/` 追加两份：
+
+- `vpipe-model-prepare/references/quantization.md`：追加 **K429**（TE 六档打包位宽的实算公式 `K = s_rel_cols × group`、`bits = weight_cols × 8 / K`，以及「6-bit = 3 字节 4 code」）与 **K423/K428** 的「分片 TP 接受面」判据。
+- `vpipe-model-prepare/references/ecosystem-tracking.md`：追加 **K422**（判活三读 + 两平台前缀相反）与 **K425/K426/K427**（pieces 记录 / 按件删 / quantize 重跑）。
+- 双副本（lab `skills/` 与 `~/.workbuddy/skills/`）**逐字节同步并校验**。
+
+#### 18.56.6 踩坑与结论
+
+**坑**
+
+1. **（本轮最贵）把 `pushed_at` 未变当静默证据，且混用 author / committer 时间**：`commits?per_page=N` 默认按 **committer** 排序，而 `493bea89` 的 author 比 committer 早 **7 小时 49 分** ⇒ 按 author 读会把已落库的提交当成「尚未发生」。**判活三读**（P119）。
+2. **官方仓前缀在两平台相反**：任何「canonical 前缀」结论**必须带平台限定词**，否则下一轮会被自己的检索打脸。
+3. **上游这一轮的改动大多是「把错误变早变准」而非「新增能力」**（`TpEnd.why` / `failed()` 前置拒 / `-dit` 空断言 / `record_repo_dir.named` / `w6a8` 具名拒）。**逐 hunk 读时只找「加了什么」会漏掉「变严了什么」**——而后者往往正是本机缺的闸。
+4. **（复现）`api.github.com/repos/comfyanonymous/ComfyUI` 返回 `Moved Permanently`**（308 → `repositories/589831718`）⇒ **统一 `curl -sL`**。
+5. **（复现）HF 镜像 404 有两种含义**：`MiniMax-AI/MiniMax-H3` 是**大小写/前缀错**，`madebyollin/taehv` 是**真不存在**（只在 GitHub，本机 catalog 用 `raw.githubusercontent` 取，一致）。**先用 `author=`/`search=` 列一遍再判。**
+6. **（新）件内 JSON 自述字段不能从 README 反推**：`base_format: "int8_tensorwise/int8_tensorwise"` 的斜杠语义（DiT 与 TE 各一段）只在件内成立。
+
+**结论**
+
+1. **本轮最重要的一件事是「上一轮的静默结论被推翻」**：`493bea89`（136 文件 / **+25,710/−1,350**）在 12-02T16:42 已推 ⇒ 静默是 **6 天**。**判活口径补到三步（P119）。**
+2. **上游这轮几乎全在 H3 的「分片 TP」上做事，而本机三点全是旧代码**：① 一字节码 TP 切分（K423）；② 求和改 CPU 等待（K424，**且上游的故障现象是两台 Mac 慢链路双端 GPU Timeout，step 0 即炸**——本机 `:12629` 正是旧模式）；③ `-dit` 两型（K428，**本机落空分区后会偏好 fl2va ⇒ 拿错分区权重**）。
+3. **两条「现存缺陷」比任何新知识都值钱**：**P120**（quantize 重跑改写源：`ios::trunc` 与 `create_hard_link` **同时存在**）、**P121**（`remove_all` 整目录删，而 **FL2VA/Ref2VA 已共用 `local_dir`**）。二者都在当前代码里、都零下载可判、都能造成**不可逆数据损失**。
+4. **件的形态账本到第 11 类**（PyTorch `.bin`）；**社区下载量最高的两件结构都已实读**：`DenoMix`（129,846 dl）**本机可跑**、`Winnougan` 8 个专家件（118.7 GB）**仍是覆盖件**（第 3 次确认）。
+5. **TE 六档量化结构已全解**（K429）：`w6a8` = **3 字节 4 code**、`w4a8` = 每字节 2 code、均 **g16/g32 + `s_rel` E4M3 + `s_channel` F32 + 逐层 `comfy_quant`**；本机**形状与拼写都认**，**但 TE 入口不走 `fp8::Layout`** ⇒ 仍在 `MetalQwenModel` 的 `{4,8}` 栅栏处失败。
+6. **新增待验证**：**P119**（判活三读，流程）/ **P120**（quantize 重跑改写源，**最便宜且涉数据损坏**）/ **P121**（按件删 + `record_repo_dir`）/ **P122**（TP 求和改 CPU 等待）/ **P123**（`-dit` 两型）。**优先级**：**P120 → P97（TP 基线）→ P122 → P121**；**P78（AdaLN 诊断粒度）仍是长线最高，可被 P120 插队**。详见 `report/vpipe-后续计划任务.md`。

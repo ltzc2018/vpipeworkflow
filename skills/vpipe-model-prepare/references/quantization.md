@@ -622,3 +622,58 @@ ref2va 与 image 同写 `tela_w4a4_v1`，fl2va 写 `h3_svdquant_w4a4_v1`；而 m
 
 ⇒ **声明名与运行档位是两套词**，不能拿 CLI 的 `w4a8` 去对账 `__metadata__.format`。登记 **P114**（只影响对账口径）。
 件内三键：`q_weight` U8[out, in/2] / `w_scale` F16[out, in/256] / `smooth_scale` BF16[in]，另有 `lora_down/up` rank 32（**量化误差补偿，不是 LoRA 槽**，K363）。
+
+---
+
+## 2026-12-03 02:30 · 第 56 轮（K423 / K428 / K429）
+
+### K429 · 文本编码器量化的「3 字节 4 code」怎么算出来的
+
+`ansteinhuynh/MiniMax-H3-TextEncoder-ComfyUI-Quants`（12-01，2,623 dl）六档：3 个 safetensors + 3 个 GGUF。**三件 safetensors 全部带逐层 `comfy_quant` U8 载荷 + 一个顶层 `minimax_h3_te` JSON**：
+
+```
+__metadata__.minimax_h3_te = {"num_hidden_layers":50,
+  "output":"unnormalized_hidden_after_layer_50",
+  "quant":"w6a8_int8","group_size":16,"convrot_groupsize":256}
+model.layers.0.mlp.down_proj.comfy_quant (84 B) =
+  {"format":"w6a8_int8","group_size":16,"convrot":true,"convrot_groupsize":256}
+```
+
+**判打包位宽（不要读文件里的 `bits` 字段，自己算）：**
+
+```
+K      = s_rel_cols × group            // s_rel = weight_s_rel，E4M3，[N, K/g]
+bits   = weight_cols × 8 / K           // weight 是 I8，列出的是「字节列」
+```
+
+| 件 | `weight` | `s_rel` | `s_channel` | 算 K | 算 bits |
+|---|---|---|---|---|---|
+| `w6a8_g16` | I8 `[5120, 19200]` | E4M3 `[5120, 1600]` | F32 `[5120]` | 1600×16 = **25,600** | 19200×8/25600 = **6.0** |
+| `w6a8_g32` | I8 `[5120, 19200]` | E4M3 `[5120, 800]` | F32 `[5120]` | 800×32 = **25,600** | **6.0** |
+| `w4a8_g16` | I8 `[5120, 12800]` | E4M3 `[5120, 1600]` | F32 `[5120]` | **25,600** | 12800×8/25600 = **4.0**（每字节 2 code） |
+
+⇒ **6-bit = 3 字节装 4 个 code**；`w6a8` 与 `w4a8` 的 dtype 完全相同（都是 `I8`），**只有列宽能分开**（差别 1.5×，不是 2× ⇒ 别用「差 2× 就是 nibble」这条去套 6-bit）。
+
+### K423 · 分片 TP 接受哪些量化面（上游 `493bea89`）
+
+`tp_linear_`（`metal-minimax-h3-transformer.cc`）现接受三类：
+
+1. **dense bf16**；
+2. **MLX affine packs**（`w.gc > 0`，切行列都按 group 边）；
+3. **一字节码原样切**（新）：`w.is_fp8() && (format == kE4M3 || kE5M2 || kI8) && w.gc == 0 && !w.i8x`
+   — 按 **dense 权重的字节**切行；行 scale 随行走（`f8_per_row` 切、否则整份 memcpy）；**列必须落在 `f8_rot` 的整数倍**（ConvRot 组边），否则报「its share's columns [k0, k1) are not whole ConvRot groups of cr」。
+
+**仍按名拒**：`W4A8`（nibble）、`NVFP4`（nibble）、Draw Things 的 `i8x`。错误串：「a split DiT reads dense or affine weights, one-byte FP8 or int8 codes, or int8 ConvRot codes on the int8 Per Token tier, only」。
+
+⇒ **判据**：拿到一个量化件要判「能不能分片 TP」，先问**每 code 是否恰好 1 字节**（`weight_cols × 1 == K`）。nibble 类（4/6-bit）**全不行**。
+
+### K428 · 分区 model_type 与「未知必须为空」
+
+```
+minimax-h3-fl2va / minimax-h3-fl2va-dit   -> "fl2va"
+minimax-h3-ref2va / minimax-h3-ref2va-dit -> "ref2va"
+minimax-h3-vae                            -> ""   (必须有断言)
+任何其它                                   -> ""   (never a guess)
+```
+
+**为什么 `-dit` 必须显式列出**：一个 repo 根里两支 DiT（`FL2VA/transformer` 与 `Ref2VA/transformer`）**同名同形、config 逐字节相同**，唯一区分是目录名与 `model_index.json`。空分区会让 `resolve_dit_dir` 落到「**偏好 fl2va**」的兼容分支 ⇒ **Ref2VA 的路径拿到 FL2VA 的权重，加载成功、全价运行、条件于错任务**。
