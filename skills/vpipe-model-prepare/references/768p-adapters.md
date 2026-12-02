@@ -1414,3 +1414,31 @@ if (ci == nullptr || ci->shape.size() != 5) {
 **本轮其他（K403 工程口径，非本文件主题）**
 
 - AI Pod 的 Duo 仓公开 **31 档「无损」加速候选矩阵**（98.42 → 41.40 s，`pixel_audio_exact` 全 True + SHA256 逐位一致）——**Jetson Thor 双机 CUDA/NCCL，本机不可复现**，可借的是「候选矩阵 + 逐位校验」的方法（详见 `h3-ecosystem-map.md` 第 54 轮）。
+
+---
+
+## 第 55 轮（2026-12-03 00:30）—— 短边 768/2048 的三层辨义 + AX8860 的 Ref2V 独立目录
+
+> 来源：本机 `stages/video-ref-encoder-stage.cc` / `.h` + `generative-models/minimax-h3/minimax-h3-reference-encoder.h` + `sublimator/minimax-h3-mlx` README + `AXERA-TECH/MiniMax-H3-AX8860` README。**零下载**。
+
+### 1. 「default 2048」有三层，必须说清是哪一层
+
+| 层 | 位置 | 值 |
+|---|---|---|
+| **字段默认** | `minimax-h3-reference-encoder.h:220` | `reference_image_short_edge = 2048` |
+| **分区派发** | `stages/video-ref-encoder-stage.cc:485-491`（`_ref_short_edge_set` 判显式键）；`:160-207`（schema 默认） | **显式键优先**；未设时 **FL2VA 768 / Ref2VA 2048** |
+| **工具/CLI 默认** | `sublimator/minimax-h3-mlx`：`--ref-short-edge 768`（README 亦称 release 的 default 是 2048） | 单值 2048，命令行压 768 |
+
+⇒ **引用任何「短边 768 / 2048」的分辨率跑分，必须写明是哪一层生效**。
+⇒ **代价量化**：768 → 2048 是 **4× 参考行**，而这些行**每一步都被 DiT 重读** ⇒ 端到端不是 4×，但**每步 DiT 行数是 4×**。
+
+### 2. 「Ref2V 单列一套权重」已成三源共识
+
+| 源 | 形态 |
+|---|---|
+| **本机** | `stage` 按 partition 分派默认（768/2048），权重也按 partition |
+| **MLX 移植** | 单一工具 + CLI 覆盖；ref2va 端到端含 video/audio 参考 |
+| **AX8860（新，NPU）** | **`MiniMax-H3-AX8860/`（t2v + 首帧 i2v）与 `MiniMax-H3-Ref2V-AX8860/`（ref2video，另一套 DiT 权重）是两个并列模型目录**，README 明写「一个进程加载一个模型目录…只用其中一种时只下载对应的文件夹」；**参考图保持比例，短边缩放到 768** |
+
+⇒ 跨实现的 768p 跑分对账前，必须确认：① 对方短边是 768 还是 2048；② 对方用的是不是同一套 DiT（AX8860 的 Ref2V 就是独立权重）。
+⇒ AX8860 的参考数字（**不可与本机对账**，仅作量级参照）：768p 5s（1344×768 / 124f / 4 步）t2v **520 s**（去噪 478 + 解码 41，NPU 峰值 **39.0 GiB**）；480p 3s t2v 67 s / 5s 126 s；ref2video 1 张参考图 575 s（768p）/ 102 s（480p 3s）。

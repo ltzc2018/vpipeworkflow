@@ -565,3 +565,60 @@ ref2va 与 image 同写 `tela_w4a4_v1`，fl2va 写 `h3_svdquant_w4a4_v1`；而 m
 - 文件名签名 `NVFP4-QAD-pruned_rank8` ⇒ **NVFP4（QAD = 量化后自适应微调）+ rank-8 AdaLN 曲线 + pruned**，与第 34 轮 K234（`pi-H3-NVFP4-GPTQ`，`qkv/out/fc1` NVFP4 + `fc2` INT8 ConvRot 逐投影混合）**同族不同件**。
 - **本机判「字节可读性」待验（P108）**：NVFP4 走 `scan(nvfp4=true)`（源码在，`41d2789` 2026-11-12 合入），但**已装 `libvpipe.0.dylib`（`0.1 (9db5dd7*0)`）`strings` 查 `nvfp4_dequant` = 0**（K235）⇒ **运行性判死**，判据是 **kernel 名存在性**而非格式白名单。
 - 纪律：每轮新见 NVFP4 件一律记为**「结构可解析、运行被 kernel 阻」**，不直接写「本机支持 / 不支持 NVFP4」，必须 `strings libvpipe.0.dylib` 先核。
+
+---
+
+## 第 55 轮（2026-12-03 00:30）—— `convrot_w4a4` 三处判据 / 复合 format 串 / 第三种四元组命名
+
+> 来源：sd.cpp **#2344** diff（`Accept: application/vnd.github.v3.diff`，6,420 B）+ `ariaotp/INT4-ConvRot-W4A4-ComfyUI` 件头（43,648 B）+ `AXERA-TECH/MiniMax-H3-AX8860` `block00` 头（2,056 B）+ 本机 `generative-models/shared/fp8-layout.cc`。**零下载**。
+
+### 1. `convrot_w4a4` 的三层判据
+
+| 层 | 判据 | 证据 |
+|---|---|---|
+| **声明层** | ComfyUI 白名单**只有三项**：`int8_tensorwise` / **`convrot_w4a4`** / `asym_w4a8_int8`；出现其它值即报错 | sd.cpp #2344 `safetensors_io.cpp` `+22` 行 |
+| **隐含旋转** | `convrot_w4a4` 与 `asym_w4a8_int8` **即使导出里没写 `convrot`，也强制 `config.convrot = true`**，且 `group_size = convrot_groupsize` | 同 diff `+34` 行（「Packed W4 formats imply rotation」） |
+| **载荷层** | `weight` 是 **I8** 但 **每字节 2 个 4-bit code**；`weight_scale` 是 **F32 按行单标量**（不是块 scale） | `ariaotp/Flux2-Klein-9B`：`img_attn.proj.weight` **I8 [4096, 2048]**，同层 BF16 对照 **[4096, 4096]**；`weight_scale` F32 **[4096]** |
+
+**危险路径**：只看 dtype ⇒ I8 当 int8 读 ⇒ **行宽差 2×，静默错值**。
+**判据**：`shape[1] * 2 == 该层真实 in_features`（`convrot_w4a4`）／`shape[1] == in_features`（真 int8）。
+**与 K362 Tela 的互补关系**：Tela 是「取子树 ⇒ 静默读 25%」，`convrot_w4a4` 是「同 dtype ⇒ 静默读两倍字节」——**同族两个反向静默风险**。本机靠「先读 metadata 再读张量」同时避开。
+
+本机现状：`format_named_()`（`fp8-layout.cc:127-135`）**五项白名单**（`float8_e4m3fn`/`float8_e4m3`/`float8_e5m2`/`int8_tensorwise`/`asym_w4a8_int8`/`nvfp4`）**无 `convrot_w4a4`** ⇒ `Format::kNone` ⇒ `:344-351` 报 `is stored as 'convrot_w4a4', which this build does not read …` ⇒ **fail-loud 正确**。登记 **P111**（加具名分支，约 10 行）。
+
+### 2. 复合 format 串（新的 declarative 形态）
+
+`Roland2531/MiniMax-H3-RDNA4-RX9070` 实读（**不要照 README 抄**）：
+
+| 件 | `__metadata__.format` |
+|---|---|
+| `diffusion_models/minimax_h3_fl2va_turbo{4,8}_w6a8_fused.safetensors`（各 14.89 GiB，header 121,624 B / 1151 张量） | **`fused_w6a8_rdna4`** |
+| `text_encoders/qwen3vl_32b_minimax_h3_w4a8_rdna4.safetensors`（14.16 GiB，header 268,256 B / 2304 张量） | **`asym_w4a8_int8_g32_awqg16_convrot256_awqfolded`** |
+
+⇒ 作者把 **group / AWQ 分组 / ConvRot 尺寸 / 折叠动作** 全 encode 进 `format` 一个字段。**任何按白名单精确匹配的读侧都会落空**（本机两者都是 `kNone` 按名拒）。
+**纪律**：`format` 一律**实读件头**；README 的「ConvRot-256」是**工艺描述**不是**声明字符串**（第 55 轮因此误记一次并在同槽自纠）。
+另：该仓 `dl` 实测仅 **7**，其性能数字（`18.2 s` / `11.9×` / `35.7×`）**未经复现**，按「待复现」引用。
+
+### 3. 第三种四元组命名（AX8860，NPU 导出）
+
+`AXERA-TECH/MiniMax-H3-AX8860:MiniMax-H3-AX8860/dit/blocks/block00.safetensors`（header 2,056 B / 26 张量）：
+
+| 键 | dtype | shape | 含义 |
+|---|---|---|---|
+| `qkv.payload` | U8 | [21504, 2688] | 21504 = 3×56×128（qkv 拼），2688 = 5376/2 ⇒ **nibble** |
+| `qkv.scale` | **U8** | [21504, **336**] | 2688 / 336 = **8** ⇒ **每 8 字节 code 一块 scale** |
+| `qkv.scale2` | F32 | [1] | 全局二次缩放 |
+| `qkv.lora_A` / `qkv.lora_B` | BF16 | [384,5376] / [21504,384] | rank **384**（= 3×128，按 3 路拼） |
+
+⇒ **分组是「按字节数」不是「按权重数」**：本机 NVFP4 是 `K/16`（16 权重/scale）、`asym_w4a8` 是 `qgroup=16`、这里是 **8 字节 = 32 个 4-bit 权重/scale**。三者互不相同。
+⇒ 该件命名**既不是 comfy 的 `weight_scale`/`weight_scale_2`，也不是 ModelOpt 的 `weight_s_rel`**，是**第三个命名族**（`payload` / `scale` / `scale2`）。
+本机无 `payload` 后缀识别（`is_aux_name()` 的 12 项后缀表里没有 `.payload`）⇒ 会把它当**主干张量**尝试装载 ⇒ 形状失配 fail-loud。登记 **P113**（仅判据，不改代码）。
+
+### 4. 「format 名 ≠ 引擎档名」（`tela`）
+
+`sfumato-ai/tela`（101★，C++20/CUDA 独立引擎，12-02T17:06 仍在推）：
+- 件内 `__metadata__.format` = **`tela_w4a4_v1`** / `h3_svdquant_w4a4_v1`（同仓两种，K382）
+- 引擎 CLI 档名 = **`--quant dit=w4a8 --quant vae-dec=int8`**
+
+⇒ **声明名与运行档位是两套词**，不能拿 CLI 的 `w4a8` 去对账 `__metadata__.format`。登记 **P114**（只影响对账口径）。
+件内三键：`q_weight` U8[out, in/2] / `w_scale` F16[out, in/256] / `smooth_scale` BF16[in]，另有 `lora_down/up` rank 32（**量化误差补偿，不是 LoRA 槽**，K363）。

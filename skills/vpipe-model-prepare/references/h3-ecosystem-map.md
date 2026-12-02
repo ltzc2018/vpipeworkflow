@@ -1191,3 +1191,38 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
 - **「冷启动长等待」必须单独记**：同一次发布里 222.66 / 91.62 / ~522 s 三个冷态数字，作者明确把 522 s 不归因不计 ⇒ **引用性能数字前先确认是热跑中位数还是冷启首请求**。
 - **ComfyUI 的 GitHub API 首跳 301**（→ `repositories/589831718/...`）：`curl -s` 不带 `-L` 会把 301 体喂给 `json.load` ⇒ `TypeError: string indices must be integers`。⇒ **本轮踩到并修正**。
 - `WebSearch` 连续第 **14** 轮不可用（本轮未调用）；`huggingface.co` 官方域名仍 HTTP 000，全部走 `hf-mirror.com`。
+
+---
+
+## 第 55 轮（2026-12-03 00:30）—— convrot 实物 / AX8860 双目录 / Shiftedx 四仓 / 捆绑件 / 上游第 23 日
+
+> 来源：HF 镜像 `api/models`（按 `lastModified` 降序）+ 5 个件的 Range 读头 + GitHub API（vpipe / sd.cpp / ComfyUI / tela / MLX）。**零下载、零生成**。
+
+### 新增件与形态
+
+| 仓 | 日期 | 形态要点 | 本机 |
+|---|---|---|---|
+| **`ariaotp/INT4-ConvRot-W4A4-ComfyUI`** | 07-21 | **`convrot_w4a4` 首个真实件**：`_quantization_metadata` 逐层 96/96 声明；`weight` **I8 nibble**（[4096,2048] vs BF16 [4096,4096]）；`weight_scale` F32 按行单标量；`converted_by = "Star Ultimate Model Converter"` | **按名拒**（正确）；危险路径是「只看 dtype 会读两倍字节」 |
+| **`AXERA-TECH/MiniMax-H3-AX8860`** | 12-02T11:52，**14,616 dl** | 722 文件；**两个并列模型目录**（t2v/i2v 与 ·**Ref2V** 各自一套 DiT）；`block00` 用**第三种键名** `payload`/`scale`/`scale2`，`scale` U8 每 **8 字节**一块；`adaln_w` BF16[**96768, 8**]（六路×8 列）；`sigma.json` 与 `shapes.json` 与本机逐字同值 | NPU 私有格式，不可装载；登记 **P113** |
+| **`AXERA-TECH/MiniMax-H3-Image-AX8860`** | 12-02T11:57，419 文件 | AX8860 已覆盖 **video + image** 两条 | 同上 |
+| **`sfumato-ai/MiniMax-H3-INT4`** | 12-02 | 三件（ref2va/fl2va/image）；`tela` 引擎（101★）**format 名 `tela_w4a4_v1` ≠ CLI 档名 `w4a8`** | 三处全掉（K362/K382/K420） |
+| **`Shiftedx/minimax-h3-mlx-{bf16,attention16-mlp8,core4}-stream2`** ×4 | **同日同秒 16:31:21/22** | **逐模块位宽组合做成 4 个独立仓**；`gated: auto`；`raw/README.md` **401**（K401 第三档第 2 例）；tags 含 `block-streaming` | **配置不可读** ⇒ 仅登记形态 |
+| **`ibyteohdear/MiniMax-H3-Pruned-LightX8-hybrid-Fused`** | 12-02T05:39，1,496 dl | 仓内**自带完整 `diffusers/` 源码 + `__pycache__/*.pyc`（3.11 与 3.14）** + `custom_code` tag ⇒ **权重+代码捆绑件** | 「结构不可装载」**第 5 类** |
+| **`javawock7618/comfy-MiniMax-H3-workflows`** | 12-02T10:22，**176 likes / 0 dl** | 17 个 workflow；**两份独立 txt** `llm_system_prompt_for_minimax-h3_{fl2va,ref2va}`；命名法 `MiniMax_ComfyUI-H3-Bridge-javano2611.1` / `MiniMax_R2V-jvX-` / `MiniMax_int8_Bridge-` | 本机 Context-IR 已覆盖（K416） |
+
+### 上游与生态（第 23 日）
+
+- **vpipe**：star **283** / open issue **14** / forks **29** / `pushed_at` **2026-11-26T23:20:21Z** / HEAD **`41a694a2`** / release **v0.1.110**（11-01，**落后 32 天**）/ open PR **0**；14 条 issue `updated_at` **逐条与第 54 轮完全一致**。
+- **sd.cpp**：12-02 两条 merged（#2315 Nucleus-Image +742/−0；#2488 DGL var +279/−2）；**#2344 仍 open**（11-13，+63/−3）、**#2357 仍 open**（11-15，+904/−95）。
+- **ComfyUI**：12-02 五条 merged，**无一条 H3**；H3 仍只有 #18102（12-01T20:07）。
+- **LightX2V**：#1780 `cpu_weight_store`（预加载进程常驻）。
+- **ModelScope Turbo**：仍 **31 项 / 31 文件**，`minimax_h3_fl2v_turbo_4step_v0.1` = 1,383,677,888 B（与 K270/K284/K289 一致）。
+- **官方仓**：`MiniMax-AI/MiniMax-H3` 12,424★ / pushed 10-28；`MiniMax-H3-Image` 492★ / pushed 11-11；两者 `updated_at` 12-02 = **纯 star**（K301 第 4 例）。
+
+### 坑（第 55 轮）
+
+1. **把 README 的工艺段落当件内 `format`** ⇒ 误记 `convrot_w4a4`（实为 `fused_w6a8_rdna4`）。**`format` 一律实读件头**。
+2. **同 dtype 可是 W4 也可是 W8** ⇒ 判据 `shape[1]*2 == in_features`。
+3. **Range 读头必须 `curl -L`**（308 到 `cas-bridge.xethub.hf.co`）。
+4. **`patch-diff.githubusercontent.com` 503** ⇒ 用 `Accept: application/vnd.github.v3.diff` 走 API。
+5. **镜像用具体格式名搜索最快**：`api/models?search=convrot_w4a4` 直接命中 5 个仓 ⇒ **找真实件比找模型名更有效**。

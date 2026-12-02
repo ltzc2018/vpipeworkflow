@@ -8449,3 +8449,98 @@ vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / rel
 4. **官方仓前缀修正为 `MiniMax-AI/`**，`MiniMaxAI/` 一律 404。**这是本轮唯一的检索口径修正**，且**与 K400 同型——两轮之内第二例**，须固化进检索 SOP。
 5. **上游第 22 日静默（代码线）**，vpipe release v0.1.110 落后 main **31 天**，14 条 open issue 逐条无变化。**本轮无实验**，最小闭环达成。
 6. **新增待验证能力**：**P110**（latent upscaler 2D/3D 变体判别，零下载）。**P107/P108/P109**（第 53 轮）、**P102–P106**（第 51–52 轮）仍待做。**优先级**：P78（AdaLN 诊断粒度）仍最高，**P110 是本轮新增最便宜项**。详见 `report/vpipe-后续计划任务.md`。
+
+### 18.65 2026-12-03 00:30 —— 第 55 轮：★★★ 第 10 个量化家族 **`convrot_w4a4` 首次在真实件中被观察到**（96/96 层声明、**I8 dtype 的 nibble 打包**、行宽差 2× 而 dtype 完全相同）＋ ★★★ **自纠一处**：AMD 件的 format 实读是 `fused_w6a8_rdna4`，不是 `convrot_w4a4` ＋ ★★★ **AX8860 把 Ref2V 单列一套 DiT**且 ref2video 短边 **768**（「社区 768 不可与本机 Ref2VA 2048 对账」升为 3 源）＋ ★★ `adaln_w [96768, 8]` 六路×8 列是本机七形态所无 ＋ ★★ `tela` 的 `format` 名 ≠ 引擎 CLI 档名 ＋ ★★ 「权重 + diffusers 源码 + `.pyc`」捆绑件＝第 5 类不可装载 ＋ ★ 上游第 23 日静默
+
+#### 18.65.1 检索范围
+
+| # | 源 | 端点 | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | GitHub `tgo-app-dev/vpipe` | repo / commits×5 / releases / pulls / issues(open 30) | 实时 | star **283**（+1）/ open **14** / forks **29** / `pushed_at` **仍 `2026-11-26T23:20:21Z`** / HEAD **`41a694a2`**（11-26T07:43:59Z）/ release **v0.1.110**（11-01T11:12:27Z，**落后 32 天**）/ open PR **0**；14 条 open issue `updated_at` **逐条与第 54 轮完全一致**（#59 11-16T09:12 / #58 11-08 / #56 10-22 / #55 10-21 / #53 10-13 / #52·#45·#34 各 2 评论）⇒ **第 23 日静默**；`updated_at` 12-02T01:31:49Z（**纯 star**，K301 第 4 例） |
+| 2 | ★★★ sd.cpp `leejet/stable-diffusion.cpp` | commits×8 + PR #2315/#2344/#2357/#2488 | 12-02T16:11Z | **12-02 两条**：#2315 Nucleus-Image（**merged 16:11:12Z**，13 文件 **+742/−0**，Sparse MoE 17B）、#2488 DGL var 覆盖（**merged 15:11:57Z**，5 文件 +279/−2）。**#2344 仍 open**（updated **11-13**，3 文件 +63/−3，`Accept: application/vnd.github.v3.diff` 6,420 B 全文可读）、**#2357 仍 open**（updated **11-15**，3 文件 +904/−95）⇒ 第 18/20 天无更新 |
+| 3 | ★★★ sd.cpp **#2344** 全文 diff | API diff media type | 11-13 | 白名单三项逐字：`format != "int8_tensorwise" && format != "convrot_w4a4" && format != "asym_w4a8_int8"`（`+22` 行）；`convrot_w4a4`/`asym_w4a8_int8` **强制 `config.convrot = true`** 且 `group_size = convrot_groupsize`（`+34` 行）；另加 `validate_int8_tensorwise_scales()`（缺 `.weight_scale` 在 parse 阶段报错而非 assert） |
+| 4 | ★★★ `ariaotp/INT4-ConvRot-W4A4-ComfyUI` | `Flux2-Klein-9B/flux-2-klein-9b-int4_convrot.safetensors` 头 **43,648 B** | 07-21 | **`convrot_w4a4` 的首个真实件**：`__metadata__._quantization_metadata` = `{"format_version":"1.0","layers":{…}}`，**96 层全部** `{"format":"convrot_w4a4","convrot_groupsize":256,"quant_group_size":64}`；`converted_by = "Star Ultimate Model Converter"`。297 张量（BF16 105 / F32 96 / **I8 96**）。★ `weight` **I8 [4096, 2048]** 而同层 BF16 对照是 **[4096, 4096]** ⇒ **nibble 打包**；`weight_scale` F32 **[4096]** 按行单标量 |
+| 5 | ★★★ `AXERA-TECH/MiniMax-H3-AX8860` | README 全文 + `block00.safetensors` 头 2,056 B + `config/{format.md,sigma.json,shapes.json,presets.json}` | 12-02T11:52 | **两个并列模型目录**：`MiniMax-H3-AX8860/`（t2v + 首帧 i2v）与 **`MiniMax-H3-Ref2V-AX8860/`（ref2video，另一套 DiT 权重）**；722 文件。★ `block00` 26 张量：`qkv.payload` U8[21504,2688] / `qkv.scale` U8[21504,**336**] / `qkv.scale2` F32[1] / `qkv.lora_A` BF16[384,5376] / `qkv.lora_B` BF16[21504,384] / `adaln_w` BF16[**96768, 8**] / `adaln_b` BF16[96768] / `q_norm`,`k_norm` BF16[128] / `norm1`,`norm2` BF16[5376]。★ `sigma.json`：`sigma_i = shift*q_i/(1+(shift-1)*q_i)`、**`video_shift 12 / audio_shift 3 / cfg false`**；`shapes.json`：`hidden 5376 / ffn 14336 / heads 56 / head_dim 128 / layers 50 / text_dim 5120 / patch [1,2,2]`。★ README：「参考图保持比例，短边缩放到 **768**」；768p 5s t2v **520 s**（去噪 478 + 解码 41）/ NPU 峰值 **39.0 GiB** |
+| 6 | ★★★ `Roland2531/MiniMax-H3-RDNA4-RX9070` | 两件头（DiT **121,624 B** / TE **268,256 B**）+ README | 12-02T03:15 | **DiT `__metadata__.format = "fused_w6a8_rdna4"`**（四键：`source` / `fused_lora` / `lora_strength=1.0` / `format`），1151 张量（F32 218 / BF16 212 / U8 209 / I8 209 / F8_E4M3 201 / F16 102）；**TE `format = "asym_w4a8_int8_g32_awqg16_convrot256_awqfolded"`**，2304 张量。README 给 `cos 0.99982 / relL2 0.0198`、`35.7×` LoRA offload 减速、`18.2 s`（7.8×）等数字 |
+| 7 | ★★ `sfumato-ai/tela` + `sfumato-ai/MiniMax-H3-INT4` | repo API + README + 件头 146,368 B | 12-02T17:06 | `tela` = **独立 C++20/CUDA 引擎**（101★）「+81% faster than ComfyUI, 6 GB VRAM streaming」；件 `tela_w4a4_v1`：`q_weight` U8[out,in/2] + `w_scale` F16[out,in/256] + `smooth_scale` BF16[in] + `lora_down/up` rank 32；CLI 词汇 `--quant dit=w4a8 --quant vae-dec=int8` ⇒ **format 名与引擎档名是两套词** |
+| 8 | ★★ `sublimator/minimax-h3-mlx` | repo API + README | pushed 11-27T10:45 | 0★ / 4,158 KB；M3 Ultra 60-core/256 GB 的 124f 横表（512×288/49 步 16.9 min → HyperFlow 8 步 3.5 min；672×384/768 6.7 min；1024×576/768 16.5 min；**1344×768/2048 54 min**）；去噪峰值 70–88 GB |
+| 9 | ★ `Shiftedx/*-mlx-*` ×4 | `api/models` | 12-02T16:31:21/22 | `minimax-h3-mlx-{bf16,attention16-mlp8,core4}-stream2`：**同日同秒四仓**、`gated: auto`、`raw/README.md` **401**（K401 第三档第 2 例）；tags 可读含 `block-streaming`。⇒ **逐模块位宽组合做成 4 个独立仓** |
+| 10 | ★ `ibyteohdear/MiniMax-H3-Pruned-LightX8-hybrid-Fused` | `api/models` siblings | 12-02T05:39 | 1,496 dl / 1 like；仓内**自带完整 `diffusers/` 源码 + `__pycache__/*.pyc`（3.11 与 3.14 双版本）**，`custom_code` tag ⇒ 权重+代码捆绑件 |
+| 11 | ★ HF 镜像 | `api/models?search=MiniMax-H3&sort=lastModified&direction=-1` | 12-02 | 新增 `AXERA-TECH/MiniMax-H3-AX8860`（14,616 dl）/ `AXERA-TECH/MiniMax-H3-Image-AX8860`（49 dl，419 文件）/ `sfumato-ai/MiniMax-H3-INT4`（2,305 dl）/ `ibyteohdear/...LightX8-hybrid-Fused` / `Shiftedx/*`×4 / `javawock7618/comfy-MiniMax-H3-workflows`（**176 likes / 0 dl**）/ `ZeyuLing/HFTrainer-...` |
+| 12 | ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files?Revision=master&Root=` | 实时 | 仍 **31 项 / 31 文件**，逐名零变化；`minimax_h3_fl2v_turbo_4step_v0.1.safetensors` = **1,383,677,888 B**（与 K270/K284/K289 一致） |
+| 13 | 官方仓 `MiniMax-AI/*` | repo API | 实时 | `MiniMax-H3` **12,424★** / pushed **10-28T10:13:58Z**；`MiniMax-H3-Image` **492★** / pushed **11-11T18:48:54Z**；两者 `updated_at` 均 12-02（**纯 star**） |
+| 14 | ComfyUI `comfyanonymous/ComfyUI` | commits×10 | 12-02T15:16Z | **12-02 五条 merged，无一条 H3**：#18091 Pruna/Runway→Comfy Router、#18113 Bake Texture 重命名、#18111 Smaller Portable、#18080 前端 1.60.3、#18105 workflow-templates 0.11.124 ⇒ H3 仍只有 #18102（12-01T20:07） |
+| 15 | 本机源码回核 | `repo/vpipe/generative-models/shared/fp8-layout.cc` / `minimax-h3/*` / `stages/video-ref-encoder-stage.cc` | 本地 `d72c22f` | `format_named_` **:127-135 五项**；`kNone` 报错 **:344-351**；`w6a8_int8` 具名拒 **:326-331**；`resolve_w4a8_` **:155-211**；`video_shift 12 / audio_shift 3` **`minimax-h3-denoise.h:237-238`**；`n_heads 56 / head_dim 128` **`metal-minimax-h3-transformer.h:123-124`**；`reference_image_short_edge = 2048` **`minimax-h3-reference-encoder.h:220`**；`_ref_short_edge_set` **`video-ref-encoder-stage.cc:485-491`**，FL2VA 默认 768 **:160-207**；tap `{13,19,25,31,36}` **`minimax-h3-text-encoder.cc:215`** + `p-h3-image.h:18` + `tests/unit-tests/p-h3-image.cc:287`（**三处同值**） |
+| 16 | 社区实测（掘金/知乎/B站） | — | — | **不可达，跳过**（YouTube/Reddit 同不可达；`WebSearch` 本轮**未调用**，连续第 **16** 轮） |
+
+#### 18.65.2 新增知识
+
+| 编号 | 等级 | 结论 | 与本机实测 |
+|---|---|---|---|
+| **K409** | ★★★ | **`convrot_w4a4` 是 ComfyUI 独立的 `format` 字符串**（与 `int8_tensorwise` / `asym_w4a8_int8` 并列白名单），且**隐含旋转**（强制 `config.convrot = true`，`group_size = convrot_groupsize`）⇒ **不是** `int8_tensorwise + convrot:true` 的别名 | 本机 `format_named_`（`fp8-layout.cc:127-135`）**无此项** ⇒ `Format::kNone` ⇒ `:344-351` 按名拒。**量化家族账本增至 10 栏**（第 10 例与 K310 MLX `w8a8_convrot`、K362 Tela `tela_w4a4_v1` 并列） |
+| **K410** | ★★★（含更正） | **AMD RDNA4 路线与 N 卡 `nvfp4` 平行**：`w6a8_int8`（g=32 + ConvRot-256 + INT8 `token_refiner`）DiT × 2 + `asym_w4a8` 文本编码器（g=16 AWQ 折叠 / g=32 其余）。★ 融合判据：`cos 0.99982 / relL2 0.0198`，消除 **35.7×** 运行时 LoRA offload 减速；选 6-bit 而非 4-bit 的理由是**避免时序抖动**（质量而非体积） | ⚠️ **据实读更正**：DiT `format = "fused_w6a8_rdna4"`、TE `format = "asym_w4a8_int8_g32_awqg16_convrot256_awqfolded"` ⇒ 本机对**两者都是按名拒**（`kNone`），不是一个按名拒一个进 resolver。★ **复合 format 串**（把 group / AWQ 分组 / ConvRot 尺寸全编进名字）是新的 declarative 形态 |
+| **K411** | ★★★ | 本机 `reference_image_short_edge` 是**分区默认**（FL2VA **768** / Ref2VA **2048**），而社区移植一律 768 ⇒ **社区跑分不能与本机 Ref2VA 数字直接对账** | 本机 `minimax-h3-reference-encoder.h:220` 字段默认 2048 + `video-ref-encoder-stage.cc:485-491` 读显式键优先 + `:160-207` 的 FL2VA 768 默认。⚠️ 差 **4× 参考行 = 4× 每步 DiT 行数** |
+| **K412** | ★★ | `sublimator/minimax-h3-mlx`（纯 MLX、逐算子对 diffusers）给出 Apple silicon 上唯一一份「同机同权重多档分辨率」横表；M3 Ultra 124f：49 步 512×288 **16.9 min** → HyperFlow 8 步 **3.5 min**；1344×768/2048 **54 min**；峰值 **70–88 GB**；384p 人脸崩坏 / 576p 更稳；HyperFlow 有帧间闪烁 | 本机 24 GB **结构不可复现**。可借「encoder 与 transformer 不同时驻留」（本机已有 staged 思路） |
+| **K413** | ★★ | **纠正 K189**：P-H3-Image connector 的 5 tap = `{13, 19, 25, 31, 36}`，**末位 36（FINAL NORMED），不是 37** | 三处独立同值：`minimax-h3-text-encoder.cc:215` / `p-h3-image.h:18` / `tests/unit-tests/p-h3-image.cc:287`。不影响 K189 的四重锁死结论 |
+| **K414** | ★★ | sd.cpp **#2315** 的 expert-choice 路由用**三个现成 ggml op**（`ggml_argsort_top_k` → `ggml_get_rows` / `ggml_set_rows`）拼成，「被多个专家选中的 token 全部保留」 | 本机 `argsort_top_k` / `get_rows` / `set_rows` 于 `gpu-kernels/` + `generative-models/` **grep = 0** ⇒ MoE 成本从「写 kernel」降到「接线 + 覆盖率报告」（**P112**） |
+| **K415** | ★★ | LightX2V **#1780** `feat(offload): reuse shared CPU weights across Wan and H3 worker with a preload process`（merged 12-02T02:47）——独立预加载进程常驻权重，重启不重载（`cpu_weight_store`）；改 H3 `video_vae.py` / `qwen3vl.py` / `adaln_cache.py` / `fused_qkv.py` | 本机无对应机制，但**是进程内单次运行模型** ⇒ **不登记为缺陷**，仅记路线存在（与 K403 冷启三档同族：冷启是各家单独优化的独立赛道） |
+| **K416** | ★★ | `javawock7618/comfy-MiniMax-H3-workflows` 把 H3 的 **LLM system prompt 抽成独立 txt fixture**（`llm_system_prompt_for_minimax-h3_{fl2va,ref2va}`）+ 17 个 workflow JSON + 「Bridge」命名法的 int8/R2V 变体 | 本机已有 Context-IR 规则（`docs/MINIMAX-H3.md` + `h3-prompt-format.md` 7,432 B）⇒ **能力不缺**，缺的是「把两份 prompt 当独立 artifact 分发」。**社区新交付物 ≠ 本机新能力** |
+| **K417** | ★ | 上游第 **23** 日静默（代码线）；生态侧 4 个独立仓同日有动作 | 时效快照；`updated_at` 为纯 star（K301 第 4 例） |
+| **K418** | ★★★ | **`convrot_w4a4` 的首个真实件**（本槽复核新增）：`ariaotp/Flux2-Klein-9B` 的 `_quantization_metadata` **96/96 层**声明该 format；张量是 **I8 [4096,2048]**（真实 in=4096）⇒ **每字节 2 个 4-bit code**；`weight_scale` F32 **[4096]** 按行单标量（**不是** 21 列块 scale） | ★★★ 本机按名拒 = **fail-loud 正确**。⚠️ **危险路径**：只看 dtype 会把 I8 当 int8 读**两倍字节** ⇒ 静默错值。本机因先查 metadata 免于此 |
+| **K419** | ★★★ | **AX8860 把 Ref2V 单列一套 DiT**（`MiniMax-H3-Ref2V-AX8860/` 独立目录独立权重，README 明写「一个进程加载一个模型目录」），**ref2video 短边缩到 768**；`block00` 用**第三种张量命名** `qkv.payload/scale/scale2`（`scale` U8[21504,**336**] ⇒ 2688/336 = **每 8 字节一块**）+ `adaln_w` BF16[**96768, 8**] | ★★★ **「Ref2V 独立权重 + 768」升为 3 源**（本机分区 / MLX / AX8860）。★ 本机 AdaLN **七形态中无 8 列排布**（96768 = 6 × 16128 = 6 × 3 × 5376）。★ `sigma.json` 的 `video_shift 12 / audio_shift 3 / cfg false` 与 `minimax-h3-denoise.h:237-238` **逐字同值**（第三方第 3 次独立确认）。★ `shapes.json` 的 `hidden 5376 / heads 56 / head_dim 128 / layers 50` 与 `metal-minimax-h3-transformer.h:123-124` 一致 |
+| **K420** | ★★ | `sfumato-ai/tela` 是**独立 C++20/CUDA 引擎**（101★，12-02T17:06 仍在推），**件内 `format = tela_w4a4_v1` ≠ CLI 档名 `w4a8`** ⇒ 声明名与运行档位是两套词 | 本机三处全掉（format 无白名单 / 三键名不认 / 双前缀），K362/K382 已记。**本轮增量**：不可拿 CLI 的 `w4a8` 去对账 `__metadata__.format` |
+| **K421** | ★★ | `ibyteohdear/...Pruned-LightX8-hybrid-Fused` 自带**完整 `diffusers/` 源码 + 双 Python 版本 `.pyc`** ⇒ 「权重 + 代码」捆绑件 | 「结构不可装载」**第 5 类**（前 4：引擎私有二进制 `axmodel` / GGUF / diffusers 目录件 / 覆盖件）；`unsupported_quant()`（`comfy-checkpoint.cc:125-127`）的 marker 列表**拦不住** |
+
+#### 18.65.3 印证与冲突
+
+- **★★★ 冲突（自纠，K410）**：前半程把 AMD 件的 format 写成 `convrot_w4a4`，**实读为 `fused_w6a8_rdna4`**（DiT）/ `asym_w4a8_int8_g32_awqg16_convrot256_awqfolded`（TE）。⇒ **结论不变、失败位改判**（两者都按名拒）。根因见坑⑥。
+- **★★★ 冲突（K413 修 K189）**：P-H3 connector tap 末位 `37 → 36`。三源同值；**差 1 不只是取错层，是取错语义**（36 是 FINAL NORMED，其余 4 个是 raw residual）。
+- **★★★ 不冲突是分层（K411）**：两处「default 2048」分别指**分区默认**与**工具级默认**；引用分辨率必须写明哪一层。
+- **★★ 印证加强（K419 ⇒ K411）**：AX8860 的 ref2video 也用 768 且 Ref2V 独立权重 ⇒ 「社区跑分不可与本机 Ref2VA 2048 对账」从 2 源变 **3 源**。同向证据还有：本机 `stage` 与权重都按 partition 分派。
+- **★★ 印证（K414 ⇒ K391/K392）**：MoE 缺口是**算子接线**而非 kernel 缺失——sd.cpp 用三个现成 ggml op 就实现 expert-choice，本机这三者 grep = 0。
+- **★★ 印证（K418 ⇒ K409 且互补于 K362）**：K362 的 Tela 是「**整体件取子树会静默读 25%**」，K418 的 `convrot_w4a4` 是「**整体件同 dtype 会静默读两倍字节**」——**同一族的两个反向静默风险**，本机靠「先读 metadata 再读张量」同时避开两者。
+- **★ 印证 K301（`updated_at` = star）**：vpipe `updated_at 12-02T01:31`、`MiniMax-AI/MiniMax-H3` `updated_at 12-02T17:00`，`pushed_at` 均停在更早 ⇒ **第 4 例**。
+- **★ 印证 K407（ComfyUI H3 单点）**：12-02 五条 merged **无一条 H3** ⇒ 维持「付费节点单点、未成簇」。
+- **不冲突（正交）**：K409/K418（量化声明）× K410（AMD 路线）× K411/K419（短边与分区）× K412（MLX 性能）× K413（tap 索引）× K414（MoE 算子）× K415（权重常驻）× K416（prompt fixture）× K420（档名分层）× K421（件形态）—— 分属 声明层 / 平台路线 / 口径分层 / 性能 / 索引 / 装配 / 工程 / 交付物 / 命名 / 形态，互不替代。
+
+#### 18.65.4 本轮实验
+
+**无实验，仅知识同步（0 下载 / 0 生成 / 磁盘 0 变更，可用空间 66 GiB > 15 GiB 红线）。** 理由：
+
+1. **K409/K418/K410 的判决零下载即得**（sd.cpp diff 6,420 B + 两件头 43,648 B / 121,624 B），且结论是**本机明确拒绝**，下载无意义（DiT 14.89 GiB + TE 14.16 GiB）。
+2. **K419 的件是 NPU 私有 `.axmodel`**（722 文件），本机结构不可装载；可借的只有 `sigma.json` / `shapes.json` 两支配置（已实读）。
+3. **K412 的分辨率横表需 70–88 GB 去噪峰值**，本机 24 GB 结构不可复现。
+4. **K414 的 MoE 参考**需先有 P105 装配位（未消费张量报告），否则拼进去仍是静默丢弃。
+5. 时间：00:30–01:20 检索与复核（约 50 min，16 类源），预算留给「两份报告 + 技能双副本 + sync + release」最小闭环。
+
+#### 18.65.5 技能包脚本修改
+
+| 文件 | 增量 |
+|---|---|
+| `~/.workbuddy/skills/vpipe-model-prepare/references/quantization.md` | 追加「第 55 轮」小节：**`convrot_w4a4` 三处判据**（sd.cpp #2344 白名单 `+22` 行 / K418 真实件的 `_quantization_metadata` 逐层记录 / **I8 nibble 打包的行宽比 `shape[1]*2 == in_features`**）+ **复合 format 串**（`asym_w4a8_int8_g32_awqg16_convrot256_awqfolded`）+ **K419 的第三种四元组命名**（`payload/scale/scale2`，`scale` 每 8 字节一块）+ **K420 的「format 名 ≠ 引擎档名」** |
+| `~/.workbuddy/skills/vpipe-model-prepare/references/768p-adapters.md` | 追加「第 55 轮」小节：**K419 AX8860 Ref2V 独立目录 + 768 短边**；**K411 分区默认 768/2048 的三层辨义**（字段默认 / 分区派发 / 工具 CLI） |
+| `~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md` | 追加「第 55 轮」小节：`ariaotp` convrot 件、AX8860 双目录与 `adaln_w [96768,8]`、`Shiftedx` 四仓 gated、`ibyteohdear` 捆绑件、`tela` 引擎、上游第 23 日静默 |
+| `~/.workbuddy/skills/vpipe-model-prepare/references/ecosystem-tracking.md` | 追加「第 55 轮」快照表（16 类源的时间线与数字） |
+
+> 双副本纪律：`~/.workbuddy/skills/vpipe-model-prepare/references/` 与 `vpipe-lab/skills/vpipe-model-prepare/references/` **必须逐字节一致**（本轮写入后双向校验字节数，见 18.65.6 结论 6）。
+
+#### 18.65.6 踩坑与结论
+
+**坑**
+
+- **坑①（新，本轮最贵，来自复核）「把作者的宣传语当成件内字段」**：`format` 只能从 `__metadata__` 实读；README 写「ConvRot-256」是**工艺描述**，不等于**声明字符串**。⇒ 本轮因此把 `fused_w6a8_rdna4` 误记成 `convrot_w4a4`，**同一槽位内自纠**。
+- **坑②（新）「同一 dtype 可以是 W4 也可以是 W8」**：`convrot_w4a4` 件是 **I8** 存储但每字节 2 个 nibble，真 int8 也是 I8。**判据**：`shape[1] * 2 == 该层真实 in_features`（或 `shape[1] == in/2`）。只看 dtype ⇒ **静默读两倍字节**。这是与 K362「取子树读 25%」**方向相反**的静默风险。
+- **坑③（新）「同族自检要写判别式，不写唯一值」**（第 54 轮坑①的延续）：K413 的 tap 末位差 1、K404 的 upscaler 4 维/5 维——**同类问题的第三次出现**。⇒ 任何跨实现的索引/维数/图层号，必须在该实现自己的源码里 grep 到字面值。
+- **坑④（复现）Range 读头必须 `curl -L`**：`hf-mirror.com/.../resolve/main/...` 会 **308** 到 `cas-bridge.xethub.hf.co`，Python `urllib` 不跟随即抛 `HTTPError 308`。本轮 4 个件（sfumato / Roland DiT / Roland TE / ariaotp / AX8860 block00）全部走 `curl -L -r`。
+- **坑⑤（复现）`patch-diff.githubusercontent.com` 返回 503**，而 `api.github.com/repos/.../pulls/2344` 带 `Accept: application/vnd.github.v3.diff` **200 + 6,420 B 全文**。⇒ **取 PR diff 优先走 API 的 diff media type**。
+- **坑⑥（复现）`huggingface.co` 官方域名仍 000**，全部走 `hf-mirror.com`；`WebSearch` 本轮**未调用**（连续 16 轮）。另：`search=convrot_w4a4` 这类**具体格式名**在镜像上能直接命中仓库列表（5 条），是**找真实件的最快路径**。
+
+**结论**
+
+1. **第 10 个量化家族已从「名字」升级为「有实物、有张量证据」**：`convrot_w4a4` 是 ComfyUI 三项白名单之一（sd.cpp #2344），真实件为 **I8 nibble 打包 + 按行单标量 scale**。本机**按名拒是正确行为**（fail-loud），登记 **P111**（加具名分支，约 10 行，零下载）。
+2. **本轮最重要的不是新知识，而是一次自纠**：K410 的 format 值来自 README 工艺段落而非件内 metadata。**纪律**：`format` / `group_size` / `convrot` 这类**声明字段一律实读件头**，README 只用于理解意图。
+3. **「Ref2V 独立权重 + 768 短边」已成 3 源共识**（本机分区默认 / MLX 移植 / AX8860 独立目录）。⇒ **任何跨实现的 768p 跑分对账，必须先确认对方用的是 768 还是 2048 短边、以及是否同一套 DiT**。
+4. **AX8860 的 `adaln_w [96768, 8]` 是本机 AdaLN 七形态之外的第 8 种排布**（六路 × 8 列 = (mod, shift, gate) × (video, audio) 的批处理排布）。**零下载可做**的判断：本机读 AdaLN 是先按名字分支再按形状校验，**新排布会 fail-loud**（不会静默），因此只登记为 **P113**，不改代码。
+5. **件的形态账本增至 5 类不可装载**（引擎私有二进制 / GGUF / diffusers 目录件 / 覆盖件 / **权重+代码捆绑件**）；`tela` 的「format 名 ≠ 引擎档名」则是**命名层**的新坑，不影响装载位。
+6. **上游第 23 日静默**，vpipe release v0.1.110 落后 main **32 天**，14 条 open issue 逐条无变化，open PR **0**；生态侧 4 个独立仓同日有动作。**本轮无实验，最小闭环达成**。
+7. **新增待验证**：**P111**（`convrot_w4a4` 具名分支，零下载最便宜）、**P112**（MoE 装配，先 P105）、**P113**（AX8860 命名与 8 字节 scale 块，登记不做）、**P114**（format 名 vs 档名，登记不做）。**优先级**：P78（AdaLN 诊断粒度）仍最高；**P111 是本轮新增最便宜项**，**P105 仍是所有 MoE / 覆盖件 / 覆盖类问题的根因修**。详见 `report/vpipe-后续计划任务.md`。

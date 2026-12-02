@@ -231,3 +231,22 @@
 - **判据维度单一**：同族变体（2D/3D）只差一个张量的维数，本机把 3D 当唯一合法形态 ⇒ 同族新件被误拒。**自检写判别式，不写唯一值断言**。
 - **ComfyUI 的 GitHub API 首跳 301**（→ `repositories/589831718/...`）：`curl -s` 不带 `-L` 会把 301 体喂给 `json.load` ⇒ `TypeError: string indices must be integers`。
 - `WebSearch` 连续第 **14** 轮不可用（未调用）；`huggingface.co` 官方域名仍 000，走 `hf-mirror.com`。
+
+---
+
+## 第 55 轮快照（2026-12-03 00:30）
+
+| 源 | 时点 | 关键数字 |
+|---|---|---|
+| vpipe repo | 实时 | 283★ / 14 open issue / 29 fork / `pushed_at` **11-26T23:20:21Z** / HEAD `41a694a2` / release **v0.1.110**（11-01T11:12:27Z，落后 **32 天**）/ open PR **0** / `updated_at` 12-02T01:31（纯 star） |
+| sd.cpp | 12-02T16:11 | #2315 Nucleus-Image（merged，13 文件 **+742/−0**）、#2488 DGL var（merged，5 文件 +279/−2）；**#2344 open**（11-13，+63/−3）、**#2357 open**（11-15，+904/−95） |
+| ComfyUI | 12-02T15:16 | 五条 merged（#18091 / #18113 / #18111 / #18080 / #18105）**无 H3**；H3 仅 #18102 |
+| LightX2V | 12-02T02:47 | #1780 `reuse shared CPU weights ... with a preload process`（`cpu_weight_store`） |
+| ModelScope Turbo | 实时 | **31 项 / 31 文件**零变化 |
+| 官方仓 | 实时 | `MiniMax-AI/MiniMax-H3` **12,424★** / 10-28；`-Image` **492★** / 11-11 |
+| tela 引擎 | 12-02T17:06 | **101★**，C++20/CUDA，`format` 名 `tela_w4a4_v1` ≠ CLI `w4a8` |
+| AX8860 | 12-02T11:52 | **14,616 dl** / 722 文件 / **双目录（Ref2V 独立 DiT）** / 768p t2v 520 s / NPU 39.0 GiB |
+| MLX 移植 | 11-27T10:45 | 0★ / M3 Ultra 124f 横表（16.9 → 3.5 min；1344×768/2048 54 min；峰值 70–88 GB） |
+| Shiftedx | 12-02T16:31 | 4 仓同秒发布，`gated: auto`，README **401** |
+
+**坑**：`format` 实读件头（勿抄 README）；I8 可是 W4（判 `shape[1]*2`）；`curl -L` 跟 308；PR diff 走 API media type；镜像可用格式名直搜。
