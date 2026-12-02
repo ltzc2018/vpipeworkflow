@@ -677,3 +677,68 @@ minimax-h3-vae                            -> ""   (必须有断言)
 ```
 
 **为什么 `-dit` 必须显式列出**：一个 repo 根里两支 DiT（`FL2VA/transformer` 与 `Ref2VA/transformer`）**同名同形、config 逐字节相同**，唯一区分是目录名与 `model_index.json`。空分区会让 `resolve_dit_dir` 落到「**偏好 fl2va**」的兼容分支 ⇒ **Ref2VA 的路径拿到 FL2VA 的权重，加载成功、全价运行、条件于错任务**。
+
+
+## 第 57 轮（2026-12-03 04:30）SVDQuant 四元组三族对照 + 「辅助张量不在白名单 = 静默」
+
+### 三族对照（同一「4-bit」名下的三种真实编码）
+
+| 族 | 件 | format 串 | 每层键 | scale dtype / 形状 | group 定义 | 平滑向量 |
+|---|---|---|---|---|---|---|
+| **A. `convrot_w4a4`** | `ariaotp` Flux2-Klein-9B（K409/K418） | `convrot_w4a4` | **1**（单 `weight` I8） | 行单标量 | **无组** | 无 |
+| **B. tela / sfumato SVDQuant** | `sfumato-ai/MiniMax-H3-INT4` | **`h3_svdquant_w4a4_v1`** | **5**：`q_weight` U8[N,K/2] / **`w_scale` F16[N,K/256]** / `smooth_scale` BF16[K] / `lora_down` [32,K] / `lora_up` [N,32] | F16 二维组尺度 | **256 权重列** | `smooth_scale` |
+| **C. ModelOpt NVFP4** | `sfumato-ai/MiniMax-H3-NVFP4` | **`nvfp4`**（`block_size=16`） | **4**：`weight` U8[N,K/2] / `weight_scale` F8_E4M3[N,K/16] / `weight_scale_2` F32[1] / `smooth_scale` BF16[K] | E4M3 块 + F32 单标量 | **16 权重列** | `smooth_scale` |
+| （D. AX8860，对照） | `AXERA-TECH/MiniMax-H3-AX8860` | 私有 | 3：`payload` / `scale` / `scale2` | U8 | **8 字节** | 无 |
+
+**判据（务必按此顺序）**：
+1. 先读 `__metadata__.format` 串 —— **不要按键数判族**（1/3/4/5 键四种都出现过）。
+2. 再读 `<layer>.weight`/`q_weight` 的 `shape` ⇒ `K = shape[1] * 2`。
+3. 再读 `<layer>.w_scale`/`weight_scale` 的 `shape[1]` ⇒ **`group = K / shape[1]`**（**不能从 metadata 的 `group_size` 反推形状**：三家定义不同）。
+4. 最后 `K = scale.shape[0] * group` 反算校验。
+
+### `smooth_scale` 的方向（**最容易搞反的一条**）
+
+tela `tools/quant/svdquant_calibrate.py`（638 行）原文两处：
+
+```python
+smooth = (x_stat.pow(smooth_alpha) / w_stat.pow(1.0 - smooth_alpha)).clamp(1e-3, 1e3)
+w_smooth = w * smooth_bf16.float().unsqueeze(0)     # 标定：权重乘 s
+...
+inv_smooth = (1.0 / smooth_scale.float()).unsqueeze(0)   # [1, K] FP32
+xs = x2d[m0:m1].float() * inv_smooth                     # 推理：激活乘 1/s
+```
+
+⇒ 数值恒等式 **`y = (x / s) · (W · s)`**；件里存的是 **`W·s`**。
+
+⇒ **`smooth_scale` = `1 / pre_quant_scale`**，二者**互为倒数**。
+本机 NVFP4 内核 `gpu-kernels/metal/quant/affine_dequant.metal:2444-2447` 的槽做的是 **`v0 *= pq[k]`（乘）**
+⇒ **把 `smooth_scale` 直接当 `pre_quant_scale` 塞进去 = 得 `W·s²`，修正量被平方一次且方向相反**。
+
+**纪律**：凡「平滑 / 尺度 / 补偿」类向量，必须**同时读到标定侧的 `w_smooth = w·s` 与推理侧的 `x/s` 两行**才算定案；只看到一处就写结论是高危。
+
+### 「辅助张量不在白名单 = 静默」——本机第 8 类失败位
+
+`generative-models/shared/fp8-layout.cc`:
+
+- `is_aux_name`（`:302-308`）白名单只有 12 个后缀：`.weight_scale` `.scale_weight` `.input_scale` `.scale_input` `.comfy_quant` `.weight_scale_2` `.pre_quant_scale` `.scaled_fp8` `.weight_s_rel` `.weight_s_channel` `.weight_codebook` `.weight_correction`。
+- `scan()`（`:478-518`）遍历时：resolve 成功的 → `weights`；白名单内的 → `aux`；**其余全部忽略，不报错**。
+
+⇒ **件里任何一个「新的辅助向量」（`smooth_scale` / `q_weight` / `w_scale`）都落在这个盲区**：
+- `q_weight`：件内**没有 `<layer>.weight`** ⇒ `load_block_` 判空 ⇒ `DiT load failed`（**fail-loud，但错误信息指错因**）。
+- `weight` + `weight_scale` + `weight_scale_2`（**恰好命中白名单**）⇒ **200 层全部加载成功**。
+- `smooth_scale`（**不在白名单**）⇒ **静默丢弃** ⇒ **加载成功、出片错值**。
+
+### 「两档二进制结论相反」
+
+| 二进制 | `strings ... \| grep -c nvfp4_dequant` | 结论 |
+|---|---|---|
+| 源码构建 `repo/vpipe/build/libvpipe.0.1.dylib` | **3** | 可加载、可跑（**静默错值**） |
+| 安装版 `/Applications/Vpipe Manager.app/Contents/Helpers/vpipe` | **0** | 一律 `has no NVFP4 widening kernel` 拒 |
+
+⇒ 任何「本机能不能读某件」的结论**必须带二进制限定**，并**区分「拒」与「静默错」**。
+
+### 检索纪律补充（第 57 轮）
+
+- **判活两时钟**：代码侧写**距末次 commit 的小时数**（`pushed_at` + `committer.date` + `sha` 三读），issue 侧写**距最近 `updated_at` 的天数**。混成一个「静默 N 日」会同时误导两边。
+- **`api/models` 可列 ≠ 可下载**：`Shiftedx` 三仓 `tree` 返 173 件完整清单但 `resolve` 返 401 文本 ⇒ **读 safetensors 头前先 `xxd` 前 16 字节**确认是长度字段而不是 `Access to model`。
+- **档案重推会改目录但不改体积**：`MiniMax-H3-INT4` 三件字节数与上一版逐字同，但多了 `calibration/`。⇒ `__metadata__` 与 dtype 计数**必须逐轮重读**。

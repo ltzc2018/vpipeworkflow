@@ -8630,3 +8630,89 @@ vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / rel
 4. **件的形态账本到第 11 类**（PyTorch `.bin`）；**社区下载量最高的两件结构都已实读**：`DenoMix`（129,846 dl）**本机可跑**、`Winnougan` 8 个专家件（118.7 GB）**仍是覆盖件**（第 3 次确认）。
 5. **TE 六档量化结构已全解**（K429）：`w6a8` = **3 字节 4 code**、`w4a8` = 每字节 2 code、均 **g16/g32 + `s_rel` E4M3 + `s_channel` F32 + 逐层 `comfy_quant`**；本机**形状与拼写都认**，**但 TE 入口不走 `fp8::Layout`** ⇒ 仍在 `MetalQwenModel` 的 `{4,8}` 栅栏处失败。
 6. **新增待验证**：**P119**（判活三读，流程）/ **P120**（quantize 重跑改写源，**最便宜且涉数据损坏**）/ **P121**（按件删 + `record_repo_dir`）/ **P122**（TP 求和改 CPU 等待）/ **P123**（`-dit` 两型）。**优先级**：**P120 → P97（TP 基线）→ P122 → P121**；**P78（AdaLN 诊断粒度）仍是长线最高，可被 P120 插队**。详见 `report/vpipe-后续计划任务.md`。
+
+### 18.57 2026-12-03 04:30 —— 第 57 轮：★★★ 第 8 类失败位「静默丢一个向量」（`sfumato-ai/MiniMax-H3-NVFP4` 结构合法但 `smooth_scale` 不入白名单，照常出图）＋ ★★★ 同一件「源码版静默错值 / 安装版响亮拒」＋ ★★★ `smooth_scale` 与 `pre_quant_scale` 互为倒数而本机内核槽是乘（直译会平方）＋ ★★ INT4 件因 `q_weight` 命名反而 fail-loud ＋ ★★ 第 4 种 SVDQuant 四元组 ＋ ★★★ 判活口径拆成「代码侧小时 / issue 侧天」＋ ★ MLX 三仓 gated 第三档
+
+#### 18.57.1 检索范围
+
+15 类源，约 20 min，**0 下载 / 0 生成**（可用 66 GiB）：
+
+| # | 源 | 端点 | 结论 |
+|---|---|---|---|
+| 1 | GitHub `tgo-app-dev/vpipe` | repo / commits×5 / releases / issues(open) / pulls | `pushed_at` **`2026-12-02T17:08:23Z`**（与上轮逐字同）/ HEAD **`493bea89`**（committer `12-02T16:42:47Z`）/ star 283 / forks 29 / open issue **14** / open PR **0** / release **v0.1.110**（11-01，落后 32 天） |
+| 2 | 14 条 open issue 逐条 | `issues?state=open` | `updated_at` **逐条与第 54/55/56 轮完全一致**（#59 11-16T09:12 … #15 08-27）⇒ issue 侧 **第 25 日**零动作 |
+| 3 | sd.cpp `leejet/` | commits×8 | 末条 `95bb623c` 12-02T16:11（#2315）⇒ **12-03 无新提交**；最新 H3 仍是 #2476（12-01T15:17） |
+| 4 | ComfyUI（`curl -L`，308→`repositories/589831718`） | commits×10 | 末条 `82994d9c` 12-02T15:16（#18091）⇒ **12-03 无新提交**；H3 仍只 #18102（单点第 3 次） |
+| 5 | ★★★ `sfumato-ai/MiniMax-H3-INT4` | `api/models` + `tree`（LFS 体积）+ `dit/minimax-h3-fl2va-int4` 头（**140,610 B / 1332 张量**） | 3 × 11.78 GB；**新增 `calibration/h3-act-scales` 3,243,080 B / `h3-image-act-scales` 3,243,264 B**；`__metadata__` 12 键（`format=h3_svdquant_w4a4_v1` / `rank=32` / `group_size=256` / `hadamard=walsh` / `smooth_alpha=0.5`） |
+| 6 | ★★★ 同件逐张量 | 200 层 × 5 键 | `q_weight U8[N,K/2]` + **`w_scale F16[N,K/256]`** + `smooth_scale BF16[K]` + `lora_down[32,K]` + `lora_up[N,32]`；**件内无 `<layer>.weight`**；前缀 1300 全裸 |
+| 7 | ★★★ `sfumato-ai/MiniMax-H3-NVFP4`（**新仓**） | `api/models` + `tree` + 头（**144,080 B / 1132 张量**） | 3 × 12.53 GB；`__metadata__` 8 键（`format=nvfp4` / `block_size=16` / `scale_dtype=F8_E4M3` / **`hadamard=none`** / `calibration=smoothquant_awq_4over6` / `act_scales=...`） |
+| 8 | ★★★ 同件逐张量 | 200 层 × 4 键 | `weight U8[N,K/2]` + `weight_scale F8_E4M3[N,K/16]` + `weight_scale_2 F32[1]` + `smooth_scale BF16[K]`；前缀 **`model.diffusion_model.` 全仓单一**（1132/1132）；50 块 + `adaln_t_table[1025,8]` ⇒ pruned |
+| 9 | ★★ tela `tools/quant/svdquant_calibrate.py`（638 行） | GitHub contents API | **`w_smooth = w * smooth`** + **`inv_smooth = 1.0 / smooth_scale`** + `xs = x * inv_smooth` ⇒ 平滑方向钉死 |
+| 10 | ★★ `Eth8/MiniMax-H3-ETH8` | 头（624 张量 = 416 weight + 208 alpha） | kohya flat 名；`.alpha` **0-d BF16**；`dim=alpha=128` ⇒ mul=1.0 |
+| 11 | HF 新仓排序（25 条） | `search=MiniMax-H3&sort=lastModified` | `Shiftedx` 三仓（12-02T16:31，**api 可列 173 件 / resolve 401**）、`ComfyCloudModel/MinimaxH3-Latest`、`tomedonaku29/...RefMods`、`ZeyuLing/HFTrainer-...` |
+| 12 | GitHub 仓搜索 | `minimax-h3 pushed:>2026-12-01`（126 条） | `ZeroLu/awesome-minimax-h3`(42★)、`fblissjr/ComfyUI-h3-explorations`(18★)、`supElement/ComfyUI_Element_easy`(15★，含 H3-LatentUpscaler)、`tela` **102★** |
+| 13 | ModelScope Turbo | `repo/files` | 仍 **31 项**，`4step_v1.0` 1,383,677,888 / `8step_v1.2_768p` 1,543,291,302 ⇒ 零变化 |
+| 14 | 官方文档站 + 中文社区 | `vpipe.app` / `docs.vpipe.app` / 掘金 / 知乎 / B站 | **三域名全 000（首次记录）**；掘金 200 无增量；知乎 403；B站 **200**（上轮 412）；`WebSearch` 未调用（第 18 轮） |
+| 15 | 本机源码 + 构建产物 + 安装版二进制 | 行号回核 14 处 + `strings` 比对 | 见 18.57.2 各条「本机判决」 |
+
+#### 18.57.2 新增知识（K432–K438，7 条）
+
+| 编号 | 等级 | 结论 | 本机判决 |
+|---|---|---|---|
+| **K432** | ★★★ | **SVDQuant/HSVDQuant 首次以「可读件」落到 H3**：INT4 **5 键**（`q_weight` + **`w_scale` F16[N,K/256]** + `smooth_scale` BF16[K] + `lora_down/up` r=32）、NVFP4 **4 键**（`weight` + `weight_scale` F8_E4M3[N,K/16] + `weight_scale_2` F32[1] + `smooth_scale`）。**两仓同晚 12-02T19:42 重推**，**件体字节数与 K382 逐字同**（未重导，只改名 + 补 `calibration/`）。实算：`qkv [21504,2688]`/`w_scale [21504,21]` ⇒ K=5376、5376/21=**256**；`fc2 [5376,7168]`/`[5376,56]` ⇒ 14336/56=**256** | INT4：**件内无 `.weight`** ⇒ `load_block_`（`:2864`）尾部判空 ⇒ `load()` 返 `nullptr` ⇒ stage 报 `MiniMax-H3 DiT load failed`（`:4165-4169`）⇒ **fail-loud 但错误信息指错因（第 4 例）** |
+| **K433** | ★★★ | **NVFP4 件结构上本机能读**：`resolve_nvfp4_`（`:225-283`）的非 comfy 分支 `want = N*B`（`B=K/16`），而件里 `weight_scale` 就是 `[N,K/16]`（`qkv [21504,336]` ⇒ 336×16=5376）⇒ **numel 精确相等**；`weight_scale_2` 是 `F32[1]` ⇒ 过 `numel==1` + dtype 白名单；`nibble_hi = swizzled = comfy_header_()` = **false**（件无 `_quantization_metadata`）⇒ 与件内无 swizzle 一致；`hadamard=none` ⇒ 无需旋转。⇒ **200 层全部进 `Weight{kNVFP4, qgroup=16, s_rel=<weight_scale>, scale=<weight_scale_2>}`** | ★★★ **两档二进制相反**：`strings build/libvpipe.0.1.dylib \| grep -c nvfp4_dequant` = **3** ⇒ 可加载可跑；`strings "/Applications/Vpipe Manager.app/Contents/Helpers/vpipe"` = **0** ⇒ 一律走 `:5774` 的 `has no NVFP4 widening kernel` 并 `return nullptr` |
+| **K434** | ★★★ | **`smooth_scale` 与 `pre_quant_scale` 互为倒数**：tela 标定 `smooth = (x_stat^0.5/w_stat^0.5).clamp(1e-3,1e3)`、**`w_smooth = w * smooth`**、SVD 残差取自 `w_smooth`；推理 `inv_smooth = 1.0/smooth_scale`、`xs = x * inv_smooth` ⇒ 数值恒等式 **`y = (x/s)·(W·s)`**。本机 NVFP4 内核的槽做 **`v0 *= pq[k]`**（`affine_dequant.metal:2444-2447`）⇒ **把 `smooth_scale` 直接塞进去会得 `W·s²`** | **现状是「静默丢」不是「平方错」**：`grep smooth_scale` 全仓 = **0** ⇒ 既不在 `is_aux_name`（`:302-308`）也不被任何 resolver 读 ⇒ `scan()`（`:478-518`）里既非 weight 也非 aux ⇒ **完全忽略、不报错** ⇒ **加载成功、出片错值**。⇒ **第 8 类失败位** |
+| **K435** | ★★ | **第 4 种 SVDQuant 四元组拼法**：sfumato = `q_weight/w_scale/smooth_scale/lora_down+lora_up`（组 = **256 权重列**，scale 是 F16 二维）；AX8860 = `payload/scale/scale2`（组 = **8 字节**，scale 是 U8）；`convrot_w4a4` = 单 `weight` + 行标量（**无组**）。⇒ **「按 group_size 反推 scale 形状」三家至少错一家**，必须 `K = scale.shape[0] * group` 逐件反算 | 本机 `resolve_w4a8_`（`:186-190`）硬要求 `s_rel` 是 `[N,K/g]` 的 **E4M3**，而这件是 **F16** ⇒ **「改名 + 改 format」捷径不成立**（dtype 就过不去） |
+| **K436** | ★★★ | **判活三读齐，且必须拆两个时钟**：代码侧 `pushed_at` `2026-12-02T17:08:23Z` / `sha 493bea89` / committer `12-02T16:42:47Z` ⇒ **距末次 commit 11.7 h**（夜间空档，**非静默**）；issue 侧最近 `updated_at` 11-16T09:12 ⇒ **第 25 日**；release 落后 **32 天** | **P119 补第 2 条**：此前一律写「静默 N 日」的写法**本轮起废止**——两个数必须分开写 |
+| **K437** | ★★ | **MLX 三仓 gated 第三档**（`api` 可列 **173 件 / 22.85 GB**：`resident/model-block-00..49` 各 ~218,525,988 B + `stream2/adaln-*.part-*` 105 件 + `model-fixed` 494 MB + `index.json` 61,878 B + `local-fixes.patch` 16,507 B），但 **`README`/`PROVENANCE`/`resolve` 一律 401**。分发形态是**「50 块独立分片 + resident/ 与 stream2/ 双目录 + 本地补丁」**第 3 种 | **更正第 55 轮「Shiftedx 四仓」⇒ 3 仓**；⚠️ `part` 号与块号**不同步**（`adaln-000.part-000/001`、`adaln-002.part-002/003`）⇒ **不可按文件名排序推块号**（同族变体第 4 例） |
+| **K438** | ★ | **H3 LoRA 进入 kohya 全字段自述**：`Eth8` 624 张量、`.alpha` **0-d BF16**、`ss_network_dim=alpha=128` ⇒ **mul=1.0**；`ss_base_model_version=minimax_h3` / `ss_sd_model_name=MiniMax-H3-FL2V-bf16` / `ss_num_frames=121` / 768 桶 / 1350 clips | 本机两处都认：`runtime-lora.cc:445-447` + `scalar_f32`（0-d 由 `:225` 注释显式支持）；flat kohya 名由 `lora-fusion.cc:104` / `runtime-lora.cc:175` 处理 ⇒ **结构上直接可挂** |
+
+#### 18.57.3 印证与冲突
+
+- **★★★ 冲突①（本轮最重）**：**同一件在源码版与安装版上结论相反，且源码版不是拒、是静默错值。** `nvfp4_dequant` 在源码 dylib 命中 3 处、在 App 二进制 0 处 ⇒ 「本机能不能读」**必须带二进制限定**，并**区分「拒」与「静默错」**。这条**推翻了本实验室「未知编码一律 fail-loud」的笼统说法**——该结论只对**装配范式**（K391）成立，对**辅助张量**不成立。
+- **★★★ 印证并加强 K422**：本轮 `pushed_at` 与 `sha` 与上轮**逐字相同**，但因为上轮已确认过该 commit 的真实落地时刻（12-02T16:42），本轮能安全地说「11.7 h 无新提交」而非「静默」⇒ **三读的价值正是让「无变化」成为可证实的事实**。
+- **★★ 冲突②（K435）**：`convrot_w4a4` 的「单 weight + 行标量」**不能外推**到这一族。⇒ 「第 10 个量化家族」要**收窄**：`convrot_w4a4` / `h3_svdquant_w4a4_v1` / ModelOpt `nvfp4` 是**三族**，此前记成「4-bit 家族」是**过度概括**（P127）。
+- **★★ 印证 K409/K419**：W4 件的「每层键数」**不固定**——`convrot_w4a4` 1 键 / AX8860 3 键 / sfumato INT4 **5 键** / sfumato NVFP4 **4 键** ⇒ **「按键数判族」不可行**。
+- **★ 冲突③（K437）**：第 55 轮记「Shiftedx 四仓」，本轮实读恰是**三仓且全 401** ⇒ **更正为 3 仓**。
+- **★ 印证 K407（ComfyUI H3 单点第 3 次）**：12-03 无新提交，H3 仍只有 #18102。
+- **★ 冲突④（通路逐日漂移，第 3 次）**：`api.bilibili.com` 由 412 变 **200**；知乎仍 403；**`vpipe.app` / `docs.vpipe.app` 三域名全 000（首次）**。
+
+#### 18.57.4 本轮实验
+
+**无实验，仅知识同步。**
+
+| 候选 | 成本 | 判定 |
+|---|---|---|
+| **K433/K434「NVFP4 丢平滑」的判据** | **0**（读件头 + 读 resolver + 读内核乘除方向） | ✅ **本轮已完成**（不需下载即可确认「会静默丢 `smooth_scale`」） |
+| **P125（同上的量化复现）** | **12.5 GB** 下载 + 与 tela 参照片比对 | ❌ 超预算 ⇒ 登记，**前置 P124 → P126** |
+| **P120（quantize 重跑改写源）** | 0 下载 ≈10 min，需 `/tmp` 独立副本 | ❌ **连续两轮搁置**；下一轮检索 ≤20 min 时优先 |
+
+**0 下载 / 0 生成 / 0 字节写入权重目录；磁盘 66 GiB（>15 GiB 红线）。**
+
+#### 18.57.5 技能包脚本修改
+
+**本轮无脚本修改**（未跑实验、未改 `scripts/`）。`~/.workbuddy/skills/vpipe-*/references/` 追加三份（lab 副本与安装版**逐字节同步并校验**）：
+
+- `vpipe-model-prepare/references/quantization.md`：追加「第 57 轮」小节 —— **SVDQuant 四元组三族对照表**（键名 / scale dtype / group 定义 / 平滑向量名）、**`smooth_scale` 与 `pre_quant_scale` 互为倒数**（附 tela 两行源码）、**「辅助张量不在白名单 = 静默」的判据**（`grep smooth_scale` = 0）。
+- `vpipe-model-prepare/references/h3-ecosystem-map.md`：追加 **`MiniMax-H3-NVFP4` 新仓**（3 × 12.53 GB / 8 键 metadata / ModelOpt 非 swizzle）、**`MiniMax-H3-INT4` 重推**（体积不变但加 `calibration/`）、**Eth8 kohya LoRA 全字段**、**Shiftedx 三仓 gated**（更正四仓）。
+- `vpipe-model-prepare/references/ecosystem-tracking.md`：追加「第 57 轮」快照（15 类源的时间线与数字）+ **判活两时钟口径**（代码侧小时 / issue 侧天）。
+
+#### 18.57.6 踩坑与结论
+
+**坑**
+
+1. **（本轮最贵）「同仓两件行为不一致」**：`MiniMax-H3-INT4` 因主键叫 `q_weight` 而**响亮失败**，`MiniMax-H3-NVFP4` 因主键恰好叫 `weight` 而**静默丢掉 `smooth_scale` 照常出片**。⇒ 判断必须落到**每件的键名**，不是仓。
+2. **「辅助张量不在白名单 = 静默」**：`scan()` 只认「resolve 成功的 weight」与「`is_aux_name` 认的 aux」，**其余一律忽略**。`smooth_scale` / `q_weight` / `w_scale` 三者都在盲区。⇒ **P105 从「MoE 根因修」升级为「新编码族通用闸」**。
+3. **「平滑向量的方向必须从标定代码读」**：`smooth_scale` 听起来像要乘，实际是 `1/pre_quant_scale`（要除）⇒ **直译会平方**。纪律：凡「平滑/尺度/补偿」类向量，**必须同时读到 `w_smooth = w·s` 与 `x/s` 两行**才定案。
+4. **（复现）「`api/models` 可列 ≠ 可下载」第三档**：`Shiftedx` 的 `tree` 返回 173 件完整清单，但 `resolve/main/<file>` 返回的是 **401 文本**⇒ 直接当 safetensors 解析会抛 `struct.error: requires a buffer of 8 bytes`（**本轮实际踩到**）。⇒ **读头前先 `xxd` 前 16 字节确认是魔数而不是 "Access to model"**。
+5. **（复现）「档案重推会改目录但不改体积」**：INT4 三件字节数与 K382 逐字同，但目录多了 `calibration/`。⇒ **「体积没变」不能证明「件没动」**；`__metadata__` 与 dtype 计数必须逐轮重读。
+6. **（新）「静默 N 日」这个写法本身有歧义**（K436）：代码侧与 issue 侧时钟完全不同（本轮 11.7 h vs 25 日）⇒ **拆成两个数**。
+
+**结论**
+
+1. **本轮最重要的一件事是发现了一个新失败位**：**结构合法、语义被静默丢一个向量**。`sfumato-ai/MiniMax-H3-NVFP4` 正好落进本机 `resolve_nvfp4_` 的非 comfy 分支（`want = N·K/16` 逐层精确相等），**200 层全部能进 `Weight{kNVFP4}`**，却因为 **`smooth_scale` 不在 `is_aux_name`** 而**加载成功、出片错值**。
+2. **`smooth_scale` 的方向已被源码钉死，且与本机内核槽方向相反**：tela 是 `w·s` / `x/s`，本机内核是 `v *= pq[k]` ⇒ **直译会平方**。**最小正确修是 P124（具名拒）**，完整修是 **P126（倒数位）**。
+3. **同一件在两档二进制上结论相反**：源码 dylib 含 `nvfp4_dequant`（3 处）⇒ 静默错值；安装版 0 处 ⇒ 响亮拒。⇒ **今后「本机能不能读」必须带二进制限定 + 区分「拒/静默错」**，这是「未知编码一律 fail-loud」的**首个实质反例**。
+4. **INT4 件反而安全**：主键 `q_weight`、件内无 `.weight` ⇒ `DiT load failed`。错误信息指错因（第 4 例），但**不会静默出片**。
+5. **上游本槽零新提交（11.7 h）**，issue 侧 **第 25 日**零动作，release 落后 **32 天**。**代码侧与 issue 侧时钟必须分开记**（K436 / P119 第 2 条）。
+6. **新增待验证**：**P124**（`smooth_scale` 具名拒，最便宜）/ **P126**（`pre_quant` 倒数位）/ **P125**（NVFP4 丢平滑复现，12.5 GB）/ **P127**（族别收窄）；**P105 升级为「新编码族通用闸」**。**优先级**：**P124 → P105 → P120 → P126 → P125 → P97/P122**；P111 与 P124 合并为一次「具名拒」提交。详见 `report/vpipe-后续计划任务.md`。

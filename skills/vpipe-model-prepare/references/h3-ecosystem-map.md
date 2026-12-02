@@ -1255,3 +1255,48 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
 - **`sfumato-ai/tela` v0.3.1**（101★，日更）：新增 **DGX Spark（GB10, sm_121）**、INT4 MMA 被模拟时默认 W4A8。
 - **ComfyUI**：12-02 五条全非 H3；H3 仍只 `#18102`（单点第 2 次印证）。
 - **sd.cpp**：12-02 无新提交；`#2344` open 20 天、`#2357` open 18 天。
+
+
+## 第 57 轮（2026-12-03 04:30）NVFP4 件落地 + INT4 重推 + MLX 三仓 gated
+
+### 新仓：`sfumato-ai/MiniMax-H3-NVFP4`（12-02T16:40 建 / 19:42 重推）
+
+- **3 × 12.53 GB**：`dit/minimax-h3-fl2va-nvfp4.safetensors` **12,531,886,680 B** / `...-image-...` 12,540,812,472 / `...-ref2va-...` 12,529,134,208。
+- `__metadata__` **8 键**：`format=nvfp4` / `self_contained=true` / **`block_size=16`** / `scale_dtype=F8_E4M3` / **`hadamard=none`** / `calibration=smoothquant_awq_4over6` / `weight_scale_search=awq_4over6` / `act_scales=h3-act-scales.safetensors`。
+- 头 **144,080 B / 1132 张量**（BF16 420 / F32 210 / U8 200 / F8_E4M3 200 / F16 102）。
+- 前缀 **`model.diffusion_model.` 全仓单一**（1132/1132）；50 块（0–49）；`adaln_t_table F32[1025,8]` ⇒ **ComfyUI pruned 形态**。
+- 200 层各 4 键：`weight U8[N,K/2]` + `weight_scale F8_E4M3[N,K/16]` + `weight_scale_2 F32[1]` + **`smooth_scale BF16[K]`**。
+- **本机结论**：`resolve_nvfp4_` 的非 comfy 分支 **`want = N*K/16` 逐层精确相等** ⇒ **200 层全进 `Weight{kNVFP4}`**；但 `smooth_scale` 不在 `is_aux_name` ⇒ **静默丢**。源码版能跑（`nvfp4_dequant` 3 处），安装版拒（0 处）。
+- README：**Blackwell-only（`sm_120` RTX 5090 / PRO 6000、`sm_121` DGX Spark GB10）**；RTX 30/40 上 tela 日志明确报错并指向 INT4 件。实测 `Ref2VA Swaps NVFP4`：PSNR **18.73 dB** / SSIM 0.6748 / LPIPS-Alex 0.2390 / Peak **16.1 GiB**；`H3-Image 16.82 MP`：PSNR 15.00 dB。速度：crush 场景 DiT **17.1 s**（INT8 19.6 s / W4A8 25.8 s）。
+
+### 重推：`sfumato-ai/MiniMax-H3-INT4`（12-02T19:42）
+
+- 三件**字节数与 K382 逐字相同**（11,776,375,210 / 11,785,306,586 / 11,773,628,456）⇒ **未重导，只改名 + 补 `calibration/`**。
+- **新增**：`calibration/h3-act-scales.safetensors` 3,243,080 B（sha256 `fca3cb23…`）/ `calibration/h3-image-act-scales.safetensors` 3,243,264 B（`91d5b2e2…`）。
+- `__metadata__` **12 键**（比 NVFP4 多 4 个标定项）：`format=h3_svdquant_w4a4_v1` / `rank=32` / `symmetric_7=False` / `outer_iters=3` / `calibrator=modality_balanced_full_hessian_hsvd_gptq_v1` / `smooth_stat=rms` / `audio_weight=0.15` / `trace_norm=True` / `hadamard=walsh` / `group_size=256` / `clip_w=gptq_opt` / `smooth_alpha=0.5`。
+- 张量（头 140,610 B / 1332）：`q_weight U8[5376,3584]`+`w_scale F16[5376,28]`（7168/28=**256**）+`smooth_scale BF16[7168]`+`lora_down[32,7168]`+`lora_up[5376,32]`；**件内无 `<layer>.weight`**。
+- README 自述：`1.37 s` 加载、`21.0 GB → 11.8 GB`（−43.9%）、W4A8、24 GB 卡 50/50 驻留；三件都是**无 LoRA 基座**，可运行时挂 Pika Flex / LightX2V Turbo / Civitai Kohya。
+
+### 更正：`Shiftedx` 是 **3 仓**（不是 4 仓），且全部 gated
+
+- `Shiftedx/minimax-h3-mlx-bf16-stream2` / `...-attention16-mlp8-stream2` / `...-core4-stream2`（12-02T16:31）。
+- `api/models` 能列 **173 文件 / 22.85 GB**；**`README` / `PROVENANCE.json` / `resolve/main/*` 一律 401**（第三档，与 K401 `linkqpsfa` 同）。
+- 形态：`resident/model-block-00..49` 各 ~**218,525,988 B**（共 50 件）+ `stream2/adaln-*.part-*` **105 件**（各 ~1,742,059 B）+ `resident/model-fixed` 494 MB + `resident/h3_silu_temb_grid` 5.5 MB + `resident/model.safetensors.index.json` 61,878 B + `resident/quant_config.json` 422 B + `SHA256SUMS` 17,342 B + `runtime/local-fixes.patch` 16,507 B。
+- ⚠️ **`part` 号与块号不同步**：`adaln-000.part-000` 与 `adaln-000.part-001` 同属块 000，`adaln-002.part-002/003` 属块 002 ⇒ **不可按文件名排序推块号**。
+
+### LoRA：`Eth8/MiniMax-H3-ETH8`（12-02T19:52）
+
+- `minimax-h3_ETH8_univ.safetensors`，**624 张量 = 416 `weight` + 208 `alpha`**（都是 BF16）。
+- kohya flat 名：`lora_unet_blocks_0_attn_qkv_proj.lora_down.weight` `[128,5376]` / `.lora_up.weight` `[21504,128]` / `.alpha` **0-d**。
+- `ss_network_dim=128` / `ss_network_alpha=128` ⇒ **mul = alpha/rank = 1.0**。
+- 训练自述：`ss_base_model_version=minimax_h3` / `ss_sd_model_name=MiniMax-H3-FL2V-bf16` / `ss_num_frames=121` / `ss_resolution=768,768` / 768 桶 1350 clips / 4 epoch / 5400 步 / lr 1e-4 / AdamW8bit / 12 h。
+- **本机两处都认**：`runtime-lora.cc:445-447` 读 `.alpha` 且 `scalar_f32` 支持 0-d（`metal-minimax-h3-transformer.cc:225`）；flat kohya 名由 `lora-fusion.cc:104` / `runtime-lora.cc:175` 处理。
+
+### 社区侧（12-02T19:00–20:40）
+
+- `ZeroLu/awesome-minimax-h3` **42★**（提示词/用例合集）
+- `fblissjr/ComfyUI-h3-explorations` 18★（个人研究仓）
+- `supElement/ComfyUI_Element_easy` 15★（含 **MiniMax_H3-LatentUpscaler** 节点）
+- `rogerwu188/qingshan-short-drama-production-line` 8★（短剧全流程）
+- `hyukudan/strix-halo-engine-lab` 43★（AMD Strix Halo / USB4 双节点，已扩到 NVIDIA RTX）
+- `sfumato-ai/tela` **102★**，v0.3.1（12-02T10:13）仍日更

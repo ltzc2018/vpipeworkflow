@@ -337,3 +337,32 @@ lora_scale    1.0
 `mcuo/Minimax-H3-Turbo-Fusion-INT8`（12-01T23:41，64 dl，tag `diffusers:MiniMaxH3ModularPipeline`）：`transformer_ref_4step/diffusion_pytorch_model-00001..00014.bin`（**34.05 GB**）+ `.bin.index.json`（59,384 B）+ `config.json`，**无一个 `.safetensors`**。
 
 **现有大类（累计 11）**：safetensors 单文件 / diffusers safetensors 目录 / axmodel 引擎导出 / GGUF / 覆盖件 / 权重+代码捆绑 / **pickle `.bin`** / …（判据 = 仓内只有 `diffusion_pytorch_model-*.bin` 且带 `.bin.index.json`）。`unsupported_quant()` 的 marker 列表（`comfy-checkpoint.cc:125-127`）**拦不住**——它按「文件名含某串」判，`.bin` 是后缀不是 marker。
+
+
+## 第 57 轮快照（2026-12-03 04:30 · 15 类源）
+
+> `WebSearch` 连续第 **18** 轮未调用（全部走 curl）。磁盘 66 GiB 可用，**0 下载 / 0 生成**。
+
+| # | 源 | 端点 | 时间 / 状态 | 关键数字 |
+|---|---|---|---|---|
+| 1 | GitHub `tgo-app-dev/vpipe` | repo / commits×5 / releases / issues(open) / pulls | `pushed_at` **12-02T17:08:23Z** / HEAD `493bea89`（committer 12-02T16:42:47Z） | star **283** / forks 29 / open issue **14** / open PR **0** / release **v0.1.110**（落后 **32 天**） |
+| 2 | 同上 · issue 逐条 | `issues?state=open` | 与第 54–56 轮**完全一致** | #59 11-16T09:12（0 评论，**25 日**）… #15 08-27 |
+| 3 | sd.cpp `leejet/stable-diffusion.cpp` | commits×8 | **12-03 无新提交** | 末条 `95bb623c` 12-02T16:11（#2315）；最新 H3 = #2476（12-01T15:17） |
+| 4 | ComfyUI（`curl -L`，308→`repositories/589831718`） | commits×10 | **12-03 无新提交** | 末条 `82994d9c` 12-02T15:16（#18091）；H3 仍只 #18102（单点第 3 次） |
+| 5 | `sfumato-ai/MiniMax-H3-INT4` | `api/models` + `tree` + 头 | **12-02T19:42 重推** | 3 × 11.78 GB（**与 K382 逐字同**）；新增 `calibration/` 2 件 3.24 MB |
+| 6 | 同上 · 逐张量 | 200 层 × 5 键 | 同上 | `q_weight` U8[N,K/2] / `w_scale` F16[N,K/256] / `smooth_scale` BF16[K] / `lora_down+up` r=32 |
+| 7 | `sfumato-ai/MiniMax-H3-NVFP4`（**新仓**） | 同上 | 建 12-02T16:40 / **重推 19:42** | 3 × 12.53 GB；`__metadata__` 8 键（`format=nvfp4` / `block_size=16` / `hadamard=none`） |
+| 8 | 同上 · 逐张量 | 200 层 × 4 键 | 同上 | `weight` U8[N,K/2] / `weight_scale` F8_E4M3[N,K/16] / `weight_scale_2` F32[1] / `smooth_scale` BF16[K]；前缀全仓单一 |
+| 9 | tela `tools/quant/svdquant_calibrate.py` | GitHub contents API | main | 638 行；**`w_smooth = w·s` / `inv_smooth = 1/s`** |
+| 10 | `Eth8/MiniMax-H3-ETH8` | 头 624 张量 | 12-02T19:52 | kohya flat / `alpha` 0-d / dim=alpha=128 ⇒ mul=1.0 |
+| 11 | HF `search=MiniMax-H3&sort=lastModified`（25 条） | 镜像 | 实时 | `Shiftedx` **3 仓 gated**（api 可列 173 件 22.85 GB / resolve 401）、`ComfyCloudModel`、`tomedonaku29`、`ZeyuLing`、`cemalgnlts` |
+| 12 | GitHub `minimax-h3 pushed:>2026-12-01`（126 条） | API | 实时 | `ZeroLu`(42★)、`fblissjr`(18★)、`supElement`(15★)、`hyukudan`(43★)、`tela` **102★** |
+| 13 | ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files` | 实时 | **31 项零变化**（4step_v1.0 1,383,677,888 / 8step_v1.2_768p 1,543,291,302） |
+| 14 | 官方文档站 / 中文社区 | `vpipe.app` / `docs.vpipe.app` / 掘金 / 知乎 / B站 | 实时 | **`vpipe.app`、`docs.vpipe.app` 全 000（首次）**；掘金 200 无增量；知乎 403；**B站 200**（上轮 412） |
+| 15 | 本机源码 + 构建产物 + 安装版 | 行号回核 14 处 + `strings` | 本地 | `resolve_nvfp4_` / `is_aux_name` / `scan()` / `load_block_` / `affine_dequant.metal`；**`nvfp4_dequant`：源码 3 处、安装版 0 处** |
+
+### 本机两时钟口径（第 57 轮起）
+
+- **代码侧**：距末次 commit 的**小时数** —— 本轮 **11.7 h**（`pushed_at` + `committer.date` + `sha` 三读齐）。
+- **issue 侧**：距最近 `updated_at` 的**天数** —— 本轮 **25 日**。
+- **不要混写成一个「静默 N 日」**（K436）。
