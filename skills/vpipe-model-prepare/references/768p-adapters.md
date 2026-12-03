@@ -1442,3 +1442,56 @@ if (ci == nullptr || ci->shape.size() != 5) {
 
 ⇒ 跨实现的 768p 跑分对账前，必须确认：① 对方短边是 768 还是 2048；② 对方用的是不是同一套 DiT（AX8860 的 Ref2V 就是独立权重）。
 ⇒ AX8860 的参考数字（**不可与本机对账**，仅作量级参照）：768p 5s（1344×768 / 124f / 4 步）t2v **520 s**（去噪 478 + 解码 41，NPU 峰值 **39.0 GiB**）；480p 3s t2v 67 s / 5s 126 s；ref2video 1 张参考图 575 s（768p）/ 102 s（480p 3s）。
+
+---
+
+## 2026-12-04 00:30 · 第 59 轮：v1.2 的逐模块 alpha 字节实证 + 取舍规则（来源：ModelScope `lightx2v/Minimax-h3-Turbo`，HTTP Range 读头与标量）
+
+### alpha 实值（首次切片读，此前 K270 是推断）
+
+`minimax_h3_fl2v_turbo_8step_v1.2_768p_bf16.safetensors`（1,543,291,302 B / 1,089 张量 / header 134,856 B）的 **363 个 `.alpha` 全是 0-d BF16（`shape []`，2 B）**，共 726 B：
+
+| 位置 | 绝对偏移 | 原始 2 字节 | BF16 → f32 | 对应 rank | alpha/rank |
+|---|---|---|---|---|---|
+| `norm_out.linear.alpha` | 134,864 | `80 41` | **16.0** | 16 | 1.0 |
+| `transformer_blocks.N.adaln_proj.linear.alpha`（50 个） | 例 53,780,202 | `80 41` | **16.0** | 16 | 1.0 |
+| `transformer_blocks.N.attn.to_q.alpha` 等 | 例 63,385,328 | `00 43` | **128.0** | 128 | 1.0 |
+| `token_refiner.refiner_blocks.N.attn.to_q.alpha` | 例 6,987,478 | `00 43` | **128.0** | 128 | 1.0 |
+
+⇒ **全部 363 个模块 `mul = 1.0`**。
+
+### 读法（务必照此，别手写字节序）
+
+```python
+raw = b"\x80\x41"                      # 文件里两个字节
+u   = struct.unpack("<H", raw)[0]      # 0x4180  ← 宿主序
+val = struct.unpack("<f", struct.pack("<I", u << 16))[0]   # 16.0
+```
+**反例（会得到 −1.0）**：把 `raw` 当成大端 `0x8041` 再左移 16 位。`0x8041` 作为 BF16 **确实是 −1.0**，所以「解出一个合理负数」完全不会报错 —— 第 59 轮据此写出过一整节错误结论。
+
+### 取舍规则（本机已实现，不是待定）
+
+`generative-models/shared/runtime-lora.cc:445-452`：
+
+```cpp
+if (const auto* al = _w->info(key + ".alpha")) {   // 逐模块优先
+  scalar_f32(*_w, key + ".alpha", al, _mc, &v);
+  *mul = v / (float)*rank;
+} else if (_meta_alpha > 0.0f) {                   // metadata 只兜底
+  *mul = _meta_alpha / (float)*rank;
+}
+```
+
+- v1.2：363 个模块全有 `.alpha` ⇒ `__metadata__.alpha="128"` **完全不参与**。
+- v1.0 / v1.1：**0 个 `.alpha`** ⇒ 走 metadata，`8/128 = 0.0625`（与 comfy 变体头里的 `training_scale: "0.0625"` 逐字吻合，可作为「读路径没走偏」的交叉校验）。
+- ⚠️ **若优先级反过来**：51 个 AdaLN 模块会以 `128/16 = 8×` 叠加、312 个以 `1×` ⇒ 只有 AdaLN 被放大，**看不出错、调制被压坏**。
+
+### 换槽体检从六项扩到七项
+
+原六项（alpha 五态 / rank / 逐模块 alpha / dtype / 拼写是否混合 / metadata 自由文本）之外加：
+
+7. **`.alpha` 与 `__metadata__.alpha` 是否同时存在**，若同时存在则**逐模块胜**（本机行为），并据此判断「换过去会不会改变强度」。
+
+### v1.2 ≠ v1.0（同构只是「挂得上」）
+
+`+465` 张量 / `+159,560,406 B` + header `+53,088` = **159,613,494**（= 文件体积差）。但 **624 个共有张量尺寸分毫不动、内容全换**：`transformer_blocks.10.attn.to_q.lora_A.default.weight`（`[128,5376]`，1,376,256 B）逐位相同率 **0.104%**、符号相关 **−0.0023**、差 RMS **1.43×** 原 RMS。⇒ **换槽 A/B 前必须做一次「共有张量内容抽样」（1.3 MB 足够）**，否则换槽换来的是另一个模型。

@@ -878,3 +878,41 @@ xs = x2d[m0:m1].float() * inv_smooth                     # 推理：激活乘 1/
 - **P131（新，★★★ 高，零下载 ≈8 行）**：`is_aux_name` / `resolve()` 加两条具名拒 —— ① `<layer>.payload` 而无 `.weight` ⇒ 「NVFP4 stored as `payload/scale/scale2` (axdiffusion); this build reads `weight/weight_scale/weight_scale_2`」；② `<layer>.zeropoint` / `.w_scale2_*` ⇒ 「zero-pointed NVFP4 is not read」。**与 P124 / P111 合并成一次提交**。
 - **P132（新，★★ 中，零下载 ≈30 行）**：`resolve_nvfp4_:245` 的 `dtype != "F8_E4M3"` 放宽到接受 `U8`（按 E4M3 位模式）。**必须在 P131 之后**，否则先去读不存在的 `payload` 路。
 - **P133（新，★★ 低，零下载 ≈20 行）**：`:685-696` 处，件内有 `blocks` 且 `shape.size()==5` 且 `shape[1]==层数` 时**具名拒「per-layer AdaLN tables are not read」**，与通用维度错区分。
+---
+
+## 2026-12-04 00:30 · 第 59 轮：sfumato NVFP4 12-03 重推件（新头）+ alpha 合理性缺口
+
+### sfumato NVFP4 已换件（K457，纠正上一轮「未重导、只改名」）
+
+`sfumato-ai/MiniMax-H3-NVFP4`，12-03T11:53 重推：
+
+| 文件 | 体积（B） | 旧值（12-02） |
+|---|---|---|
+| `dit/minimax-h3-fl2va-nvfp4.safetensors` | 12,830,127,120 | 12,531,886,680 |
+| `dit/minimax-h3-image-nvfp4.safetensors` | 12,838,952,920 | — |
+| `dit/minimax-h3-ref2va-nvfp4.safetensors` | 12,827,374,648 | 12,531,886,680 |
+
+ref2va 头（195,760 B）：**1,532 张量 / 50 块（0–49）/ 全部 `model.diffusion_model.` 前缀**（旧 INT4 是裸 `blocks.`）。每量化线性 **7 键**：
+
+```
+blocks.N.attn.qkv_proj.weight          U8      [21504, 2688]
+blocks.N.attn.qkv_proj.weight_scale    F8_E4M3 [21504, 336]     ← K = 2*2688 = 5376, 5376/336 = 16
+blocks.N.attn.qkv_proj.weight_scale_2  F32     [1]
+blocks.N.attn.qkv_proj.smooth_scale    BF16    [5376]           ← 本机不认（K434）
+blocks.N.attn.qkv_proj.lora_down       BF16    [32, 5376]        ← 本机当用户 LoRA，会双重计数
+blocks.N.attn.qkv_proj.lora_up         BF16    [21504, 32]
+```
+
+`__metadata__`（11 键）：`format=nvfp4` / `self_contained=true` / `block_size=16` / `scale_dtype=F8_E4M3` / `hadamard=none` / `svd_rank=32` / `calibration=hessian_nvfp4_schur_r32` / `cache_tag=h3_nvfp4_hsvd_r32_v3|hadamard=none|v4|blk=16|svd_rank=32|…` / `weight_scale_search=awq_4over6` / `act_scales=h3-act-scales.safetensors`。
+
+★ **`adaln_t_table F32[1025,8]` 与 `adaln_proj.linear.weight BF16[96768,8]`（`.bias F16[96768]`）同时存在** ⇒ 8 宽曲线表 + 完整 AdaLN 双份；本机 8 宽闸能过。`token_refiner` 6 块保持 BF16 未量化。
+
+⇒ **本机失败位：从 K434 的「丢一个分量」变成「丢两个」**（`smooth_scale` + `lora_up/down` 都不认）。**且 `lora_*` 会被 `runtime-lora.cc` 的自动发现当成用户 LoRA**，与「量化组成件」语义冲突（同 K363）。
+
+### alpha 合理性缺口（K458，预防性）
+
+`runtime-lora.cc:433-454` + `scalar_f32:48-76`：对 `F32/F16/BF16/I64` 一律接受，**没有 `v>0` / `v<=rank` / `|v/rank|<=1` 任何断言**。⇒ `alpha=0`（分支消失）、负数（反向叠加）、`≫rank`（爆炸）都**照常加载、只记 `modules=N`**。第 59 轮**未在真实件上观测到**，纯源码登记。
+
+### 判活新口径（K459）
+
+`commits[0].sha` 变了 **≠ H3 变了**。12-03 的 `fa556eb8`（828 行 / 17 文件）全文 `grep -i h3` = **0**（GGUF mmproj + DeepSeek 草稿头）。⇒ 每轮判活要三问：① `pushed_at` 距现在几小时；② `commits[0]` 是否触及 H3；③ issue 侧距最近 `updated_at` 几天。
