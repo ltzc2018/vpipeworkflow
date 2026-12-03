@@ -8955,3 +8955,63 @@ vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / rel
 4. **本机的换槽规则一直只在源码里**：逐模块 `.alpha` 赢、metadata 兜底；反过来会让 51 个 AdaLN 模块放大 8 倍。⇒ **P135 把它写进日志与体检单**。
 5. **我自己的错误是最有价值的一条**：**「能解出一个自洽的负数」不是正确性信号**；四个样本同向错会让内部一致性检查全部通过。
 6. **上游 21.6 h 零 H3 提交**（`fa556eb8` 是 GGUF mmproj / DeepSeek 草稿头）、**issue 第 26 日**、**release 落后 34 天**；**无实验**；新增 **P134 / P135 / P136**。
+
+### 18.60 2026-12-04 02:30 —— 第 60 轮：★★★「版本号 +1」在 4-step LoRA 线上有三种含义（微调 0.921 / 重训 0.006 / 重导 −0.0003）＋ ★★★ K455 的 metadata 兜底分支落到真实件（4-step 全系 0 个 `.alpha`，mul=1/16）＋ ★★★ PRISM int8 是 convrot-256 契约「全符合」第 2 例（四键 vs sfumato 七键）＋ ★★ Tenstorrent QuietBox 2 首份非 Apple 实测且 ref2va 9/3/3/12 与本机 docs 逐字同
+
+#### 18.60.1 检索范围（02:30–02:55，约 25 min）
+
+| # | 目标 | 手段 | 结果 |
+|---|---|---|---|
+| 1 | `tgo-app-dev/vpipe` 四 API | `commits?per_page=5` / `releases` / `issues?state=open` / repo | HEAD **`fa556eb8`**（12-03T02:55:06Z）⇒ 距 02:30 **22.7 h**；`pushed_at` 12-03T03:46:49Z；release **v0.1.110**（11-01T11:12:27Z）⇒ **33 天**；open issue **14**（`updated_at` 与第 59 轮逐字同）；open PR **0** |
+| 2 | `lightx2v/Minimax-h3-Turbo` 全表 | ModelScope `repo/files?Recursive=true&PageSize=300` | **31 项**；v1.3 仅 2 件（4step bf16 1,383,677,808 / 4step comfyui 1,956,193,000）；`CommittedDate` 换算：4step v1.2 = 09-04，v1.3 = 10-20，8step v1.2 = 11-12 |
+| 3 | **4-step 四版 header** | ModelScope `resolve` + Range（两段式） | 四版均 `hlen = 81,768`；**624 张量 / 0 个 `.alpha` / rank 全 128**；`metadata.alpha` v1.0 **128** / v1.1 **128** / v1.2 **8** / v1.3 **8** |
+| 4 | **4-step 四版 header 语义比对** | Python `json.dumps(sort_keys=True)` | v1.0 == v1.1 **True**；v1.1 == v1.2 **False**；**v1.2 == v1.3 True**（字节不同：首个差异 offset 18，`__metadata__` 键序）|
+| 5 | **同名张量逐版内容** | Range ×8（两版 × 两 tensor，各 1,376,256 B） | `blocks.0.attn.to_q.lora_A`：**1.0↔1.1 0.92070 / 1.1↔1.2 0.00564 / 1.2↔1.3 −0.00033**；`blocks.49.attn.to_out.0.lora_A`：1.0↔1.1 0.99693 / 1.1↔1.2 0.00246 / 1.2↔1.3 0.01180 |
+| 6 | **8-step 三版 header** | ModelScope Range ×3 | v1.0 / v1.1 = 624 张量 / 0 alpha / `alpha:"8"`；**v1.2 = 1,089 张量 / 363 alpha / `alpha:"128"`**（`hlen` 134,856）|
+| 7 | `xubaijin/…PRISM_int8` 头 | `hf-mirror.com` Range | 20,285,875,632 B / **948 张量** / 头 97,480 / `{format:pt, pruned:"curve_rank8"}`；50 块 + refiner **2** 块；208 个 I8 线性每层 4 键 |
+| 8 | PRISM `comfy_quant` 原文 | Range 72 B（`8+hlen+off`） | `{"format": "int8_tensorwise", "convrot": true, "convrot_groupsize": 256}` |
+| 9 | `yunsooJ/minimax-h3-tenstorrent-qb2-opt` | README + ANALYSIS.md + `configs/` 清单 | 4×Blackhole / 128 GB；warm 48.89 s、243f 138.39 s、ref2va 9/3/3/12；否决 D1/D2 |
+| 10 | `xubaijin` 附带的 upscaler | Range | `latent_upscaler_3d_conv_v1_bf16` 690,592,992 B / 322 张量 / 全 BF16（v2 fp16 为 690,592,736 B）|
+
+#### 18.60.2 新增知识（K461–K466）
+
+| 编号 | 等级 | 结论 |
+|---|---|---|
+| **K461** | ★★★ | 4-step 四版同名张量相关 **0.921 / 0.006 / −0.0003**；v1.2 与 v1.3 header **语义相等**（`sort_keys` dump 逐字同），体积同 1,383,677,808、ETag 不同 ⇒ **v1.3 = v1.2 重导**。「版本号 +1」在本族有三种含义：微调 / 重训 / 重导 |
+| **K462** | ★★★ | 4-step 全系 **0 个 `.alpha`** ⇒ 走 `runtime-lora.cc:450-451` 的 `else if (_meta_alpha>0)`：`128/128 = 1.0`（v1.0/v1.1）、`8/128 = 1/16`（v1.2/v1.3）。8-step v1.2 走 `if (.alpha)`（mul 1.0）⇒ **同一 if/else 两侧各有实件** |
+| **K463** | ★★★ | PRISM int8：`format_named_("int8_tensorwise") → kI8`、`convrot_group_ok(256)` 真（4 的幂、ctz=8 偶）、`scale F32[N,1]` 走 per-row、`n_refiner = 2` 与件一致 ⇒ **本机三道判据全过**。与 sfumato 七键 `nvfp4` **互斥命名族** |
+| **K464** | ★★ | Tenstorrent QuietBox 2：warm 48.89 s / denoise 36.70 s / VAE 8.72 s / boot 101.3 s / 243f 138.39 s；`activation_dtype=bfloat8_b` +0.56 s、`trace_denoise` OOM 0.5 GB；ref2va 9/3/3/12 与本机 docs 逐字同 |
+| **K465** | ★ | 22.7 h 零 H3 提交 / issue 第 27 日 / release **33 天**（时刻差；上轮 34 为日期差 +1 口径）|
+| **K466** | ★ | upscaler v1 bf16（690,592,992 B / 322 张量）与 v2 fp16（690,592,736 B / 322 张量）同架构不同 dtype/版次；本机 `latent-upscale` 无栅栏 |
+
+#### 18.60.3 印证与冲突
+
+- **★★★ 冲突（K461 vs K151）**：K151「4 步全版本字节同构 ⇒ v1.3 可原槽 A/B」后半句错。名字/形状/偏移三层里只比了前两层，缺数值层。
+- **★★★ 印证（K462 → K455）**：`if (.alpha) … else if (_meta_alpha)` 两侧各有真实件，规则从「源码推断」升为「实件覆盖」。
+- **★★ 收窄（K463 vs K457）**：8-bit 有两条互斥命名族 —— ComfyUI `int8_tensorwise`（四键，本机全认）vs ModelOpt/SVDQuant `nvfp4`（七键，本机丢 `smooth_scale` 与 SVD 残差）。**量化账本按命名族分栏**。
+- **★ 印证（K464）**：9 图 / 3 视频 / 3 音频 / 共 12 在 `docs/MINIMAX-H3.md:850`、`stages/video-ref-encoder-stage.cc:111`、第三方移植 README 三处逐字一致 ⇒ 模型硬约束。
+
+#### 18.60.4 本轮实验
+
+**无实验，仅知识同步。** 9 个头 + 4 段 1.31 MB 权重切片 + 3 段 60 KB 尾部切片 + 1 段 72 B `comfy_quant`（全在 `/tmp`，比对完即弃）。**0 下载 / 0 生成 / 权重目录 0 写入**；磁盘 65 GiB 可用。P120（quantize 重跑改写源）**连续六轮搁置 ⇒ 本轮明写降级**为「有完整 90 min 窗的槽位首选」，不再挂「下轮必做」。
+
+#### 18.60.5 技能包脚本修改
+
+**无脚本改动**（时间预算优先给最小闭环）。知识已落 `vpipe-daily-knowledge.md` 与本节；`vpipe-model-prepare/references/ecosystem-tracking.md` 待第 61 轮补入 K461–K463 的「版本号三分」判据与「量化命名族分栏」两条（本轮若追加须双向同步 lab 副本与安装版，超预算）。
+
+#### 18.60.6 踩坑与结论
+
+- **★★★ 坑①（新）** `json.loads` 相等的 header **字节不相等** ⇒ `sha256(header)` 会把 v1.2/v1.3 判成两件（四个哈希 `e0819519 / 631d9ea5 / cd0a09a1 / b08362d0` 全不同）。**header 先比语义（`sort_keys` dump），字节哈希只用于「物理同一件」**。
+- **★★ 坑②（新）** `convrot_groupsize: 512` 不合法：本机要 **4 的幂**（`fp8.h:178-183`，`ctz(g)%2==0`），不是 2 的幂；我判 256 时按「2 的幂」恰好对，属运气。
+- **★★ 坑③（新）** 尾部 tensor 偏移须 `8 + hlen + data_offsets`，直接按 `data_offsets` 取会 CloudFront **416**。与第 59 轮「头按 hlen 取」是同族两方向。
+- **★ 坑④（复现）** 同名张量四版 offset 全不同，各按自身 header 算。
+- **★ 坑⑤（新，口径）** 天数要写「时刻差」；日期差 +1 的口径会让人以为又过一天。
+
+**结论**
+
+1. **版本号不可信，内容可比。** 同一族 4-step 四版，相关分别是 0.921 / 0.006 / −0.0003 —— 三种截然不同的发布行为挤在三个 `+0.1` 里。⇒ 换槽 A/B 前必须做一次同名张量相关（1.3 MB 切片足够）。
+2. **K455 的规则两侧都落地了**，但方向性极强：4-step v1.2/v1.3 的 LoRA 强度只有 v1.0 的 **1/16**（metadata 兜底），而 8-step v1.2 是 **1.0**（逐模块）。任何「换版本」的 A/B 都同时改了强度。
+3. **量化件按命名族分栏**：同是 8-bit，`int8_tensorwise + convrot 256` 本机全认，`nvfp4` 七键丢两个分量。此前「按位宽记家族」的账本口径要改。
+4. **Tenstorrent 的 48.89 s 不可移植也不可对比**（4 芯片 128 GB），但它把 ref2va 的 9/3/3/12 与本机 docs 对上，证明那是模型约束。
+5. **本轮两个新坑都在「相等与位置」上**：语义相等 ≠ 字节相等；尾部位置必须加 header。这是本实验最易系统性出错的两处。
+6. **上游 22.7 h 零 H3 提交**、issue 第 27 日、release 33 天；**无实验**；新增 **P137 / P138**，**P120 降级**。
