@@ -4263,3 +4263,31 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 4. **Tenstorrent 的 48.9 s 不是本机的目标**：4 芯片 128 GB vs 24 GB 单机，口径不同；但它把 ref2va 的 **9/3/3/12** 上限与本机 docs 对上，证明那是模型约束。
 5. **本轮两个新坑都在「偏移与相等」上**：`sha256(header)` 判不出语义同一件；尾部 tensor 偏移必须加 `8+hlen`。⇒ 「相等」与「位置」是本实验最容易系统性出错的两处。
 6. **上游 22.7 h 零 H3 提交**、issue 第 27 日、release **33 天**（纠正 34）；**无实验**，新增 **P137 / P138**，**P120 降级**。
+
+---
+
+## 第 61 轮（2026-12-04 06:30 · ★★★ 上游 valtz `d3d7b76d`（111 文件、0 去重）把 H3 从「两分区各 144 GB」改成**四段共享下载**——TE **66.7 GB** / FL2VA **66.3 GB** / Ref2VA **66.3 GB** / VAE **11 GB**，catalog 实读 `inside` 声明共享件只下一份，跨仓印证第 56 轮 K425 的 pieces 三条记录 ＋ ★★★ 新增「**只写分区配置、零权重跑 prompt/Favor/Custom**」：`generate_at: asked` 把 DiT 下载推迟到实际生成那一刻（对 24 GB 本机「无下载知识同步」路线直接可借鉴）＋ ★★ sd.cpp **#2509**（12-03 open）社区独立诉求「32B TE 拖速、想要 4B/8B clipproj 让 HyperFlow H3 塞进 24 GB」印证本机 K189/K190 + P46 方向 ＋ ★★ sd.cpp **#2413**（12-03 closed by leejet "Supported"）FLF2V 首尾锚定曾「首帧被忽略、只跟尾帧」呼应本机 K350 ＋ ★ ComfyUI **#17988 spark-attn / #17989 slice reference / #17993 sequential window** 三条 H3 新 issue 全零去重（#17993 的 `carry_frames 17n+5` 与本机引导长度铁律逐字同，社区侧第 3 次独立命中）＋ ★ 上游 vpipe 代码线零 H3 提交（`fa556eb8` 非 H3）、release 落后 33 天、issue 第 27 日、**唯一活跃仓是 valtz 94★**）
+
+**检索窗口**：06:30–07:05（约 35 min）。**0 下载 / 0 生成 / 权重目录 0 写入**（可用 65 GiB）。`WebSearch` 连续第 **23** 轮未调用；全部走 GitHub API + ModelScope + hf-mirror（本轮返回非 JSON，按第 14.10 节降级不采信）+ 去重 grep。
+
+**来源清单**（17 项，完整 URL 见主报告 18.61.1）：vpipe repo/commit/release/issue 四 API + `fa556eb8` 全文 + `users/tgo-app-dev/repos` + **valtz commits/tree/raw catalog** + ModelScope Turbo + hf-mirror + ComfyUI 搜索/3 issue + sd.cpp 搜索/2 issue + 去重。
+
+**新增知识 K467–K472**：
+
+| 编号 | 级 | 内容 | 对既有结论影响 |
+|---|---|---|---|
+| **K467** | ★★★ | valtz `d3d7b76d` H3 四段共享下载：TE 66.7 / FL2VA 66.3 / Ref2VA 66.3 / VAE 11 GB；catalog 实读 `inside:[FL2VA@text_encoder, Ref2VA@text_encoder]`、`VAE only:[video_vae,audio_vae]` | **印证 K425**（vpipe 引擎侧 pieces 三条记录）从 UI catalog 侧给出实数体积；照抄须同改 K426 `remove_all` 连带删 |
+| **K468** | ★★★ | `generate_at: asked`（默认 release，stage valtz）—— 只写分区配置、零权重跑 prompt/Favor/Custom，DiT 下载推迟到生成时 | **模型记录与权重下载解耦第三种形态**；对本实验室零下载同步路线可借鉴 |
+| **K469** | ★★ | sd.cpp **#2509**（open，12-03）clipproj 小编码器诉求：32B TE 拖速、24GB 卡 offload、qwen3vl 8B 替代、iq3_xxs 损坏质量 | **印证 K189/K190 + P46**；⚠️ open 诉求非已落地，P46 保持待验 |
+| **K470** | ★★ | sd.cpp **#2413**（closed 12-03 "Supported"）FLF2V 双锚定退化：首帧被忽略、只跟尾帧（AMD 890M Vulkan 90f turbo 4 步） | **呼应 K350** 首尾锚定易错，复核须逐帧/相位相关 |
+| **K471** | ★ | ComfyUI **#17988/#17989/#17993**（created 11-25 / updated 12-03，0 去重）：spark-attn + comfy-kitchen PR#367；按 window 切参考视频；sequential window `sequential_steps` + `carry_frames 17n+5` | `carry_frames` 约束**逐字印证 `17n+5` 铁律**（社区第 3 次命中） |
+| **K472** | ★ | 判活：vpipe `pushed_at 12-03T03:46:49Z`（18.7 h）、HEAD `fa556eb8` 非 H3、release 落后 33 天、issue 第 27 日；**valtz 94★ pushed 12-03T03:57:58Z 才是唯一活跃仓** | **延续第 59 轮口径**：`commits[0].sha` 变了 ≠ H3 变了；补「主仓静默查 sister repo」 |
+
+**结论**
+
+1. **主仓静默不等于生态静默**：vpipe 主仓 18.7 h 零 H3 提交，真增量全在 sister repo `valtz` 的 `d3d7b76d`（111 文件）。`users/{owner}/repos` 每轮必查 —— 第 13.4 节纪律本轮第二次兑现。
+2. **「大提交」先按文件名过滤再看 diff**：111 文件里 90% 是 Swift UI / xcstrings（+4,661 本地化行），真正 H3 增量只有 `model-catalog.json` + `download-plan.cc` + `catalog.cc/model-store.cc` 几处。
+3. **四段共享下载跨仓双证**：K467（UI catalog 实数体积）与 K425（引擎 pieces 三条记录）同向；本机要照抄必须同时改 catalog 与 `model-remove`（K426 `remove_all` 会连带删共享件）。
+4. **`generate_at: asked` 是「配置先行、权重后置」**：让 24 GB 本机在无 66 GB DiT 时仍能编辑 prompt/Favor/Custom，是零下载路线的可借鉴设计。
+5. **区分 issue 诉求与已落地能力**：sd.cpp #2509 是 open feature request，只能写「社区诉求」，不可写「已支持 clipproj」。
+6. **无实验**，新增 **P139**（四段共享下载 + generate_at 本机可行性）；上游 release 落后 **33 天**、issue 第 **27 日**。

@@ -9015,3 +9015,72 @@ vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / rel
 4. **Tenstorrent 的 48.89 s 不可移植也不可对比**（4 芯片 128 GB），但它把 ref2va 的 9/3/3/12 与本机 docs 对上，证明那是模型约束。
 5. **本轮两个新坑都在「相等与位置」上**：语义相等 ≠ 字节相等；尾部位置必须加 header。这是本实验最易系统性出错的两处。
 6. **上游 22.7 h 零 H3 提交**、issue 第 27 日、release 33 天；**无实验**；新增 **P137 / P138**，**P120 降级**。
+
+---
+
+### 18.61 2026-12-04 06:30 —— 第 61 轮：★★★ 上游把 H3 从「两分区各 144 GB」改成**四段共享下载**（TE 66.7 / FL2VA 66.3 / Ref2VA 66.3 / VAE 11 GB，共享件只下一次）＋ ★★★ 新增「**只写分区配置、零权重跑 prompt**」能力（ENGINE 的 `generate_at: asked` 把 DiT 下载推迟到实际生成）＋ ★★ sd.cpp #2509 提出 **clipproj 小编码器**诉求（32B TE 拖速、24GB 卡 offload 到 CPU）＋ ★★ sd.cpp #2413 FLF2V 首尾锚定 bug（首帧被忽略、只跟尾帧，12-03 由 leejet 标 "Supported" 关闭）＋ ★ ComfyUI 三条 H3 新 issue 全零去重（spark-attn / slice reference / sequential window）＋ 上游 vpipe 代码线零 H3 提交
+
+**检索窗口**：06:30–07:05（约 35 min）。**0 下载 / 0 生成 / 权重目录 0 写入**（可用 65 GiB，>15 GiB 红线）。`WebSearch` 连续第 23 轮未调用；全部走 GitHub API（repo/commits/releases/issues + commit 全文 + git tree + raw）+ ModelScope API + hf-mirror（本轮回 `Expecting value` 非 JSON，按第 14.10 节降级不采信）+ 去重 grep。
+
+#### 18.61.1 本轮检索范围与来源清单
+
+| # | 源 | URL / 端点 | 日期 | 结论 |
+|---|---|---|---|---|
+| 1 | vpipe 仓库状态 | `api.github.com/repos/tgo-app-dev/vpipe` | pushed `2026-12-03T03:46:49Z`、stars **286**、open_issues **14** | 代码线零 H3 新提交 |
+| 2 | vpipe commits ×6 | `/commits?per_page=6` | HEAD `fa556eb8`（committer `12-03T02:55:06Z`） | 与第 59 轮逐字同，仍非 H3 |
+| 3 | `fa556eb8` 全文 | `/commits/fa556eb8` | 14 文件 | H3 文件 **0**、msg 含 h3 **false**（GGUF mmproj + DeepSeek 草稿头，第 59 轮已判） |
+| 4 | vpipe releases | `/releases?per_page=3` | `v0.1.110` 仍 `2026-11-01` | **落后 33 天**（与第 60 轮同） |
+| 5 | vpipe issues ×15 | `/issues?state=all&sort=updated` | #59/#58/#56/#55 仍 0 评论 | **第 27 日**无新动作；#57/#50/#47/#44/#3/#10 已 closed |
+| 6 | **tgo-app-dev 全部仓库** | `/users/tgo-app-dev/repos?per_page=100` | `valtz` **94★** pushed `12-03T03:57:58Z`、`vpipe` 286★ | **★ 本轮最高价值源**（第 13.4 节纪律兑现） |
+| 7 | **valtz commits ×6** | `/repos/tgo-app-dev/valtz/commits?per_page=6` | HEAD **`d3d7b76d`**（`12-03T03:30:30Z`） | **0 去重**（报告 0 处）；111 文件；标题含 "MiniMax H3 in four parts" |
+| 8 | **`d3d7b76d` commit 全文** | `/commits/d3d7b76d` | 111 文件 | H3 四段拆分 + 零权重 prompt + Valtz Server（MCP + 推理 provider） |
+| 9 | **valtz model-catalog.json** | `raw.githubusercontent.com/…/d3d7b76d/core/resources/model-catalog.json` | 同上 | 四段 `disk_gb` / `inside` / `shares` / `turbo-3step` / `refmod` 双模式 |
+| 10 | ModelScope Turbo | `/api/v1/models/lightx2v/Minimax-h3-Turbo/repo/files` | 31 项 / 26 safetensors | 与第 12.7 节逐字同，零变化 |
+| 11 | HF 镜像新仓 | `hf-mirror.com/api/models?search=MiniMax-H3&sort=lastModified` | 本轮返回非 JSON | **降级不采信**（第 14.10 节），不写「新仓」结论 |
+| 12 | ComfyUI 搜索 | `/search/issues?q=repo:Comfy-Org/ComfyUI+minimax+h3` | 501 命中 | #17988/#17989/#17993 三条 H3 新 issue，均 0 去重 |
+| 13 | ComfyUI issue 详情 ×2 | `/issues/17993`、`/issues/17989` | created 11-25 / updated 12-03 | sequential window / slice reference 细节 |
+| 14 | ComfyUI #17988 | `/issues/17988` | updated `12-03T22:02:08Z` | spark-attn method + comfy-kitchen PR #367 |
+| 15 | sd.cpp 搜索 | `/search/issues?q=repo:leejet/stable-diffusion.cpp+minimax+h3` | 145 命中 | #2509 / #2413 两条 0 去重 |
+| 16 | sd.cpp #2509 / #2413 + 评论 | `/issues/{2509,2413}` + `/2413/comments` | created 12-03 / 11-25 | clipproj 小编码器诉求；FLF2V 首尾锚定 bug closed by leejet "Supported" |
+| 17 | 去重 | `grep -ri` 两份报告 + daily-knowledge | — | `d3d7b76d` 0；`turbo-3step` 0；`2509`/`2413`/`FLF2V` 0；`spark-attn` 0；`共享下载` 0 |
+
+#### 18.61.2 新增知识（K467–K472）
+
+**K467（★★★）上游 valtz 把 H3 从「两分区各 144 GB」改成四段共享下载，且给本机留下可核对的 catalog 字节口径。** `d3d7b76d` 提交说明原文：「MiniMax H3's two partitions each carried the text encoder and the VAEs, 144 GB apiece. Four downloads now — the encoder (66.7 GB), FL2VA and Ref2VA (66.3 GB each), the VAEs (11 GB) — shared parts fetched once.」`model-catalog.json` 实读：`minimax-h3-text-encoder` `disk_gb 66.7`（`hf_path MiniMaxAI/MiniMax-H3`、`subdir text_encoder`、`inside: [FL2VA@text_encoder, Ref2VA@text_encoder]`）、`minimax-h3-fl2va` / `ref2va` 各 **66.3 GB**、`minimax-h3-vae` **11.0 GB**（`subdir FL2VA`、`only: [video_vae, audio_vae]`、`inside: [FL2VA, Ref2VA]`）。★ 与第 56 轮 **K425** 的「H3 分区拆 pieces 三条 catalog 记录、共享件只下一份」是**同一方向的落地**：K425 是 vpipe 仓 `493bea89` 的**引擎侧** pieces 记录，本条是 valtz 仓的**UI/catalog 侧**四段显式条目；两者体积互相印证（`text_encoder` 66.73 GB / `transformer` 66.28 GB ×2 / VAE 10.42 GB + 605 MB ≈ 11 GB）。⇒ 本机 SSoT 若照抄分片方案，必须同时改 catalog（四段记录）与 `model-remove`（第 56 轮 K426 的 `remove_all` 整目录删缺陷），否则删一段会连坐共享件。
+
+**K468（★★★）新增「只写分区配置、零权重跑 prompt / Favor / Custom」能力 —— DiT 下载被推迟到实际生成那一刻。** 同一提交原文：「With the encoder here a partition's configuration alone is written down, so prompts, Favor and Custom reach H3 with nothing downloaded, a clip running on a DiT given apart.」catalog 实读：`minimax-h3-fl2va` / `ref2va` 的 engine 块有 `options: [{key: "generate_at", type: "choice", choices: ["release", "asked"], default: "release", stage: "valtz"}]`（Ref2VA 同）。⇒ 这是**「模型记录」与「权重下载」解耦**的第三种形态：此前本机是「catalog 记录存在 = 权重必须已在本地」，`generate_at: asked` 让**配置先落库、DiT 按需拉**。★ 工程意义：24 GB 本机 66 GB DiT 无法常驻，此模式让 prompt 编辑/Favor 预设/自定义配方可在无 DiT 条件下工作 —— 对本实验室**「无下载知识同步」路线是直接可借鉴的设计**（本轮即零下载完成）。
+
+**K469（★★）sd.cpp #2509（12-03 open，0 去重）把「文本编码器是速度瓶颈」从本机实测推到社区共识。** 标题 `[Feature] clipproj support for minimax h3/hyperflow h3`；正文原文「The encoder is slow and the model speed is bounded by it … hyperflow h3 for example could be fully fit into a 24gb gpu with the encoder at not damaging model performance precision, instead of offloading disproportionate 32 billion parameter encoder on cpu (so could use qwen3vl 8b for example) or doing iq3_xxs damaged prompt」。★ 与本机 **K189/K190（ClipProj 4B 替 32B、15.7→4.5 GB）+ P46（本机 connector 四条契约全不符）** 同向 —— 外部独立诉求印证 P46 的价值，且这次点名 **HyperFlow H3**（本机 `hyperflow_flash` 已一等公民）而非只 FL2VA。⚠️ 这是 issue 诉求（open、1 评论、无实现），**不是已落地能力**，不可写成「sd.cpp 已支持」。
+
+**K470（★★）sd.cpp #2413（11-25 开、12-03 closed by leejet "Supported"，0 去重）：FLF2V 首尾锚定曾出现「首帧被忽略、只跟尾帧」。** 环境 `master-1106-532d2c1` / Vulkan / AMD 890M，640×352 / 90 帧 / turbo LoRA 4 步；`--init-img start.png --end-img end.png` 产出跟随 end frame。★ 与本机 **K350「参考生视频与首帧锚定互斥；商品要全程在场必须用首尾帧锚定」** 呼应 —— 社区运行时曾把双锚定退化成单锚定，正是本机纪律要防的失败形态；leejet 12-03 标 "Supported" 关闭，说明 sd.cpp 侧已修，但**本机不采信 sd.cpp 的实现口径**，只记「首尾双锚定是易错点」这一教训。
+
+**K471（★）ComfyUI 三条 H3 新 issue（均 0 去重，created 11-25 / updated 12-03）**：#17988 `Sparse attention: add spark-attn method`（updated `12-03T22:02:08Z`，需 comfy-kitchen PR #367，本仓 1 评论）；#17989 `Slice reference video in minimax context windows (CORE-761)`（把参考视频按 context window 切段而非每窗复用同一参考，用途之一是配合 open-h3-regenerate IC LoRA 做放大）；#17993 `Add sequential window sampling to MiniMax-H3 context window node (CORE-761)`（长视频时相邻窗早期选到不同构图 ⇒ 重叠处 ghosted cross-fade；新增 `sequential_steps` 默认 0 + `carry_frames` **17n+5** 默认 5，前 N 步逐窗串行采样、每窗借上一窗末 `carry_frames` 视频 + 全音频重叠，其余步联合融合）。★ **#17993 的 `carry_frames 17n+5` 与本机引导长度铁律 `17n+5` 逐字同**（第 8 节），是社区侧第三次独立命中；#17989 的「按窗切参考」与本机「参考视频 2–15 s、总时长 ≤15 s」是当前不同口径（社区在突破窗口限制），登记为观察项，不改本机结论。
+
+**K472（★）判活：上游 vpipe 代码线零 H3 新提交，`valtz` 才是本轮唯一活跃仓。** `pushed_at 12-03T03:46:49Z`（距检索约 **18.7 h**）、HEAD `fa556eb8`（committer `12-03T02:55:06Z`，14 文件、H3 文件 0、msg 含 h3 false，第 59 轮已判为 GGUF mmproj + DeepSeek 草稿头）；release 仍 `v0.1.110`（11-01，落后 **33 天**）；issue 第 **27 日**；**`valtz` 94★ pushed `12-03T03:57:58Z`、HEAD `d3d7b76d` 111 文件** 是本轮唯一新增。⇒ 延续第 59 轮口径「`commits[0].sha` 变了 ≠ H3 变了」，并补一条「**主仓静默时别只看主仓**：`users/{owner}/repos` 的 sister repo 才是增量来源」（第 13.4 节纪律本轮第二次兑现）。
+
+#### 18.61.3 与既有结论的印证 / 冲突
+
+- **印证 K425（第 56 轮）**：四段体积与 pieces 三条记录逐项吻合，且本轮从 UI catalog 侧给出 `disk_gb` 实数口径（66.7/66.3/66.3/11.0），**不是冲突而是跨仓双证**。
+- **印证 K189/K190 + P46**：sd.cpp #2509 从外部独立提出「32B TE 拖速、想要 4B/8B clipproj」，方向一致；⚠️ 不推翻「本机 connector 四契约不符」，P46 保持待验。
+- **印证 `17n+5` 铁律（第 8 节）**：ComfyUI #17993 的 `carry_frames` 默认值约束 `17n+5`，社区侧第三次命中。
+- **呼应 K350**：sd.cpp #2413 的双锚定退化实例，反向支持「首尾帧锚定要用相位相关/逐帧复核，不能只看日志」。
+- **无冲突**：本轮没有需要推翻的旧结论；HF 镜像端点本轮返回非 JSON，按第 14.10 节**降级不采信**，不写「新仓」结论。
+
+#### 18.61.4 本轮实验
+
+**无实验。** 理由：① 本轮增量全部是上游 catalog / 社区 issue 的**设计层信息**，无「可本地复现的新权重/新参数」落地到本机（本机源码树路径 `~/AI-Models/vpipe-workspace/repo/vpipe` 本轮核验已不存在，无法做字节级复核）；② 核心增量 K467/K468 若要做本地实验需先下载 66 GB DiT，磁盘虽 65 GiB 但**本机 24 GB 统一内存跑不动**（第 13.3 节「vpipe 有 / 本机装不下」判据）；③ 90 分钟硬预算下优先「报告 + 轮次 + sync」闭环。登记 **P139**（四段共享下载 + generate_at 配置先行的本机可行性）供后续评估。
+
+#### 18.61.5 对技能包 / 脚本 / 流水线的修改
+
+- `~/.workbuddy/skills/vpipe-model-prepare/references/model-registry.md`：追加 12-04 小节，记四段 catalog 体积/`inside`/`generate_at: asked` 三种形态。
+- `~/.workbuddy/skills/vpipe-model-prepare/references/disk-management.md`：追加「UI catalog 层四段共享 vs 引擎 pieces 三条记录」对照与 K426 `remove_all` 连带删除风险。
+- `~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md`：追加 sd.cpp #2509/#2413 + ComfyUI #17988/#17989/#17993 五条生态条目与日期。
+- 报告 / 台账 / 计划表三份按 SOP 第 5 节同步更新；轮次推进与 GitHub sync 见 18.61.6。
+
+#### 18.61.6 本轮踩的坑与结论
+
+1. **★★★ 判活不能只盯主仓**：vpipe 主仓 18.7 h 零 H3 提交，但 sister repo `valtz` 同夜 111 文件大提交才是真增量 —— `users/{owner}/repos` 每轮必查（第 13.4 节纪律第二次兑现）。
+2. **★★ 「输出片段数」不是「代码行数」**：`valtz` 111 文件中 90% 是 Swift UI / xcstrings（+4,661 行本地化），真正 H3 增量只有 `model-catalog.json` + `download-plan.cc` + `catalog.cc/model-store.cc` 几处 —— 大提交要先按文件名过滤再看 diff，别被行数吓住。
+3. **★ HF 镜像端点本轮返回非 JSON**：按第 14.10 节降级为「不采信」，不写不存在的「新仓」结论；ModelScope 端点正常，31/26 零变化。
+4. **★ 区分 issue 诉求与已落地能力**：sd.cpp #2509 是 open feature request（1 评论、无代码），只能写「社区诉求」，不能写「sd.cpp 已支持 clipproj」。
+5. **0 下载 / 0 生成**、磁盘 65 GiB 未动；新增 **P139**（四段共享下载 + generate_at 可行性）；**无实验**；轮次与同步状态见文末收尾。

@@ -183,3 +183,11 @@ du -sh models/* | sort -h                  # 谁最大
 
 **判据**：磁盘读数变化**小于预期回收量的 80%** → 一定还有东西在 `~/.Trash` 或某个缓存里，
 去 `~/.Trash` 查。
+
+---
+
+## 2026-12-04 · 共享件分段的删除连带风险（第 61 轮）
+
+- **UI catalog 层四段共享**（valtz `d3d7b76d`）：TE 66.7 + FL2VA 66.3 + Ref2VA 66.3 + VAE 11 GB，`inside`/`shares` 声明共享件只下一份；**引擎侧**是 pieces 三条记录（第 56 轮 K425）。两层口径互证。
+- **⚠️ 照抄的删除陷阱**：本机 `stages/model-remove-stage.cc:193` 仍是 `fs::remove_all(local_path)`，且 FL2VA/Ref2VA **已共 `local_dir`** ⇒ 删任一段会连带删共享件、甚至另一分区全部权重（K426）。共享分段必须配套「按记录 pin 的 files 删 + `fs::equivalent` 跳同 inode」（上游 `record_repo_dir`）。
+- **`generate_at: asked`**：配置先落库、DiT 按需下载 —— 对 24 GB 本机是**省盘的合法形态**，不是「模型没装全」。

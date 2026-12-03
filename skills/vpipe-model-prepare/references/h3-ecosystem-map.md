@@ -1300,3 +1300,11 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
 - `rogerwu188/qingshan-short-drama-production-line` 8★（短剧全流程）
 - `hyukudan/strix-halo-engine-lab` 43★（AMD Strix Halo / USB4 双节点，已扩到 NVIDIA RTX）
 - `sfumato-ai/tela` **102★**，v0.3.1（12-02T10:13）仍日更
+---
+
+## 2026-12-04 生态增量（第 61 轮）
+
+- **valtz `d3d7b76d`**（12-03T03:30Z，111 文件，94★）：H3 四段共享下载 + `generate_at: asked` 配置先行 + Valtz Server（MCP `/mcp` + OpenAI Chat Completions/Responses、Anthropic Messages 推理 provider）。**判活提醒**：主仓 vpipe 静默时 sister repo 才是增量源（`users/{owner}/repos` 必查）。
+- **sd.cpp #2509**（12-03 open）：社区诉求「clipproj 小编码器替 32B TE，让 HyperFlow H3 塞进 24 GB」——印证本机 K189/K190 + P46 方向；⚠️ open 诉求非已落地。
+- **sd.cpp #2413**（11-25 开、12-03 closed by leejet "Supported"）：FLF2V `--init-img`+`--end-img` 曾首帧锚定被忽略、只跟尾帧 —— 首尾双锚定易错，复核须逐帧/相位相关（呼应 K350）。
+- **ComfyUI #17988**（spark-attn，需 comfy-kitchen PR #367）、**#17989**（按 context window 切参考视频，配 open-h3-regenerate IC LoRA 放大）、**#17993**（MiniMax-H3 context window 顺序采样：`sequential_steps` + `carry_frames` **17n+5**，解决相邻窗重叠 ghosted cross-fade）—— 三条均 created 11-25 / updated 12-03，0 去重；#17993 的 `17n+5` 与本机引导长度铁律逐字同。

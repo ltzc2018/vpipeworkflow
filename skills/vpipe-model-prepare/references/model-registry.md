@@ -194,3 +194,18 @@ $VPIPE --list-pipelines | head -50        # 列出可用流水线
 | `MiniMaxH3DiTModel` | 官方 H3-Image | ✅ |
 | `MiniMaxH3PrunedTransformer3DModel` | `ibyteohdear` pruned 件（第 42 轮 K320） | ❌ |
 | （diffusers 单文件无 `_class_name`，改读 `image_model == "minimax_h3"`） | Comfy-Org 单件 | ✅ |
+
+---
+
+## 2026-12-04 更新（第 61 轮 · 来源：valtz `d3d7b76d` model-catalog.json，12-03T03:30Z）
+
+**H3 从「两分区各 144 GB」改为四段共享下载**（上游 UI catalog 侧；引擎侧 pieces 三条记录见第 56 轮 K425）：
+
+| 记录 id | 体积 | hf_path / subdir | 共享声明 |
+|---|---|---|---|
+| `minimax-h3-text-encoder` | **66.7 GB** | `MiniMaxAI/MiniMax-H3` / `text_encoder` | `inside: [FL2VA@text_encoder, Ref2VA@text_encoder]` |
+| `minimax-h3-fl2va` | **66.3 GB** | 同上 FL2VA 分区 | 共享 TE + VAE |
+| `minimax-h3-ref2va` | **66.3 GB** | 同上 Ref2VA 分区 | 共享 TE + VAE |
+| `minimax-h3-vae` | **11.0 GB** | `subdir FL2VA`, `only:[video_vae,audio_vae]` | `inside: [FL2VA, Ref2VA]` |
+
+**三种「模型记录 ↔ 权重」形态**：① 整分区下载（旧，各带 TE+VAE = 144 GB×2）；② pieces 三条记录共享件只下一份（引擎侧）；③ **`generate_at: asked`**（默认 `release`，stage `valtz`）：**只写分区配置、零权重跑 prompt/Favor/Custom，DiT 下载推迟到生成时**。24 GB 本机 66 GB DiT 无法常驻 ⇒ 配置先行可直接用于「无下载知识同步」。⚠️ 本机若照抄，`model-remove` 的 `fs::remove_all` 会连带删共享件（K426），必须先改按记录 pin 的 files 删。
