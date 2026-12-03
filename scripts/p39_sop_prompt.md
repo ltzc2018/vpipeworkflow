@@ -4,6 +4,7 @@
 
 ## 硬性纪律
 - 硬超时 90 分钟。顺序压缩：检索（≤35 min）→ 固化（≤20 min）→ GitHub 同步（≤15 min）。优先「两份报告更新 + 轮次推进 + nightly_sync.sh 跑完」最小闭环；宁可不跑实验。
+- **★★★ 收尾两步（第 5 步 sync + 第 6 步 release）是本任务的存在意义，绝不可省略**。2026-12-02/03 实测 4/8 槽 attempt 1 在「检索固化完成后」直接结束、漏跑 sync/release，浪费 30 分钟重试。自我约束：**检索+固化开始后就要倒计时；一旦开始写报告（第 3 步），写完立即执行第 5 步 sync，不买不删不展开任何新检索**。宁可报告写得短，不可少了 sync/release——没有 sync 的轮次=白跑。
 - 本轮运行锁已由外层执行器通过 `nightly_guard.sh check` 建立。**不要重复执行 check/force**。
 - ⚠️ **禁止手工改 `.auto-round-state.json` / `.auto-round.lock`**。轮次推进只能通过 `nightly_guard.sh release <R> "<时间>"`，且必须在 nightly_sync.sh 成功之后执行。
 
@@ -40,11 +41,12 @@
 ## 第 4 步：实验验证（有条件）
 仅当搜到可本地复现的新能力 / 看板有高优先级待验 / 上轮需复跑，且预计总耗时 <75 分钟时才跑，否则写明「本轮无实验，仅知识同步」。纪律：≤1 实验、串行、磁盘 ≥15 GiB、固定 seed、后台用 setsid + .done 幂等。默认不跑（时间预算留给最小闭环）。
 
-## 第 5 步：GitHub 同步（结束前必做）
+## 第 5 步：GitHub 同步（结束前必做，★★★ 不可省略）
 直接跑（**不要自己 clone**，212 MB 会被 SIGTERM）：
 ```bash
 bash scripts/nightly_sync.sh __ROUND__ "__TS__" "<本轮摘要>"
 ```
+**时间红线：从任务开始算，若已过 55 分钟仍未 sync，立即放下手头一切事先跑本步**（sync 只需 2-3 分钟，release 1 分钟；宁可检索不全，不可没有 sync）。
 脚本自动增量 pull → 复制 skills/scripts/pipelines/docs-reports（含 p39_*）→ 真人素材防火墙 → commit → push origin main（**必须 SSH**）。真人素材（refs-real/、*real-photo*）一律不推。失败看 `logs/nightly-sync-r__ROUND__.log`。
 
 ## 第 6 步：release（sync 成功后才做）
