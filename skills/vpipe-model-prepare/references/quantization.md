@@ -916,3 +916,72 @@ blocks.N.attn.qkv_proj.lora_up         BF16    [21504, 32]
 ### 判活新口径（K459）
 
 `commits[0].sha` 变了 **≠ H3 变了**。12-03 的 `fa556eb8`（828 行 / 17 文件）全文 `grep -i h3` = **0**（GGUF mmproj + DeepSeek 草稿头）。⇒ 每轮判活要三问：① `pushed_at` 距现在几小时；② `commits[0]` 是否触及 H3；③ issue 侧距最近 `updated_at` 几天。
+
+## 2026-12-05 04:30 · 第 64 轮：Video VAE 的「半量化」与「按名剔除后落默认族」
+
+### 半量化件（K485）
+
+`Comfy-Org/MiniMax-H3:vae/minimax_h3_video_vae_int8_convrot.safetensors` = **2,811,065,184 B**（头 99,512 B）/ 850 张量：
+
+| 前缀 | 张量数 | dtype 构成 |
+|---|---|---|
+| `decoder` | 728 | **I8 144** + **U8 `*.comfy_quant` 144** + F32 440 |
+| `encoder` | 116 | **F32 83 + F16 33，I8 = 0** |
+| `post_quant_conv` / `quant_conv` | 2 / 2 | F32 |
+| `latents_mean` / `latents_std` | 1 / 1 | F32 |
+
+`comfy_quant` 72 B 载荷实读：`{"format": "int8_tensorwise", "convrot": true, "convrot_groupsize": 256}`（与 K457 PRISM 的 DiT 侧完全同族）。
+`__metadata__.minimax_h3_video_vae`（2,013 B）：`latents_mean` / `latents_std` / `vae_clip_length` / `vae_token_drop` / `source_config.z_channels = 24`。
+
+⇒ **量化只落在解码器**（每帧热点），**编码器保留全精度**（ref 路径只用一次）。跨实现印证 tela PR#46 正文 "bundles full F16/F32 encoder weights"。
+⇒ 本机读它的障碍在 decoder：`metal-minimax-h3-video-vae.cc` 内 `grep convrot|int8|I8` = **0**，即该加载器不做量化分流（而 DiT 侧 convrot-256 已验通）。
+
+### 「按名剔除」→「默认族」（K486）
+
+```
+comfy-checkpoint.cc:122  unsupported_quant()  // 名单: int8_convrot fp8_scaled fp8_e4m3 fp8_e5m2 nvfp4 int4 gguf
+comfy-checkpoint.cc:154  best_component_()    // 命中即 continue
+comfy-checkpoint.cc:234  resolve_component()  // 命中即跳过；但「显式给文件路径」时接受
+```
+`stages/model-detect.cc:1405-1463 builtin_vae_family()` 判定链：
+1. `resolve_component(vae_dir,"vae","minimax_h3_video_vae",{"video_vae"})` 非空 → `minimax-h3`
+2. 否则读 `config.json._class_name`
+3. 否则探 Wan 原生 `.pth`（`MetalWanVae::config_for_native_checkpoint`）
+4. 否则 `resolve_component_in(单文件)` → `minimax-h3`
+5. **否则 `return "krea2"`（Qwen-Image VAE）**
+
+⇒ 「目录里一个候选都没有」与「候选全是量化件被剔除」**返回同一个默认族**。
+⇒ 本机现状安全：`stages/model-catalog.cc:2513/2579` 两条记录都钉 `vae/minimax_h3_video_vae_fp16.safetensors`（5,207,808,496 B），自动挑选永远有 fp16 可选。
+⇒ 纪律表述：「本机不支持 int8_convrot」是**错的**；正确是「**目录自动挑选不支持，显式给路径支持**」。
+
+### 可近似的收益对比（供磁盘/内存规划）
+
+| 件 | 体积 | 相对 fp16 |
+|---|---|---|
+| `video_vae_fp16` | 5,207,808,496 B | — |
+| `video_vae_int8_convrot` | 2,811,065,184 B | **−46%** |
+| `sol_vae_fp16` | 3,596,335,728 B | — |
+| `sol_vae_int8_convrot` | 1,988,306,504 B | −45% |
+
+## K494 / K498 · 2026-12-05 —— 量化失效分三层（文件层 → 执行层 → 后端层）
+
+量化件出问题时，**按层排查，不要一上来怀疑权重**。三层各有一个真实案例：
+
+| 层 | 失效形态 | 真实案例 | 症状 |
+|---|---|---|---|
+| **文件层** | 张量只量化了一半（decoder 量化、encoder 留 F16/F32，或某模块整个缺 I8） | `minimax_h3_video_vae_int8_convrot`：decoder 144 I8 + 144 `comfy_quant` convrot-256 + 440 F32；**encoder 116 张量 I8 计数 = 0**（K485） | 能装、能跑、解码正常，但**显存/速度不如标称**，编码路径可能根本没用上 int8 |
+| **执行层** | 声明传了 ops，实际若干层仍走模块级 `disable_weight_init`；某个子模块（`EncoderFCN3D`）不在 `operations` 内；`__init__` 不转发 `operations` | ComfyUI **#18060**（`comfy/ldm/minimax/vae.py`，2026-11-30 open PR，3 回复） | **不报错、只降速或数值漂移**。最隐蔽的一层 |
+| **后端层** | INT8 kernel 对该 shape 不存在 ⇒ 静默 fallback 到 f16 | sd.cpp **#2524**（2026-12-04T17:17 合）：「restrict INT8 dot fallback to unsupported BLAS calls」 | 「开了 i8_gemm 但实测没变快」，且日志无任何线索 |
+
+**排查顺序（固定）**：
+1. **文件层**：读 safetensors header，逐模块统计 dtype 计数。判据是「**标称量化的模块 I8 计数 > 0**」，不是「文件里有 I8」。
+2. **执行层**：问「这一层的 ops 是谁传的」。若一个模块的构造函数从全局 ops 取值而不接收参数 ⇒ 它逃逸了。
+3. **后端层**：查 kernel 名存在性（`strings` 已装 dylib），再查 shape 支持表；确认 fallback 是否打日志（本机 **P144** 待办）。
+
+**本机对照**：
+- `grep -ri EncoderFCN3D` = **0**；H3 VAE 是单一 `metal-*` 路径 ⇒ 本机无「模块级 ops 覆盖」这一形态，但**有同类的「按名剔除退化到默认族」**（`unsupported_quant` → `resolve_component` 空 → `builtin_vae_family` 落 `krea2`，K477/P141）。
+- 本机 int8 GEMM 对不支持 shape 的 fallback 是否有日志：**未核实**（P144）。
+
+⚠️ 三条都是「**声明与执行不一致**」，不是「权重坏了」。⇒ 换量化件无效时，先问「是哪一层没生效」。
+
+来源：ComfyUI PR #18060 / sd.cpp #2524 / 本机 header 实读（2026-12-05）。

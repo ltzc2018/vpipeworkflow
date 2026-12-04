@@ -4314,3 +4314,181 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 3. **今晚任务由交互会话补跑落地**（本条即第 62 轮产物），保证「修复后能正常执行」。
 4. **上游第 2 天静默**（HEAD `fa556eb8` 12-03），release 落后 34 天、issue 第 28 日。
 5. **无实验**（0 下载，符合零下载同步路线）。
+
+## 第 63 轮（2026-12-05 02:30 · ★★★ ClipProj v3 **六件套**逐件实读：`W F16[2560,5120]` + `mean_in/std_in F16[d_in]` + `mean_out/std_out/sink_out F16[5120]`，**与本机 connector 的 6 个键名零交集**（本机 `input_mean/input_std/proj.weight/output_mean/output_std/sink_embedding`）＋ ★★★ 真正拦路的是 **F16 dtype 硬闸**（`minimax-h3-text-encoder.cc:667` `ti->dtype != "F32"` 直接 return `{}` → 6 个全空 → `load` 返回 nullptr），**不是键名**——这是 P46 的第 5 个失败位，前 4 个（键名/形状/尺寸/多条 tap 求交）都没轮到 ＋ ★★ v3-mlp 的 `mlp_hidden = 32768`（8B 为 d_in 的 **8 倍**、4B 为 **12.8 倍**），且 `mlp.0.weight [32768,d_in]` + `mlp.2.weight [5120,32768]` 本机无此路径 ＋ ★★ tela v0.4.5 把 Video VAE 的 **Voronoi TileShare 硬切**换成 `blend_tiles_2d` 像素域羽化（PSNR 45.0→57.5 dB、SSIM 0.9985），**本机 `grep voronoi` = 0**，但本机 `stitch_tile_` 用的是**线性 ramp**（`wb = r/ext`）而非 smoothstep ⇒ 本机不是 Voronoi 缝，是「线性羽化的斜率缝」＋ ★ sd.cpp #2517 的 ComfyUI-GGUF `orig_shape` 重排（leejet 明确拒绝兼容：只支持保留原形状的导出），**本机 `grep orig_shape` = 0** ⇒ 无此兼容层，也无此坑 ＋ ★ 上游 38.7 h 零 H3 提交、release 落后 33 天、issue 第 27 日）
+
+> 本节由夜间自动任务累积写入（**只追加**）。主报告对应第 **18.63** 节。检索窗口 02:48–03:05（约 17 min）。**0 下载 / 0 生成 / 权重目录 0 写入**；只读 4 个 safetensors header（808 / 1128 / 800 / 1144 B，落 `/tmp`，解析完即弃）。`WebSearch` 连续第 **24** 轮未调用；GitHub API + `hf-mirror.com`（`curl -I` 取 `location` 再 Range 读头，云前端 302→CAS 正常）+ ModelScope `repo/files` 三路可用。
+
+### 本轮两条主线
+
+1. **P46 的失败位从 4 个变 5 个，而且第 5 个排在「键名」之前**：过去把 ClipProj 记为「四条契约不符 ⇒ 需要写转换器」，本轮把 v3 六件套 header 全读出来，发现**连键名比对都还轮不到**——`f32()` lambda 的第一道判据是 `ti->dtype != "F32"`，ClipProj 全系 `F16`，**6 个 tensor 在键名查找之前就被判空**。⇒ 转换器必须做「F16→F32 + 改键名」两件事，只改键名仍会静默 load 失败（warn 一条「missing or not N f32 values」）。
+2. **「缝」有两种，本机和 tela 各踩一种**：tela 的缝来自 Voronoi 硬切（每块 latent patch 只归一个 tile、无像素域羽化）；本机 `stitch_tile_` 有像素域 cross-fade，但是**线性权重**（`wb = r / ext`，一阶），tela 换成的是 `blend_tiles_2d`（近 smoothstep）。⇒ 本机若要压缝，方向不是「加羽化」而是「把线性 ramp 换成 ease 曲线」，且要配 `seam_grad_ratio` 这类可量化判据（本机目前无此测试）。
+
+### 逐条新增知识
+
+| 编号 | 等级 | 结论 | 来源 / 日期 | 与本机实测 / 对旧结论的影响 |
+|---|---|---|---|---|
+| **K477** | ★★★ | **ClipProj v3 的全部变体都是「6 张量、F16、完全相同的键名集合」**：`W F16[d_in,d_out]` + `mean_in F16[d_in]` + `std_in F16[d_in]` + `mean_out F16[d_out]` + `std_out F16[d_out]` + `sink_out F16[d_out]`，`d_out` 恒 **5120**（= H3 文本维），`d_in` = 4B **2560** / 8B **4096**，`W` 占体积 99.96%（4B v3 = 26,214,400 B / 26,256,176 B 总）。`__metadata__` 实读：`tap=24`、`version=v3`、`n_train_prompts=3331`、`n_train_tokens=6502586`、`lambda=100.0`、`target_model=qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors`、`cos_prompt_reference`（4B v3 = **0.9193** / 8B v3 = 0.9289 / 8B v3-mlp = 0.9449 / 4B v3-mlp = 0.9381） | `hf-mirror.com` Range（4 个 header：808 / 1128 / 800 / 1144 B） | **收窄 P46 的「三条方言」为「一条方言、两件事」**：ClipProj（不论 4B/8B/v2/v3/mlp）在**张量布局上是同一个 6 张量骨架**，与本机 `minimax-h3-text-encoder.cc:664-700` 的 6 个键**一一对应**（`W↔proj.weight`、`mean_in↔input_mean`、`std_in↔input_std`、`mean_out↔output_mean`、`std_out↔output_std`、`sink_out↔sink_embedding`）。⇒ **转换器是纯机械的 6 行重命名**，不需要理解语义 |
+| **K478** | ★★★ | **真正挡住本机的是 dtype 不是键名**：`minimax-h3-text-encoder.cc:667` 的 `f32` lambda 判据是 `ti == nullptr \|\| ti->dtype != "F32" \|\| ti->nbytes != n*4`，**三者任一即 return 空 buffer**；ClipProj 全系 **F16**（`nbytes = n*2`）⇒ 6 个 tensor **全空** ⇒ `:698` 的 `if (... m->_sink.empty()) return nullptr;` ⇒ **`load` 返回 nullptr，encoder 起不来**。★ 而且只有一条 `warn("the connector's '{}' is missing or not {} f32 values")`，**报错文案说「missing」会让人去查键名**，实际是 dtype | 源码实读 `text-encoder.cc:664-700` | **P46 失败位从 4 → 5，且排序更正**：旧账记「① 键名 ② 形状 ③ 尺寸 ④ 多条 tap 求交」，实际顺序是 **① dtype（F16≠F32，最先判）→ ② 键名 → ③ 形状 → ④ 尺寸**。「多条 tap 求交」是本机 P-H3-Image 的约束（`taps` 严格递增、`≤ total_layers`），ClipProj 是**单 tap**（`tap=24`）⇒ 这一条其实**不适用**于 ClipProj。★ 教训与 K461 同族：**「相等」判断的第一道闸往往是最不起眼的那个字段** |
+| **K479** | ★★ | **`-mlp` 变体的 MLP 宽度是 `32768`，与 `d_in` 无关**：8B `mlp.0.weight [32768,4096]` / `mlp.2.weight [5120,32768]`（= d_in 的 **8×**）；4B `mlp.0.weight [32768,2560]` / `mlp.2.weight [5120,32768]`（= d_in 的 **12.8×**）。拓扑 = `Linear(d_in→32768) → GELU → Linear(32768→d_out)`（`mlp_depth=1`），`mlp_hidden` 恒 32768 是**训练时的统一中间宽度**，不是 4×/8× 的惯例推导。4B v3-mlp 体积 **503,434,368 B vs 26,256,176 B（非 mlp）= 19.2×** | `hf-mirror.com` Range（1128 / 1144 B 头） | **新增「换编码器件的体积税」判据**：mlp 变体不是「多几个小张量」，而是**体积翻 19 倍**（19.2×）。★ 本机全无 `mlp.0/mlp.2` 路径（grep 0）⇒ 若要做 mlp 变体，**要新增 2 个 GEMM + GELU 的推理段**，不是重命名能解决的。⚠️ 且 `cos_test_ridge = −0.0005`（4B v3-mlp）为负 ⇒ 该文件的 ridge 基线是**坏的**，只有 `cos_test = 0.8144` 可用（与 K237/K238 的「README 与 metrics 矛盾」同源） |
+| **K480** | ★★ | **tela v0.4.5（12-04T17:26Z）把 Video VAE 的 Voronoi TileShare 换成 `blend_tiles_2d` 像素域羽化**：根因 = `select_decode_choice()` 在 `total_tiles > 1` 时开 TileShare（`k=6`），第 6–35 层把每个 latent patch **硬指派**给单个 Voronoi tile（`voronoi_q = true`、tile 局部 3D RoPE、per-tile register token），且 unpatchify 时**无像素域重叠羽化** ⇒ 在 `1088×1920` 的 `X=240/448/656/864`、`Y=240..1696` 出**刀切状纵横缝**。修法：`tileshare = false` 走独立重叠 tile + `blend_tiles_2d`（32–96 px 重叠），INT8 对 FP16 的 PSNR **45.0 → ≥57.5 dB**、SSIM **0.9985**，低显存 scratch 仍 ≤600–800 MiB | tela PR #43（merged 12-04T16:46Z）+ release v0.4.5 | **本机不是 Voronoi 架构**：`grep -i voronoi` 于 `repo/vpipe` = **0 命中**，`stitch_tile_(:2911)` 是「先对上方 cross-fade、再对左侧 cross-fade」，读邻居**原始**字节（角块混三块未修改 tile）。★ 但本机权重是**线性 ramp**（`:2949 wb = (float)r / (float)ext`、`:2970 wb = (float)x / (float)ext`），一阶导数不连续 ⇒ **同属「缝」但机理不同**。⇒ 可迁移的只有「用像素域羽化 + 加可量化 seam 判据」这两条方法论，**不可照抄 tela 的 `tileshare=false` 开关**（本机无此开关） |
+| **K481** | ★ | **sd.cpp #2517（12-04 开、当日 closed）把 ComfyUI-GGUF 的 `comfy.gguf.orig_shape.*` 重排问题定案**：ComfyUI-GGUF converter 会把 `mlp.linear_fc1.weight [1152,4304]` 存成 `[256,19368]`（1152×4304/256），载入靠 `comfy.gguf.orig_shape.*` 复原；leejet 复现后**明确拒绝**：「I'm limiting sd.cpp support here to exports that preserve the original tensor shapes」，并指向自己导出的 `qwen3vl_32b_minimax_h3-Q2_K_M.gguf` 与官方 `Qwen/Qwen3-VL-32B-Instruct-GGUF` | sd.cpp issue #2517 + 评论 | **本机 `grep orig_shape` = 0** ⇒ vpipe 无此兼容层，也**不会踩这个坑**（vpipe 只吃 safetensors，不吃 GGUF 的额外 metadata 约定）。★ 但反过来看：**「靠插件私有 metadata 复原形状」是一种反模式**，与本机 K461 的「header 语义 vs 字节」是同一类问题——**形状的真相应在张量目录里，不应在旁路字段** |
+| **K482** | ★ | **上游判活（本轮实读）**：`pushed_at = 2026-12-03T03:46:49Z`（距 12-04 18:59Z = **38.7 h**）、HEAD `fa556eb8`（12-03T02:55Z，GGUF 视觉投影 + DeepSeek 草稿头，**非 H3**）、H3 代码最后变动 `493bea89`（12-02T08:53Z = **57.6 h**）；`release v0.1.110`（11-01T11:12Z）= **33.3 天**；14 条 open issue 的 `updated_at` 与第 62 轮**逐字相同**（最新仍是 #59 `2026-11-16`，最早 #15 `2026-08-27`）⇒ **issue 第 27 日**（自 #58 的 `2026-11-08` 起算 26.5 天）；open PR **0** | GitHub 四 API | **延续 K436 两时钟**（代码侧小时 / issue 侧天）。★ 增量：本轮首次把「**H3 代码最后变动**」与「**HEAD 提交时间**」分开记（57.6 h vs 38.7 h），两者差 19 h 说明 **HEAD 不是 H3 提交**——这与 K465/K472 的「`commits[0].sha` 变了 ≠ H3 变了」是同一条判据的第 3 次兑现 |
+
+### 印证 / 冲突
+
+- **★★★ 印证 + 收窄（K477 → P46 旧账）：** 旧账把 ClipProj 记成「四条契约全不符、需要理解语义的转换器」；本轮实读证明**张量骨架是 6 个一一对应的键**，转换器是**纯机械重命名**。⇒ P46 的工作量从「中高」下调为「**低（6 行重命名 + 1 次 dtype 转换）**，但必须先过 dtype 闸」。
+- **★★★ 冲突（K478 vs 旧 P46 排序）：** 旧账把「键名」列为第 1 失败位；实际第 1 是 **dtype**（F16 vs F32），且报错文案会**把人引向键名**（「missing or not N f32 values」）。⇒ 与 K461（`sha256(header)` 判不出语义同一件）、K480（「缝」有两种机理）合并成一条方法论：**排查前 3 个失败位时要按「代码里判据的书写顺序」而不是「直觉的语义顺序」**。
+- **★★ 印证（K480 → 本机）：** 本机 VAE 有像素域 cross-fade（`stitch_tile_` 读邻居原始字节、角块混三块），与 tela 修法后的「独立重叠 tile + 像素域羽化」**同构**；差别只在权重曲线（线性 vs `blend_tiles_2d`）。⇒ 本机不存在「Voronoi 刀切缝」，若观察到缝，应查**权重曲线的导数连续性**而不是查 tile 归属。
+- **★ 印证（K481 → K461）：** 「形状真相应在张量目录」与「header 语义 vs 字节」是同一条：**旁路字段（`orig_shape` / `__metadata__` 键序）不可作为判据，只有张量目录本身可**。
+- **★ 通路（本轮无新漂移）：** `hf-mirror.com` 的 `resolve` 走 `curl -I` 拿 `location` 再 Range，云前端 302 → CAS 正常，无 416/308。`huggingface.co` 直连本轮未试（前 5 日 000，不浪费预算）。
+
+### 本轮实验
+
+**无实验，仅知识同步。** 全部判决零下载可判：4 个 safetensors header（808 / 1128 / 800 / 1144 B）+ 4 次 source grep（`voronoi` / `orig_shape` / `tile_size` / `sink_embedding`）+ 3 次 API（vpipe commits/releases、tela releases/PR、sd.cpp issues）。**0 下载 / 0 生成 / 权重目录 0 写入；磁盘 2.6 GiB 可用（⚠️ 已低于 15 GiB 红线，见坑④）。** 未跑：P131+P124+P111+P136（一次编译堵四类，需 30+ min 编译，超本槽预算）。
+
+### 本轮踩的坑
+
+- **★★★ 坑①（新）「报错文案会骗人：'missing' 实际是 dtype 不符」**：`text-encoder.cc:670` 的 warn 是「the connector's '{}' is missing or **not {} f32 values**」，前半句「missing」会让人去查键名，实际 ClipProj 键名**完全对不上本机**（`mean_in` vs `input_mean`）、**且** dtype 是 F16。两个错叠在一起，只看文案会以为是同一个错。⇒ **纪律：读别人的 warn 要读到 `||` 后面的那个条件**；写自己的 warn 要把「哪个条件失败」分开报（本机这条已经用「missing or not N f32」区分了一半，但仍不精确）。
+- **★★ 坑②（新）「`mlp_hidden` 不能用 4×/8× 推」**：我第一版按「MLP 惯例 4×d_model」猜 4B 的 `mlp_hidden = 10240`，实读是 **32768**（12.8×）。⇒ **隐藏宽度是训练超参，不是模型宽度的函数**，只能实读 header。
+- **★★ 坑③（新，口径）「tela 的 PSNR 45.0→57.5 dB 是「INT8 对 FP16」不是「对 GT」」**：PR 原文是 "restoring `ViT3DDecoder` INT8 PSNR vs FP16 reference from 45.0 dB back to >= 57.5 dB"，即**量化误差**，不是重建质量。⇒ 引用时必须写「INT8 vs FP16」，否则会被读成「H3 VAE 重建 PSNR 57.5 dB」，差一个量级。
+- **★★ 坑④（环境）「磁盘 2.6 GiB 可用，已破 15 GiB 红线」**：`df` 显示 `/System/Volumes/Data` 417 GiB 已用、**2.6 GiB 可用**（84–100%）。本轮为纯知识轮无写入风险，但**任何下载/生成类实验都必须先清盘**；P120（quantize 重跑）等造件任务在清盘前不可启动。
+
+### 下一步（第 64 轮）
+
+- **P46 重写为可执行项（★★★ 高，零下载 ≈ 30 行）**：实读已证明转换器 = 6 行重命名 + 1 次 F16→F32；建议做成 `scripts/clipproj_to_connector.py`（读 ClipProj safetensors → 写 `text_connector/` 目录 + `config.json`，`_class_name = "PH3ImageTextConnector"`、`hidden_state_indices = [24]`、`text_hidden_size = 2560/4096`、`out_channels = 5120`）。★ 验收两个：① `load` 不再返回 nullptr；② 同 prompt 的 text conditioning 余弦 ≥ 0.99（对 32B）。
+- **P140（新，★★ 中，零下载 ≈ 20 行）「VAE 缝的可量化判据」**：仿 tela 的 `seam_grad_ratio`（跨 tile 边界的梯度比），对本机 `stitch_tile_` 的线性 ramp 做一次「缝检测」单元测试——现在本机**没有任何测试能发现线性 ramp 的斜率缝**。若判据证明线性 ramp 已足够（羽化宽度 64 px 时二阶不连续可忽略），则此条关闭；否则改成 ease 曲线。
+- **P131 + P124 + P111 + P136（一次编译堵四类具名拒）**：仍是性价比最高的代码工作（`payload/scale/scale2` + `.zeropoint` / `smooth_scale` / `convrot_w4a4` / `lora_up+down+rank`），需 30+ min 编译 ⇒ 适合完整窗。
+- **P120（quantize 重跑改写源）**：**新增磁盘前置条件**——当前 2.6 GiB 可用，**必须先清到 ≥30 GiB 才能跑**（见坑④）。清盘动作已记入 `references/disk-management.md` 的待办（下次有盘时执行）。
+- **优先级**：**P46（转换器，30 行）→ P131+P124+P111+P136（一次编译）→ P140（缝判据）→ P105 → P135 → P137 → P120（清盘后）→ P134 → P126 → P132 → P128 → P133 → P138 → P125 → P97/P122**。
+
+**结论**
+
+1. **P46 的失败位从 4 变 5，而且最外层是 dtype 不是键名**：ClipProj 全系 F16，本机 `f32()` 在三条件里 `||` 串联，`dtype != "F32"` 先命中 ⇒ 6 个 tensor 全空 ⇒ `load` 返回 nullptr。**报错文案「missing」会把人引向错的方向**。
+2. **「换编码器」的语义账其实很简单**：6 个张量一一对应，转换器是 6 行重命名；**复杂的是 `-mlp` 变体**（多 2 个 GEMM + GELU、体积 19.2×、`mlp_hidden` 恒 32768 不可推）。
+3. **「缝」要按机理分**：tela 是 Voronoi 硬切（无羽化），本机是线性 ramp（有羽化但一阶不连续）。⇒ 可迁移的是**判据**（`seam_grad_ratio`）不是**开关**。
+4. **旁路字段不可作判据**（K481 `orig_shape`、K461 header 键序）：形状与语义的真相只在张量目录本身。
+5. **上游 38.7 h 零 H3 提交**（H3 代码最后变动 57.6 h）、release **33 天**、issue 第 **27 日**；**无实验**，新增 **P140**，**P46 重写为 30 行可执行项**，**P120 新增磁盘前置**。
+
+## 第 63 轮（2026-12-05 04:30 · R=63 正式闭环 · ★★★ **P46 的收益第一次有显存实数**：sd.cpp #2410 的对照表 `32B Q2_K_M 11,367 MB → 8B+clipproj 3,117 MB → 4B+clipproj 2,031 MB`（DiT = H3-Image pruned Q4_K_XL），connector 自身 80.09 MB（linear）/368.17 MB（linear+mlp）/576.21 MB（mlp only）⇒ 24 GB 本机换 4B+clipproj 可**腾出 ~9.3 GB** ＋ ★★★ **#2509 已由 leejet 在 12-04T11:20 以 `state_reason=duplicate` 关闭**（第 61 轮记的是 open）⇒ 「clipproj 诉求」不是待办新能力，而是**已被 #2410(11-25 merged) + #2424(11-26 merged) 两档落地**，本机是唯一还缺的一方 ＋ ★★★ **`minimax_h3_video_vae_int8_convrot` 是「半量化」件**（850 张量实读）：decoder 728 个中 **144 I8 + 144 U8 `comfy_quant`（载荷 `{"format":"int8_tensorwise","convrot":true,"convrot_groupsize":256}`）+ 440 F32**，而 **encoder 116 个全 F16/F32、零 I8** ⇒ 跨实现印证 tela PR#46「该文件 bundles full F16/F32 encoder weights」 ＋ ★★★ **本机 `unsupported_quant()` 按文件名剔除 int8_convrot/fp8_scaled/nvfp4/int4/gguf**（`comfy-checkpoint.cc:122-133`，`best_component_` `:154` 跳过）⇒ 「vae/ 只放 int8 件」时 `resolve_component` 返回空，`builtin_vae_family` 一路落到末尾 **`return "krea2"`**（Qwen-Image VAE）⇒ **整族误判**；本机现状安全（catalog 两条都钉 fp16 件） ＋ ★★ **tela v0.4.5→0.4.7 同日三版**、★337：PR#46 引入「**按需检查编解码器**」（`Codecs::check_required` 几何解算后按需调 + `preload_all()` 文件存在性守卫 + int8 VAE 兜底 + doctor 认 `has_video_vae_enc`）⇒ 与本机「catalog 一次列全 4 件」相反，是零下载/最小装路线的可借鉴结构 ＋ ★★ **官方提示词规范 canonical 位置实读**：HF `MiniMaxAI/MiniMax-H3/docs/` 只有 3 个 md（base_en 15,773 / ref_en 23,553 / license QA 3,917），`skills/h3-prompt-writing` 在 **GitHub `MiniMax-AI/MiniMax-H3`**（12,479★、last push **10-28 = 37 天**）⇒ 我们此前引的 `valtz/3rd-party/...` 是搬运副本 ＋ ★★ **Comfy-Org model card 官方量化指引**：「能 cu130 就优先 `int8_convrot`，不能才 `fp8_scaled`」+「**nvfp4 文本编码器不需要 Blackwell**」+ `model_patches/minimax_h3_fun_controlnet_union_pruned_{bf16,int8_convrot}` + 10 个 `embeddings/minimaxh3_*`（`embedding:` 标签调用，**本机 grep 命中 0**）＋ ★★ ComfyUI **#18100/#18133** Fun ControlNet 套 H3-Image 出 **32 px 周期横向 banding**（幅度∝strength、int8/bf16 同、与 sampler/cfg/分辨率无关，且几乎无姿态引导）；**本机 `grep -i controlnet` = 0** ＋ ★★ lightx2v **#1778**（open，12-01，32 文件）H3 三编辑模式 remake / head swap / person removal ＋ ★ 上游 **49.1 h** 零 H3 提交（HEAD `fa556eb8` 49.9 h、H3 代码最后变动 60.1 h）、release 落后 **33.7 天**、issue 第 **27 日**、open PR 0、vpipe ★287 / valtz ★96 `v0.1.0.38`）
+
+> ⚠️ 上方「第 63 轮（2026-12-05 02:30）」条目是 02:30 槽产物：两次 attempt 均被静默僵死终止，**从未跑 sync/release**，round 停在 62 ⇒ 它是**未同步的孤儿条目**（知识有效，轮次无效）。本条才是 R=63 的正式闭环产物。为免同号混淆，本条编号继续沿用 K483 起（不与孤儿条目的 K477–K482 冲突）。
+>
+> 本节由夜间自动任务累积写入（**只追加**）。主报告对应第 **18.63** 节。检索窗口 04:48–05:05（约 17 min）。**0 下载 / 0 生成 / 权重目录 0 写入**；只读 4 个 safetensors header（118,232 B 头 + 144 B 数据段 / 99,512 B 头 + 72 B 载荷 / 8 B×2），落 `/tmp` 解析完即弃。`WebSearch` 连续第 **25** 轮未调用；GitHub API + `hf-mirror.com`（`curl -I` 取 `location` 再 Range）+ ModelScope `repo/files` 三路可用。
+
+### 本轮两条主线
+
+1. **P46 从「能不能装」变成「装完值几个 GB」**：过去六轮都在争「键名 / dtype / tap 数」，本轮拿到的是**显存实数**——同一张表里 32B 编码器 11.4 GB、8B+投影 3.1 GB、4B+投影 2.0 GB，而投影件本身只有 80 MB。⇒ **候选路线的性价比第一次可以对着 24 GB 内存算**，而不是对着「可能更快」猜。
+2. **「文件名白名单」是本机一条隐藏的族误判通路**：`unsupported_quant()` 本意是「别把量化件当普通件误挑」，副作用是**当目录里只有量化件时，挑选失败会静默落到默认族**（`krea2` = Qwen-Image VAE）。这和 K478（`f32()` 把 F16 判空 → load 返回 nullptr）、K461（header 键序 ≠ 语义）是同一族问题：**「找不到」被当成「不是」，随后走了默认分支**。
+
+### 逐条新增知识
+
+| 编号 | 等级 | 结论 | 来源 / 日期 | 与本机实测 / 对旧结论的影响 |
+|---|---|---|---|---|
+| **K483** | ★★★ | **ClipProj 路线的显存账（社区实测，sd.cpp #2410 正文表）**：同一 DiT（`minimax_h3_image_pruned-UD-Q4_K_XL.gguf`）下，① `qwen3vl_32b_minimax_h3-Q2_K_M.gguf` 峰值 **11,367.13 MB**；② `Qwen3-VL-8B-Instruct-Q4_K_M` + `mmh3-8b-ClipProj-celeb` **3,117.00 MB**；③ `Qwen3-VL-4B-Instruct-Q5_K_M` + `mmh3-4b-ClipProj-celeb` **2,031.12 MB**。#2424 追加**投影件自身**显存：linear only **80.09 MB**、linear+mlp(16,384 隐) **368.17 MB**、mlp only(32,768 隐) **576.21 MB** | sd.cpp PR #2410（merged 2026-11-25T16:29:41Z，+166/−7，4 文件）/ #2424（merged 11-26T13:12，+96/−21） | **收窄 K190/K202 的口径**：K190 记的「15.7 → 4.5 GB」是「32B 全量 vs 4B 全量」的无量化口径，本轮是**带量化与投影的实测峰值**。⇒ 本机 24 GB 上「32B → 4B+clipproj」约 **省 9.3 GB**，且 mlp 变体的成本是 **+0.5 GB**（576 − 80）而不是「多几个小张量」。★ 与本机 P46 的验收直接挂钩：省下的 9.3 GB 才够把 66 GB DiT 的常驻窗口做起来 |
+| **K484** | ★★★ | **sd.cpp #2509 的状态与真实含义（纠正第 61 轮 K469）**：该 feature request 于 **2026-12-04T11:20:02Z 被 leejet 关闭，`state_reason = "duplicate"`**（第 61 轮记的是 `open`）。duplicate 指向的正是 **#2410（ClipProj no-mlp，11-25 已合）+ #2424（`-mlp` 变体，11-26 已合）** ⇒ 「clipproj 支持」**不是待办能力，而是上游已落地两档**，社区这条只是没查到 | GitHub issue #2509 `state/state_reason/created_at/closed_at` | **推翻 K469 的「open 诉求 ⇒ P46 保持待验」**：待验的是**本机**这一侧，不是社区侧。★ 判据入库：**`state_reason=duplicate` 本身是「能力已存在」的直接证据**，比「标题写着 feature」可信——以后见到 duplicate 先去翻它指向的 PR |
+| **K485** | ★★★ | **`minimax_h3_video_vae_int8_convrot`（2,811,065,184 B）是「半量化」件，不是全量化件**：850 张量、前缀 `decoder` 728 / `encoder` 116 / `post_quant_conv` 2 / `quant_conv` 2 / `latents_mean` `latents_std` 各 1。**decoder 728 = 144 `I8`（如 `decoder.transformer_blocks.0.attn.to_qkv.weight [6144,2048]`）+ 144 `U8` `*.comfy_quant`（72 B 载荷实读 `{"format": "int8_tensorwise", "convrot": true, "convrot_groupsize": 256}`）+ 440 `F32`**；**encoder 116 = `F32` 83 + `F16` 33，I8 计数 0**。`__metadata__.minimax_h3_video_vae`（2,013 B）自带 `latents_mean` / `latents_std` / `vae_clip_length` / `vae_token_drop` / **`source_config.z_channels = 24`** | `hf-mirror.com` `Comfy-Org/MiniMax-H3` resolve → Range（头 99,512 B + `comfy_quant` 载荷 72 B） | ① **跨实现印证**：tela PR#46 正文说该文件「bundles full F16/F32 encoder weights」，本机 side 实读确认 **encoder 一个 I8 都没有** ⇒ 同一结论两源独立。② **本机读它的障碍在 decoder**：convrot-256 的 int8 路径本机在 DiT 侧已验（K457 PRISM 三层全过），但 Video VAE 的加载器（`metal-minimax-h3-video-vae.cc`）**不做量化分流**（`grep convrot/int8/I8` 于该文件 = 0）。③ 24 通道被 `source_config.z_channels` 与 K391 的 `proj_in.weight [5376,96]` 双向钉死 |
+| **K486** | ★★★ | **本机的「按名剔除」会退化成「默认族」**：`comfy-checkpoint.cc:122-133` 的 `unsupported_quant()` 用文件名子串判 `{int8_convrot, fp8_scaled, fp8_e4m3, fp8_e5m2, nvfp4, int4, gguf}`；`best_component_()` `:154` 与 `resolve_component()` `:234` 遇到即 `continue`/跳过。而 `stages/model-detect.cc:1405-1463` `builtin_vae_family()` 的判定链是「`resolve_component(vae_dir,"vae","minimax_h3_video_vae",{"video_vae"})` 非空 → `minimax-h3`；否则读 `config.json` 的 `_class_name`；否则探 Wan 原生 `.pth`；否则 `resolve_component_in(单文件)`；**否则 `return "krea2"`**（= Qwen-Image VAE）」⇒ **一个只放 int8_convrot VAE 的 `vae/` 目录会被判成 krea2** | 本机源码 `generative-models/shared/comfy-checkpoint.cc:122-133/140-190` + `stages/model-detect.cc:1395-1463` | **本机现状安全**：`stages/model-catalog.cc:2513/2579` 两条记录都钉 `vae/minimax_h3_video_vae_fp16.safetensors`，所以「自动挑选」永远有 fp16 可选。★ 但这是**「只装量化件」路线的隐藏坑**：省 2.4 GB 磁盘（5.21 → 2.81）会换来整族误判。⇒ 登记 **P141**（加一条「找不到任何候选 ⇒ 报错而不是返回默认族」的判据，零下载 ≈ 10 行） |
+| **K487** | ★★ | **tela 把「VAE 全量预检」改成「按需检查」（PR #46，v0.4.6，12-04T19:29Z）**：新增 `has_explicit_video_vae`，缺省 fp16 时**回退到 `minimax_h3_video_vae_int8_convrot.safetensors`**（正是 K485 那个半量化件，因为它自带全精度 encoder）；`Codecs::check_required(...)` 从「构造即校验」移到**几何解算之后**按需调；`preload_all()` 用文件存在性守卫，使「纯 T2VA + DWD」和 `tela serve` 在**未用 VAE 缺席时不失败**；`doctor` 把 int8 件认作满足 `has_video_vae_enc`（`is_healthy()` 为真）。同 PR 还修了 Windows 盘符冒号（`E:\path\x.safetensors[:strength]`）被当分隔符切碎的解析 bug，以及 H3 提示词文档 | tela PR #46（12 文件 +245/−29）+ release v0.4.6 | **对照本机结构**：本机是「catalog 一次列全 4 件 + `resolve_component` 目录挑选」，tela 是「按 stage 需求惰性校验」。⇒ 对「零下载 / 最小装」路线，tela 这套**是可直接借的结构**（呼应 K468 `generate_at: asked` 与 P139）。★ Windows 盘符那条与本机无关（macOS），但**「路径分隔符与参数分隔符撞车」**是通用坑 |
+| **K488** | ★★ | **官方提示词规范的 canonical 位置（本轮实读）**：HF `MiniMaxAI/MiniMax-H3` 的 `docs/` 树**只有 3 个文件**——`docs/QA-about-License.md` 3,917 B、`docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md` 15,773 B、`docs/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md` 23,553 B（`skills/` 在 HF 侧返回空）；`skills/h3-prompt-writing/SKILL.md` 在 **GitHub `MiniMax-AI/MiniMax-H3`**（★12,479，`pushed_at` **2026-10-28 = 37 天未动**），该仓 `skills/` 下还有 10 个场景生成器目录（3d-animation / brand-promo / co-op-game-intro / handdrawn-live / minimalist-product-ad / music-video-subtitle / paper-collage-explainer / papercraft-stop-motion 等） | `hf-mirror.com/api/models/.../tree/main/docs` + GitHub repo/contents API | **修正引用路径**：K65 / 第 13 节记的是 `tgo-app-dev/valtz` 的 `3rd-party/minimax-h3/skills/h3-prompt-writing/`——那**是搬运副本**；canonical 在官方 GitHub 仓。★ 官方仓 37 天未动 ⇒ 提示词规范已冻结，可当稳定契约用 |
+| **K489** | ★★ | **Comfy-Org 重打包仓的官方量化选择指引（model card，`lastModified 11-15`，32.2 M dl / 2,750 like）**：原文「For diffusion models **prefer `int8_convrot`** if you are able to use pytorch with cu130. **`fp8_scaled` should only be used if you cannot use `int8_convrot`**」；并明写「**This `nvfp4` text encoder does not require Blackwell GPU to use**」（`qwen3vl_32b_minimax_h3_nvfp4_awq` 由 `cybermotaz/Qwen3-VL-32B-Instruct-NVFP4` 转）。目录实读新增：`model_patches/minimax_h3_fun_controlnet_union_pruned_{bf16,int8_convrot}`、`embeddings/minimaxh3_*` **10 件**（`art_is_explosion` / `blooming_flowers` / `bullet_time` / `dark_magic` / `fire_breath` / `four_seasons` / `kiss_camera` / `spiral_ascent` / `storm_magic` / `truman_show`）、7 个 workflow 模板（`i2v` / `r2v` / `t2v` / `i2v_continuation` / `multiframe_reference` / `fun_controlnet_union` / `pika_h3_flex_ref2va`） | `hf-mirror.com` `Comfy-Org/MiniMax-H3` `raw/main/README.md` + `tree/main/{vae,diffusion_models}` | **与本机能力栈同向**：官方推荐的 `int8_convrot` 正是本机 K457 验过的那条（`int8_tensorwise + convrot_groupsize 256` 四键），`fp8_scaled` 也在 K293 支持面内。★ 但**两者都在 `unsupported_quant()` 名单**（K486）⇒ 只能显式给路径，不能靠目录自动挑。★ 新增缺口：**10 个官方 TI embedding 走 `embedding:<name>` 标签，本机 `grep "embedding:"` 于 H3 通路 = 0 真命中** ⇒ 登记 **P142** |
+| **K490** | ★★ | **ComfyUI #18100（12-01T15:31 open，2 回复）+ #18133（12-03T01:15 open PR，+7/−0）**：`MiniMaxH3FunControlNetApply` 套在 **H3-Image** DiT（`minimax_h3_image_pruned_int8_convrot`）上会出**强而均匀、32 px 周期的横向带状伪影**，且 ① 幅度几乎线性 ∝ `strength`；② **int8_convrot 与 bf16 权重完全相同**（⇒ 不是量化噪声）；③ 与 sampler / steps / cfg / 控制图分辨率 / 输出分辨率无关；④ **姿态几乎没被引导**——伪影是它唯一可见的作用。#18133 只是加一条「在 H3-Image 上激活时告警」的 warning，**明确不修 banding** | ComfyUI issue #18100 + PR #18133 body（"This clarifies compatibility; it does not fix the banding."） | **判据入库**：**ControlNet 的 patch 是「按 DiT 的 patch 网格」训的，套到另一套解码器（图像 ViT 2D 解码）会退化成 patch-grid 伪影**；32 px 周期正是 H3 的 patch 尺寸量级。★ **本机 `grep -i controlnet` 于 `repo/vpipe` = 0** ⇒ 既无此能力、也不会踩这个坑；但若将来接 Fun ControlNet，**首查项应是「伪影周期是否等于 patch 尺寸」** |
+| **K491** | ★★ | **lightx2v #1778（open，2026-12-01T11:10，32 文件未合）给 H3 加三种编辑模式**：`feat(minimax-h3): add remake, head swap, and person removal modes`，来自外部分支 `ModelTC:gsq/h3-video-editing`。与已记的 **#1779**（8×L40S 上 H3-Image 提速，12-01 11:33 已合）是**两条不同线**：一条扩功能面，一条扩吞吐 | GitHub PR #1778 `title/state/merged_at/head.label` | **新增能力方向**（非已落地）：remake / head swap / person removal 是「参考图 + 局部身份替换」，与本机 Ref2VA 的「身份锁定」相反方向。⚠️ **open 未合**，只能写「社区在做」 |
+| **K492** | ★ | **零迹象型快照（须按日复查）**：ModelScope `lightx2v/Minimax-h3-Turbo` 仍 **31 文件 / 75,804,462,395 B**；其中 `minimax_h3_fl2v_turbo_4step_v1.1_768p_fp8.safetensors` = **34,023,114,720 B**（sha256 前 12 位 `87751b0ab719`），头实读 **988 张量（`BF16` 626 / `F8_E4M3` 350 / `F32` 12）、`transformer_blocks` 50 块、350 个 `*.weight_scale`、`lora_A` 计数 0、`__metadata__` 为空** ⇒ 与 K293/K151 逐项一致 | ModelScope `repo/files` + `hf-mirror` Range（头 118,232 B） | **印证 K293**：fp8 件是**完整 DiT**（626 BF16 + 350 F8 覆盖全部线性），不是 LoRA；`4step_v1.2/v1.3_768p_bf16` 仍 1,383,677,808 B，`8step_v1.2_768p_bf16` 仍 1,543,291,302 B ⇒ **零变化** |
+
+### 印证 / 冲突
+
+- **★★★ 收窄（K483 → K190/K202）**：旧口径「15.7 → 4.5 GB」是**无量化全量**的比较；本轮带量化实测是 **11,367 → 2,031 MB（4B）/ 3,117 MB（8B）**。⇒ P46 的收益表述统一改为「**省 ~9.3 GB（4B）或 ~8.3 GB（8B），投影件占 80 MB**」，不再用「15.7→4.5」。
+- **★★★ 冲突（K484 vs K469）**：第 61 轮写「#2509 open，诉求非已落地，P46 保持待验」——**状态在 12-04T11:20 已变 `closed / duplicate`**，且 duplicate 指向的两个 PR 早在 11-25 / 11-26 就合了。⇒ 「社区侧待验」作废；P46 只剩「本机侧未落地」。
+- **★★★ 印证（K485 ↔ tela PR#46）**：tela 说 int8 ConvRot Video VAE「bundles full F16/F32 encoder weights」，本机实读 **encoder 116 张量 I8 计数 = 0**（F32 83 + F16 33）⇒ 同一事实两源独立确认。★ 这正是 K486 里「只装 int8 件」的**可行性来源**（它确实能编码），也是**风险来源**（本机会把它当不存在）。
+- **★★ 印证（K490 → 引导长度铁律族）**：`32 px 周期` 与 `carry_frames 17n+5`（K471）、`9/3/3/12`（K464）同属「**模型的空间/时间量子**」——社区 bug 报告里最可复用的信息往往就是那个**周期数**。
+- **★★ 冲突（K488 vs 第 13 节 / K65）**：我们一直引 `valtz/3rd-party/minimax-h3/skills/h3-prompt-writing/` 作为「MiniMax 官方技能」，本轮确认**官方在 `MiniMax-AI/MiniMax-H3/skills/`**、文档在 HF `MiniMaxAI/MiniMax-H3/docs/`（3 个 md）。⇒ 引用文案改为「官方原文（GitHub/HF）+ valtz 副本（本机历史引用）」。
+- **★ 通路（无漂移）**：`hf-mirror.com` `resolve` → `curl -I` 取 `location`（`cas-bridge.xethub.hf.co`）→ Range，本轮 3 次全部 206；`huggingface.co` 直连仍 **000（15 s 超时）**，未浪费预算。`api.github.com/repos/comfyanonymous/ComfyUI/issues` 返回 **301 Moved Permanently**（仓库 id 重定向）⇒ 必须 `curl -L`，否则解析出 `{"message":"Moved Permanently"}`（本轮踩到一次）。
+
+### 本轮实验
+
+**无实验，仅知识同步。** 全部判决零下载可判：4 个 safetensors header（118,232 / 99,512 B 头 + 72 B `comfy_quant` 载荷 + 2×8 B）+ 8 次 source grep（`convrot` / `int8` / `controlnet` / `embedding:` / `sol_vae` / `unsupported_quant` / `best_component_` / `has_video_vae`）+ 9 次 API（vpipe commits/releases/issues/pulls/repo、valtz releases、tela commits/releases/PR46、sd.cpp search+4 issue、ComfyUI issues/PR、lightx2v PR1778、Comfy-Org card、ModelScope files）。**0 下载 / 0 生成 / 权重目录 0 写入；磁盘 2.5 GiB 可用（仍破 15 GiB 红线）。** 未跑：P46 转换器（需 4B ClipProj 权重 + 4B Qwen3-VL 编码器 ~8 GB，磁盘不足）、P131+P124+P111+P136（需 30+ min 编译）。
+
+### 本轮踩的坑
+
+- **★★★ 坑①（新）「`curl` 遇到仓库 id 重定向会拿到一段合法 JSON 的报错」**：`api.github.com/repos/comfyanonymous/ComfyUI/issues` 返回 `{"message": "Moved Permanently", "url": ".../repositories/589831718/issues..."}`——**HTTP 301，但 body 是 JSON**，`json.load` 不报错，只是字段全 `None`，于是第一次输出只有 `total None`。⇒ **纪律：GitHub API 一律 `curl -sL`**；并且「字段全 None」要当成「响应不是我要的」，不是「数据缺失」。
+- **★★ 坑②（新）「`state_reason=duplicate` 比标题更可信」**：我按第 61 轮记忆以为 #2509 还 open；若不查 `state` 字段，会把「上游已合两个 PR」写成「社区诉求待落地」。⇒ **闸门字段（state / merged_at / state_reason）每轮必须重读，记忆不可代替**。
+- **★★ 坑③（新，口径）「`unsupported_quant` 的剔除是『自动挑选』的规则，不是『能不能读』的规则」**：同一个 `int8_convrot` 字符串，在 `best_component_()` 里是「跳过」，在 `resolve_component(显式路径)` 里是「接受」（`comfy-checkpoint.cc` 注释明写 "an explicit path is a deliberate choice"）。⇒ 说「本机不支持 int8_convrot」是**错的**；正确表述是「**目录自动挑选不支持，显式给路径支持**」。
+- **★ 坑④（环境，复现）「磁盘 2.5 GiB 可用」**：`df` `/System/Volumes/Data` 417 GiB 已用 / **2.5 GiB 可用（100%）**，比第 63 轮的 2.6 GiB 又少了 0.1 GiB（日志与 `/tmp` 头文件）。本轮纯知识轮无写入风险；**任何下载/生成/编译类实验在清盘前一律不可启动**（P120 / P46 都被此条挡住）。
+
+### 下一步（第 64 轮）
+
+- **P46（维持 ★★★ 高，零下载 ≈ 30 行）**：实读已证明「6 张量一一对应 + dtype 转换」；**本轮补齐收益数字（9.3 GB）与「社区侧已落地两档」**。⇒ 仍等**磁盘**（ClipProj v3 4B 仅 26 MB，真正缺的是 4B Qwen3-VL 权重 ~8 GB）。★ 验收不变：`load` 不返回 nullptr + 同 prompt 余弦 ≥ 0.99。
+- **P141（新，★★ 中，零下载 ≈ 10 行）「候选为空必须报错」**：`builtin_vae_family()` 末尾 `return "krea2"` 对「目录里一个候选都没有」与「候选全是量化件被剔除」两种情况**返回同一个默认族**；建议改成「无任何 `minimax_h3_video_vae` 候选 ⇒ 返回空并让上层报 `no video VAE found in <dir>`」。
+- **P142（新，★ 低，待验证）「`embedding:` 提示词标签缺口」**：Comfy-Org 重打包仓带 10 个 `minimaxh3_*` TI 件，官方 model card 明写用 `embedding:<name>` 调用；本机 H3 通路 `grep "embedding:"` = 0 真命中。⇒ 先确认「本机是否有任何 TI 机制」（LLM 侧可能有），再决定是否登记为能力缺口。
+- **P131 + P124 + P111 + P136（一次编译堵四类具名拒）**：仍是最具性价比的**代码**工作，需 30+ min 编译 ⇒ 适合完整窗。★ 本轮新增佐证：sd.cpp **#2516（12-04 合）把 W4A4 convrot 直接复用 INT8 GEMM 路径**（RX 7900 XTX 上对 DP4A 逐位同 PNG），证明「**复用 int8 路径而不是新写 kernel**」是对的 —— 与本机把 `convrot_w4a4` 挂到已有 int8 通路的思路一致。
+- **P120（quantize 重跑）**：磁盘前置不变（需 ≥30 GiB）。
+- **优先级**：**P46（转换器 + 4B 权重）→ P131+P124+P111+P136（一次编译）→ P141（10 行）→ P140（缝判据）→ P105 → P135 → P137 → P120（清盘后）→ P134 → P126 → P132 → P142 → P128 → P133 → P138 → P125**。
+
+**结论**
+
+1. **P46 的性价比首次可算**：32B 编码器 11.4 GB → 4B+投影 2.0 GB，**省 9.3 GB**，投影件只占 80 MB；mlp 变体 +0.5 GB。⇒ 24 GB 本机上这是最大的一笔「不换模型、只换编码器」的显存收益。
+2. **社区侧已经不是缺口了**：#2509 以 duplicate 关闭，指向 #2410（11-25）+ #2424（11-26）两个已合 PR（含 `-mlp` 变体）。**本机是唯一还缺的一方**，且缺的是「dtype + 键名」两件机械活。
+3. **半量化件的存在是一份设计提示**：int8 ConvRot Video VAE 把**解码器量化、编码器留全精度**——因为编码器只在 ref 路径用一次，解码器是每帧热点。⇒ 「按热度分配精度」比「统一量化」更省。
+4. **默认分支是本机最危险的一处**：`unsupported_quant` 剔除 → `resolve_component` 空 → `builtin_vae_family` 落到 `krea2`。**「找不到」必须响亮失败**（P141）。
+5. **上游 49.1 h 零 H3 提交**（HEAD 49.9 h、H3 代码最后变动 60.1 h）、release **33.7 天**、issue 第 **27 日**、open PR 0；**无实验**，新增 **P141 / P142**，**P46 收益定量**。
+
+## 第 63 轮（2026-12-05 06:30 · 槽位 06:30 · launchd 无头触发）★★★ **RelayVSR 的 15 帧脉动有了机制解释**：本机文档原文「一帧在它到达后 15 帧离开」＋ `window 16 ⇒ 每 window−1 帧一个 keyframe`，与 P29 实测 `period 15` 的脉动**同源**（此前 4 轮都当成「疑似模型缺陷」）；★★★ ComfyUI #18060 给出**「部分层逃逸 ops」**这一量化失效形态（`EncoderFCN3D` 不在 `operations` 内、`H3ImageVAE.__init__` 不转发 `operations`）＋ ★★ #18032「自带 tiling 的 VAE 吞掉框架层 tiling」与本机 `handles_tiling` 同构 ＋ ★★ sd.cpp #2524「INT8 dot 只在 BLAS 不支持时 fallback」＋ ★ ModelScope Turbo 逐名零变化（27 safetensors，纠正早期 26 的口径）
+
+> 本节由夜间自动任务累积写入（**只追加**）。主报告对应第 **18.66** 节（18.63 已被 12-02 04:30 与 12-05 04:30 两批占用，避免同号第三次冲突）。检索窗口 06:32–06:58（约 26 min）。**0 下载 / 0 生成 / 权重目录 0 写入**；只读 4 个 API 响应体与 6 处本机源码/文档段落。磁盘 **3.5 GiB 可用（100%）**，仍破 15 GiB 红线。
+>
+> ⚠️ **轮次事实**：`report/.auto-round-state.json` 读回 `{"round": 62, "last_run": "2026-12-05 05:21"}`，而第 62 轮条目与第 63 轮（04:30）条目均自称「已完成闭环」⇒ **04:30 槽同样没有执行 release**。本轮按外层指令以 R=63 执行 sync + release，判据只认 state 文件，不认报告自述。
+
+### 本轮两条主线
+
+1. **把「疑似模型缺陷」改判为「窗口结构的必然产物」**：P29/P24/P33 反复测到的 15 帧周期脉动，本机文档自己写着 keyframe 每 `window−1 = 15` 帧一个、一帧最迟 15 帧后离开 —— 脉动的周期数不是 bug 指纹，是**分块参数**。这条改判会直接影响「RelayVSR 输出是否可用」的历史判决。
+2. **社区三条 H3 issue 全部指向「声明与执行不一致」**：ComfyUI 的 `mixed_precision_ops` 传到一半（#18060）、VAE 自带 tiling 绕过多卡 tiling（#18032）、sd.cpp 的 INT8 fallback 边界（#2524）。三者不是三个 bug，是**同一种失效形态的三处实例**。
+
+### 逐条新增知识
+
+| # | 强度 | 内容 | 来源 | 日期 | 影响 |
+|---|---|---|---|---|---|
+| **K493** | ★★★ | **RelayVSR 的 15 帧周期脉动来自窗口结构，不是模型缺陷**。本机 `docs/RELAYRVS.md` 原文：keyframe 模型「runs on one frame in every fifteen」、stage「a frame leaves 15 frames after it arrives (at most)」；`window` 键文档写明「a keyframe every `window - 1` frames, each window of frames decoded between the two around it」，默认 **16** ⇒ **周期恒等于 window−1**。P29 实测 `period15.peak_excess = 0.6572`、`f_ratio = 0.1448`（未过 1.43 线）与 P24/P33 同族观测**由此获得解释** | 本机 `docs/RELAYRVS.md`（`relayvsr-upscale-stage.cc:56-58` 注释同证）+ `report/p29_results.json` | 2026-11-20 落盘 / 本轮对账 | **改判**：此前结论写「15 帧周期脉动疑似（peak 1.43 未过线）」，应改为「**每 window−1 帧一个 keyframe 是设计**，脉动强度随 window 单调变化」。⇒ 提高 `window`（如 32）可把周期拉长并摊薄脉动；**判据是周期数 = window−1，不是峰值**。登记 **P143** |
+| **K494** | ★★★ | **ComfyUI #18060（open PR，12-30T04:40，3 回复）「H3 VAE 层忽略传入的 ops」**：`comfy/sd.py` 在加载 int8+convrot 量化 H3 VAE 时传 `mixed_precision_ops`，但 `comfy/ldm/minimax/vae.py` 里若干层仍从**模块级 `ops`（`disable_weight_init`）**构建、`EncoderFCN3D` 留在 `operations` 之外、`H3ImageVAE.__init__` 不转发 `operations` ⇒ **量化声明为真、实际执行走未优化/全精度路径**（不报错、只降速或漂移） | ComfyUI PR #18060 body | 2026-11-30 | **新失效形态：部分层逃逸 ops**。本机对照：`grep -ri EncoderFCN3D` = **0**、H3 VAE 是单一 `metal-*` 路径 ⇒ 不会踩；但**排查量化 VAE「没变快」时应逐层问「这一层的 ops 是谁传的」**，而不是只看 checkpoint 的 `comfy_quant` |
+| **K495** | ★★ | **ComfyUI #18032（open PR，11-27T19:53）`MiniMaxH3VideoVAE` 设 `handles_tiling = True`**，在 `VAEDecode`/`VAEEncode` 内部按重叠时间片自行 decode/encode ⇒ **绕过框架层 tiled VAE 的多 GPU 执行（#18031）**，单卡可用、多卡失效 | ComfyUI PR #18032 body | 2026-11-27 | **同构印证**：本机 `metal-minimax-h3-video-vae.cc:218-224` 注释「960×544 布局 15 个 tile，union 解码 1.88× 实际像素（88% 是重叠）」⇒ 两边都是「**VAE 自己分块**」的同一结构选择，代价与收益一致：省内存、吃重叠、绕开外层并行 |
+| **K496** | ★★ | **ComfyUI #18086（open，12-01T06:27，0 回复）24 GB 卡上 Dynamic VRAM 把 TE 钉在 GPU 不释放**，DiT 整体 offload 到系统 RAM，**9 分 43 秒一步未完成**（本可放下） | ComfyUI issue #18086 | 2026-12-01 | **24 GB 邻域的真实失败模式**：不是「装不下」，是「**先占的没还**」。本机 macOS 统一内存无 pin 语义，但 `VPIPE_RAM_LIMIT_MB` 的 bookkeeping 同理 ⇒ 换编码器（P46）之外还有「**次序**」这一条路 |
+| **K497** | ★ | **ComfyUI #18024（open，11-27，0 回复）** H3 `SamplerCustomAdvanced` 抛 `torch.AcceleratorError: CUDA error: device not ready` | ComfyUI issue #18024 | 2026-11-27 | 环境类（CUDA 驱动/上下文）；本机无 CUDA 路径 ⇒ 仅登记，不立案 |
+| **K498** | ★★ | **sd.cpp #2524（12-04T17:17 合）`restrict INT8 dot fallback to unsupported BLAS calls`**，与 #2516（12-04T16:23 合）`perf(hip): run W4A4 convrot through the shared INT8 linear path`、#2522（sycl batched CFG 白图）同批。**判据**：INT8 dot 只应在 BLAS **不支持该 shape** 时 fallback，不能静默降级 | sd.cpp commits ×3 | 2026-12-04 | 与本机 `i8_gemm` 同族风险：**静默 fallback 会让「开了 i8 但没变快」变成不可观测**。登记 **P144**（核查本机 int8 GEMM 对不支持 shape 是否静默退化并打日志） |
+| **K499** | ★ | **lightx2v #1776（open，12-01T08:04）给 H3 video VAE 加 `aiter_attn` 并接受 dense 4-D**：文中称 decoder 逐 tile attention「1.8k–2.7k tokens, **32 heads x 64**」，且只接受 `torch_sdpa / sage_attn2 / flash_attn3 / minimax_h3_xpu_cute`；ROCm 上 aiter 达 ~40 TFLOPS。**本机 `metal-minimax-h3-video-vae.h:61-63` = `dim 2048 / n_heads 32 / head_dim 64` 逐字同值** | lightx2v PR #1776 + 本机头文件 | 2026-12-01 | **印证**：社区对 H3 VAE 几何的描述与本机 checkpoint 默认值同源（dim=2048=32×64）。⚠️ 本机**无** `aiter_attn / sage_attn2 / flash_attn3 / minimax_h3_xpu_cute` 任一字符串（grep 全 0）⇒ **后端名不可跨平台搬运** |
+| **K500** | ★ | **lightx2v #1772（open，12-01T03:59）把 LoRA 上投影累加进 base GEMM 输出**：`separate` 模式下每线性 `(output + apply_lora(x)).to(output.dtype)`，`apply_lora = lora_strength * lora_scale * ((x@Aᵀ)@Bᵀ)` ⇒ 省一次输出读回。本机 `lora-fusion.cc` 有 `to_f32` / `f32_to_bf16` 显式缓冲，**grep `accumul|beta|gemm` = 0** ⇒ 本机是「独立 buffer 相加」 | lightx2v PR #1772 + 本机 `lora-fusion.cc` | 2026-12-01 | **优化方向**（非缺口）：与本机 K270「逐模块 alpha 优先」不冲突；登记为低优先备注，本机 ATP 路径下收益估计 <5% |
+| **K501** | ★ | **ModelScope `lightx2v/Minimax-h3-Turbo` 逐名零变化**：**31 项 / -safetensors 27 件 / 75,804,462,395 B**；`4step_v1.1_768p_fp8` 34,023,114,720、`8step_v1.2_comfyui_bf16` **2,115,772,012**、`4step v1.1–v1.3 _768p_comfyui_bf16` 均 1,956,193,000、`8step_v1.2_768p_bf16` 1,543,291,302 | ModelScope `repo/files` | 2026-12-05 实读 | **印证 K293/K307**：11 日不动。⚠️ **口径纠正**：早期 K307 记「26 safetensors」，本机实读文件名计数为 **27**（差的是 `4step_v0.1` 与 `ref2v_4step_v0.1` 两件 `_bf16` 不带 `768p`）⇒ 引用时写「31 项 / 27 safetensors」，勿再抄 26 |
+| **K502** | ★ | **上游判活（本轮实读）**：`pushed_at 2026-12-03T03:46:49Z`（**42.7 h**）、HEAD **`fa556eb8c0`**（12-03T02:55Z，GGUF mmproj + DeepSeek 草稿头，`grep -i h3` 于该提交说明 = 0）、H3 代码最后变动 **`493bea89`（12-02T08:53Z = 61.6 h）**；release **v0.1.110（11-01T11:12:27Z）= 33.5 天**；open issue **14 条 `updated_at` 逐字不变**（最新 #59 `11-16T09:12:21Z`，最早 #15 `08-27`）⇒ 自 #58（11-08）起算 **26.6 日**、自 #59 起算 **18.9 日**；open PR **0**；star **287**、仓 **40,807 KB** | GitHub repo/commits/releases/search | 2026-12-05 | 维持 K436 两时钟。★ **新增口径**：「issue 第 N 日」必须写清**从哪条起算**，本轮两个起算点差 8 天 |
+
+### 印证 / 冲突
+
+- **★★★ 反判（K493 vs P29/P24/P33 旧判）**：旧结论「15 帧周期脉动疑似（峰值未过线）」把**分块参数**当成**模型缺陷**。文档原文两处独立陈述（「one frame in every fifteen」+「window−1」）足以定案。⇒ **凡遇「周期恰为整数且与某个可配参数吻合」的脉动，先查参数再查模型**。
+- **★★★ 印证（K494 ↔ K485/K486 族）**：第 62–63 轮记「int8 ConvRot Video VAE 把 decoder 量化、encoder 留全精度」是**有意设计**；#18060 说明**即使有意，实现层也会漏**（`EncoderFCN3D` 逃逸）。⇒ 「半量化件」的正确读法：**文件层半量化 + 执行层再半量化一次**，两处都要查。
+- **★★ 印证（K495 ↔ 本机 1.88× 重叠）**：ComfyUI 与本机**独立选了同一条路**（VAE 自己分块），且都付 88% 重叠税。⇒ 这不是实现水平差异，是 24 GB 级显存下的**共同最优点**。
+- **★★ 冲突（K501 vs K307）**：safetensors 计数 26 → **27**。差异不是新增文件，而是**计数口径**（是否计入不带 `768p` 的两件）。⇒ 零迹象快照的「N 件」也要写口径。
+- **★ 冲突（轮次）**：第 63 轮（04:30）条目自称「正式闭环」，但 `state.round` 仍是 **62** ⇒ **04:30 槽也未 release**。「自述闭环」与「state 推进」是两件事。
+
+### 本轮实验
+
+**无实验，仅知识同步。** 依据：本轮增量全部是契约/文档/API 实读，零下载可判；且**磁盘 3.5 GiB（100% 已用）远低于 15 GiB 红线**，任何下载/生成/编译类实验一律不启动（P46 需 4B Qwen3-VL 权重约 8 GB、P131 组需 30+ min 编译）。本轮调用：GitHub 6 次（repo / commits / releases / issues search / issues?state=open 过滤 / 3 个 PR+issue 详情 / sd.cpp commits）、ModelScope files 1 次、本机 grep 9 次、git 3 次。
+
+### 本轮踩的坑
+
+- **★★★ 坑①（新）「GitHub search API 的 `q` 里混进裸 `+` 会得到 `Validation Failed`」**：`q=minimax+h3+repo:comfyanonymous/ComfyUI` 返回 `{"message":"Validation Failed"}`（HTTP 200 但 `total_count = None`）。原因：`+` 被当成查询词的一部分而非分隔符，且 `repo:` 限定符必须编码为 `repo%3Aowner%2Frepo` 并放在**查询词之前**。⇒ **纪律**：search 失败两次即改用 `/issues?state=open&per_page=100` 拉全量**客户端过滤**（本轮即这样拿到 7 条 H3 issue）。
+- **★★ 坑②（新）「文档文件名与文档标题不是同一个词」**：本机文档标题写 `RelayVSR`，文件名实际是 `docs/RELAYRVS.md`（**RVS 顺序**）。我按标题拼路径 → `git log` 返回空 + `grep` 报 No such file，于是差点写成「文档缺失、2× 章节从未落盘」——若照此写会**推翻 K364 这条已被 P29 实测支撑的结论**。⇒ 先 `ls docs/ | grep -i relay` 再读。
+- **★ 坑③（复现）「`git log -- <path>` 对新文件返回空 ≠ 文件未提交」**：`docs/RELAYRVS.md` 的 `git log` 为空，但 `git show d72c22f --stat` 明确列出该文件 +168/−x ⇒ 镜像仓是**浅/合成历史**，文件归属要用 `--stat` 反查，不能靠 `log -- path`。
+- **★ 坑④（口径）「ModelScope 的 safetensors 计数随口径变」**：31 项里含 `.gitattributes / LICENSE / NOTICE / README.md / configuration.json` 5 个非权重项 ⇒ 「31 项 / 27 safetensors」。写数字时同时给分母。
+
+### 下一步（第 64 轮）
+
+- **P143（新，★★★ 高，零下载 ≈ 15 min）「RelayVSR 脉动周期改判」**：用已有 `p29-armB` 124 帧输出，按 `window=16`（周期 15）与 `window=32`（周期 31）各跑一次统计，验证 `period = window − 1`；若成立，把 P24/P33 的历史脉动结论统一改写为「窗口结构必然产物」。★ 这是**零成本把一条负面判决翻正**。
+- **P144（新，★★ 中，零下载 ≈ 20 min）「i8_gemm 静默 fallback 可观测性」**：核查 Metal 后端在 shape 不支持 int8 GEMM 时是否降级并打日志（sd.cpp #2524 判据）。现在 `i8_gemm: true` 与实测加速不匹配时无法归因。
+- **P46（维持 ★★★，30 行）**：仍需 ≥8 GB 磁盘装 4B Qwen3-VL；本轮磁盘 **3.5 GiB** 又降 0.1 ⇒ 优先级不变但**前置未解**。
+- **P141（`builtin_vae_family()` 空候选必须报错）**：10 行，仍未落地。
+- **优先级**：**P143（先做，翻正历史判决）→ P141（10 行）→ P46（等磁盘）→ P131+P124+P111+P136（一次编译）→ P144 → P140 → P105 → P135 → P137 → P120（清盘后）→ P134 → P126 → P132 → P142 → P128 → P133 → P138 → P125**。
+
+**结论**
+
+1. **脉动 ≠ 缺陷**：15 帧周期是 `window − 1` 的直接结果，两处文档独立陈述。此前 4 轮把它当可疑信号，是因为**没把「周期数」和「可配参数」对齐**。
+2. **量化的失效形态可以分级**：文件层（K485 半量化件）→ 执行层（K494 部分层逃逸 ops）→ 后端层（K498 静默 fallback）。三层各有一个真实案例，检查顺序应从文件到后端。
+3. **社区与上游已经分开走**：上游 14 条 issue 26.6 日零动作、release 33.5 天；生态侧（ComfyUI / sd.cpp / lightx2v）在同一周内给出 6 条 H3 相关变更。
+4. **本轮无实验**（磁盘 3.5 GiB），新增 **P143 / P144**，**K493 改判一条既有负面结论**。

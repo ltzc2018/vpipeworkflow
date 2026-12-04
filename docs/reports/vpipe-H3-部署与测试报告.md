@@ -9126,3 +9126,139 @@ vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / rel
 - **「跳过」表象下的两种根因**：此前把连续跳过归为「并发保护正常」，实为双调度结构性冲突；处置前必须查「建锁者是谁」而非只看「有锁」。
 - **可靠性判断要看产物而非进程**：僵死 CLI 有进程、有 ESTABLISHED 连接、在日志里「启动成功」，唯一缺的是产物（trace/输出/round 推进）——排障必须落到产物层。
 - **修复目标由用户定义**：用户补一句「要求能正常执行」把修复从「消除症状」拉回「保证产出」；若只停 automation 而留僵死的 launchd，症状消失但任务归零——方向会完全错。
+
+### 18.63 2026-12-05 04:30 —— 第 64 轮：★★★ P46 的收益第一次有**显存实数**（32B 11.4 GB → 4B+clipproj 2.0 GB，**省 9.3 GB**，投影件只占 80 MB）＋ ★★★ sd.cpp #2509 已 `closed/duplicate`（指向 #2410 11-25 + #2424 11-26 两个**已合** PR）⇒ 社区侧早已落地，本机是唯一缺口 ＋ ★★★ `minimax_h3_video_vae_int8_convrot` 是**半量化件**（decoder 144 I8 + 144 `comfy_quant` convrot-256 + 440 F32；**encoder 116 全 F16/F32，I8 = 0**）＋ ★★★ 本机「按名剔除」退化成「默认族」（`unsupported_quant` → `resolve_component` 空 → `builtin_vae_family` 落 `krea2`）＋ ★★ tela 同日三版 v0.4.5→0.4.7（★337）改「按需检查编解码器」＋ ★ 上游 49.1 h 零 H3 提交
+
+> 注：本轮沿用尾段序号（第 N+10 轮 = 18.N 的既有约定），与第 53 轮的 `18.63`（2026-12-02 04:30，sd.cpp #2476 / ComfyUI #18102）为**不同批次**，勿混淆。
+
+#### 18.63.1 检索范围
+
+| # | 源 | 端点 / 方式 | 时点 | 结果 |
+|---|---|---|---|---|
+| 1 | vpipe 主仓 | `commits?per_page=5` / `releases?per_page=3` / `issues?state=open` / `pulls?state=open` / `repos` | 实时 | HEAD `fa556eb8`（12-03T02:55Z）；`pushed_at` 12-03T03:46:49Z；release `v0.1.110`（11-01T11:12Z）；14 open issue（最新 #59 11-16）；open PR **0**；★287 |
+| 2 | sister repo | `users/tgo-app-dev/repos` + `valtz/releases?per_page=3` | 实时 | `valtz` ★96 `pushed` 12-03T03:57:58Z、`v0.1.0.38`（12-03T03:57:59Z）、`v0.1.0.37`（11-26）、`v0.1.0.36`（11-23）；`valtz-media` 0★；`vpipe-supplement`/`ming-image`/`sensenova`/`ltx-2.5` 全静默 |
+| 3 | tela | `sfumato-ai/tela` repos / releases×5 / commits×6 / PR#46（body+files）/ PR#47 | 实时 | ★**337**（较第 62 轮 160★ 翻倍）；**同日三版** v0.4.5(17:26Z)/v0.4.6(19:49Z)/v0.4.7(20:36Z)；PR#46 12 文件 +245/−29 |
+| 4 | sd.cpp | `search/issues?q=minimax-h3 created:>11-28` + `issues?per_page=12` + #2509/#2516/#2523/#2525/#2410/#2424 | 实时 | #2509 **closed duplicate**；#2516 W4A4 复用 INT8 路径（12-04 合）；#2523/#2525 均非 H3 |
+| 5 | ComfyUI | `issues?state=all&per_page=50`（**需 `-L`**）+ #18100 + PR#18133 + #18127 | 实时 | 50 条中 H3 命中 **2**：#18133（PR +7/−0）、#18127（TrainLoraNode NestedTensor，open） |
+| 6 | Comfy-Org 重打包仓 | `api/models` + `raw/main/README.md` + `tree/main/{vae,diffusion_models}` | 实时 | `lastModified 11-15`、32.2 M dl / 2,750 like；**量化选择指引 + model_patches + 10 个 TI + 7 模板** |
+| 7 | 官方仓 | HF `MiniMaxAI/MiniMax-H3/tree/{docs,skills}` + GitHub `MiniMax-AI/MiniMax-H3` contents | 实时 | HF docs **3 个 md**；GitHub ★12,479、`pushed_at` **10-28（37 天）**、`skills/` 含 `h3-prompt-writing` + 10 个场景目录 |
+| 8 | lightx2v | `ModelTC/lightx2v commits?per_page=6` + PR#1778 | 实时 | 最新 `0e5e721e` 12-02T03:06（非 H3）；**#1778 open**（remake/head swap/person removal，32 文件） |
+| 9 | ModelScope | `lightx2v/Minimax-h3-Turbo/repo/files` | 实时 | **31 文件 / 75,804,462,395 B**，零变化 |
+| 10 | 字节实读 | `hf-mirror` resolve → `-I` 取 `location` → Range | 实时 | Turbo fp8 头 **118,232 B**（988 张量）；int8 VAE 头 **99,512 B**（850 张量）+ `comfy_quant` 载荷 **72 B** |
+| 11 | 本机源码 | `repo/vpipe`（HEAD `d72c22f`，11-20）grep ×8 | 实时 | `convrot/int8/I8` 于 video-vae.cc = 0；`controlnet` 全树 = 0；H3 通路 `embedding:` = 0 |
+
+`WebSearch` 连续第 **25** 轮未调用（curl 直连足够）。`huggingface.co` 直连 **000**（15 s 超时），全程走 `hf-mirror.com`。**0 下载 / 0 生成 / 权重目录 0 写入**。
+
+#### 18.63.2 新增知识（K483–K492）
+
+| 编号 | 级 | 一句话 | 关键数字 |
+|---|---|---|---|
+| K483 | ★★★ | ClipProj 路线显存实测 | 11,367.13 → 3,117.00（8B）→ **2,031.12 MB（4B）**；投影件 80.09 / 368.17 / 576.21 MB |
+| K484 | ★★★ | #2509 = `closed/duplicate`（12-04T11:20） | duplicate → #2410（11-25T16:29 merged）+ #2424（11-26T13:12 merged） |
+| K485 | ★★★ | int8 ConvRot Video VAE 是半量化件 | 850 张量：decoder I8 144 + U8 144 + F32 440；**encoder I8 = 0**（F32 83 / F16 33） |
+| K486 | ★★★ | 按名剔除退化成默认族 | `unsupported_quant`(122) → `best_component_`(154) → `builtin_vae_family` 末尾 `return "krea2"` |
+| K487 | ★★ | tela 改「按需检查编解码器」 | PR#46 +245/−29；`has_explicit_video_vae` + `Codecs::check_required` |
+| K488 | ★★ | 提示词规范 canonical 位置 | HF docs 3 md（15,773 / 23,553 / 3,917）；GitHub skills 37 天未动 |
+| K489 | ★★ | 官方量化指引 + 新目录项 | 「prefer int8_convrot / cu130」；nvfp4 TE 不需 Blackwell；10 TI + 2 ControlNet patch |
+| K490 | ★★ | Fun ControlNet 套 H3-Image 出 32 px 周期 banding | ∝strength、int8≡bf16、与 sampler/cfg/分辨率无关 |
+| K491 | ★★ | lightx2v #1778 三编辑模式（open 未合） | remake / head swap / person removal，32 文件 |
+| K492 | ★ | Turbo 零变化 + fp8 件结构复读 | 31 文件 / 75.80 GB；988 张量（BF16 626 / F8 350 / F32 12），`lora_A` 0 |
+
+#### 18.63.3 印证与冲突
+
+- **★★★ 收窄（K483 → K190/K202）**：「15.7 → 4.5 GB」是**无量化全量**比较，不得再用于收益表述；带量化实测是 **省 9.3 GB（4B）/ 8.3 GB（8B）**。
+- **★★★ 冲突（K484 vs K469）**：第 61 轮「#2509 open ⇒ P46 保持社区侧待验」作废；**待验只剩本机侧**。
+- **★★★ 印证（K485 ↔ tela PR#46）**：encoder 全精度这一事实**两源独立**（tela 正文 + 本机 850 张量 dtype 计数）。
+- **★★ 印证（K490 → K471 / K464）**：`32 px` / `17n+5` / `9-3-3-12` 同属「模型量子」——社区 bug 报告最可复用的往往是**那个周期数**。
+- **★★ 冲突（K488 vs K65/第 13 节）**：`valtz/3rd-party/minimax-h3/skills/h3-prompt-writing` 是搬运副本；canonical 在 GitHub `MiniMax-AI/MiniMax-H3` + HF `MiniMaxAI/MiniMax-H3/docs`。
+
+#### 18.63.4 本轮实验
+
+**无实验，仅知识同步。** 全部判决零下载可判（4 个 header + 8 次源码 grep + 11 次 API）。未跑 P46 转换器（缺 4B Qwen3-VL 权重 ~8 GB 与磁盘）、未跑 P131/P124/P111/P136（需 30+ min 编译）。磁盘 **2.5 GiB 可用（100%）**，仍破 15 GiB 红线。
+
+#### 18.63.5 技能包 / 脚本 / 流水线修改
+
+- `~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md`：追加「2026-12-05 生态增量（第 64 轮）」10 条（#2509 状态、显存实数、半量化 VAE、canonical 提示词位置、Comfy-Org 指引、#18100、#1778、判活五值）。**169,255 → 173,921 B**，实验室副本同步为同尺寸。
+- `~/.workbuddy/skills/vpipe-model-prepare/references/quantization.md`：追加「Video VAE 的半量化与按名剔除后落默认族」小节（含张量/dtype 表 + `builtin_vae_family` 五级判定链 + 体积对比表）。**68,791 → 71,509 B**，实验室副本同尺寸。
+- 未改脚本与流水线（本轮无代码改动需求）。
+
+#### 18.63.6 踩坑与结论
+
+1. **★★★ 坑①「301 但 body 是 JSON」**：`api.github.com/repos/comfyanonymous/ComfyUI/issues` 返回 `{"message":"Moved Permanently","url":".../repositories/589831718/issues..."}`——`json.load` 不报错，字段全 `None`，第一次输出只有 `total None`。⇒ GitHub API 一律 `curl -sL`；**「字段全 None」= 响应不对，不是数据缺失**。
+2. **★★ 坑②「记忆不能代替闸门字段」**：按第 61 轮记忆以为 #2509 还 open，实际 12-04T11:20 已 `closed/duplicate`。⇒ `state / state_reason / merged_at` 每轮必重读。
+3. **★★ 坑③「剔除规则 ≠ 能力边界」**：`unsupported_quant` 只作用于**自动挑选**；显式路径照收（源码注释 "an explicit path is a deliberate choice"）。⇒ 正确表述是「**目录自动挑选不支持，显式给路径支持**」。
+4. **★ 坑④「磁盘 2.5 GiB」**：较上轮又少 0.1 GiB。任何下载/生成/编译类实验在清盘前不可启动。
+
+**结论（5 条）**：① P46 收益首次可算（省 9.3 GB）；② 社区侧已不是缺口，#2509 duplicate → 两个已合 PR；③ 半量化件的设计启示是「**按热度分配精度**」（解码器量化、编码器全精度）；④ 默认分支是本机最危险处（P141）；⑤ 上游 49.1 h 零 H3 提交、release 33.7 天、issue 第 27 日，**无实验**，新增 **P141 / P142**。
+
+### 18.63 2026-12-05 06:30 —— 第 63 轮（06:30 槽 · 第三批）：★★★ RelayVSR 的 15 帧脉动被改判为「**窗口结构的必然产物**」（`window` 默认 16 ⇒ 周期 = `window − 1` = 15，本机文档两处独立陈述）＋ ★★★ ComfyUI #18060 给出新失效形态「**部分层逃逸 ops**」（`EncoderFCN3D` 不在 `operations` 内、`H3ImageVAE.__init__` 不转发 ⇒ 量化声明为真、执行走全精度、不报错）＋ ★★ #18032「VAE 自带 tiling 吞掉框架层 tiling」与本机 1.88× 重叠**同构** ＋ ★★ sd.cpp #2524「INT8 dot 只在不支持时 fallback」＋ ★ 上游 42.7 h 零 H3 提交、release 33.5 天、issue 26.6 日
+
+> 注：`18.63` 号此前已被 **12-02 04:30（第 53 轮）** 与 **12-05 04:30（第 64 轮）** 两处占用；本批沿用同一约定（第 N+10 轮 = 18.N）故第三次重号，**以「06:30 槽 · 第三批」与日期时刻区分**，勿与上述两节混淆。知识条目见 `vpipe-daily-knowledge.md` 的 **K493–K502**。
+>
+> ⚠️ **轮次事实**：开工时 `report/.auto-round-state.json` 为 `{"round": 62, "last_run": "2026-12-05 05:21"}`，而第 62 轮与 04:30 槽的 18.63 都自称「已完成 sync/release」⇒ **04:30 槽同样漏了 release**。本轮以 state 为准按 R=63 收尾。
+
+#### 18.63.1 检索范围（06:32–06:58，约 26 min）
+
+| # | 源 | 通道 | 结果 |
+|---|---|---|---|
+| 1 | `tgo-app-dev/vpipe` repo / commits(5) / releases(3) / search issues / `/issues?state=open` | GitHub REST `curl -sL` | `pushed_at 12-03T03:46:49Z`、HEAD `fa556eb8c0`（12-03T02:55Z）、release v0.1.110、open issue 14 / open PR 0、star 287 |
+| 2 | vpipe issue #59 / #56 / #55 详情 | GitHub REST | #59 open 0 评论（RelayVSR_X2 原生 2×）；#56 open 0 评论（VSA 门控 PR-as-issue）；#55 open 0 评论（texture boiling） |
+| 3 | ModelScope `lightx2v/Minimax-h3-Turbo` files | ModelScope API | 31 项 / 27 safetensors / 75,804,462,395 B，逐名逐字节零变化 |
+| 4 | ComfyUI open issues（`per_page=100` 客户端过滤 H3） | GitHub REST | 7 条 H3：#18133 / #18127 / #18100 / #18086 / #18060 / #18032 / #18024 |
+| 5 | ComfyUI #18060 / #18032 / #18086 / #18024 详情 | GitHub REST | 4 条全文（2 PR + 2 issue） |
+| 6 | `leejet/stable-diffusion.cpp` commits(5) | GitHub REST | #2524 / #2522 / #2516 / #2519 / #2521，全 12-04 |
+| 7 | `ModelTC/lightx2v` search `minimax h3`（124 条）+ #1776 / #1775 / #1772 详情 | GitHub REST | 3 条 open PR 全文 |
+| 8 | 本机源码/文档实读 | `grep` ×9 + `git` ×3 | VAE `n_heads 32 / head_dim 64`、`tile_size 256`、88% 重叠、RELAYRVS.md 15 帧陈述 |
+
+**未覆盖（如实记录）**：YouTube / Reddit（历史 000，按纪律跳过）；WebSearch（连续 14 轮 `Authentication required`，未调用）；tela 仓（本轮 3 个候选路径全 404，且第 62 轮已记 v0.4.7，按 ≥1 日间隔跳过）。
+
+#### 18.63.2 新增知识（K493–K502 摘要）
+
+1. **K493 ★★★ 脉动改判**：`docs/RELAYRVS.md`「a frame leaves 15 frames after it arrives (at most)」+ stage 注释「a keyframe every `window - 1` frames」+ `window` 默认 16 ⇒ **周期恒为 window−1**。P29 的 `period15`（`peak_excess 0.6572 / f_ratio 0.1448`）由此获得机制解释，不再是「疑似缺陷」。
+2. **K494 ★★★ 部分层逃逸 ops**：#18060 — `mixed_precision_ops` 传到 `sd.py` 却在 `vae.py` 被模块级 `disable_weight_init` 覆盖，`EncoderFCN3D` 完全在 `operations` 之外。**不报错、只降速/漂移**。
+3. **K495 ★★ 自带 tiling 吞掉外层并行**：#18032 — `handles_tiling = True` 使 `VAEDecode/VAEEncode` 在内部按重叠时间片分块，绕过 #18031 的多卡 tiled 执行。
+4. **K496 ★★ 24 GB 的失败不是「装不下」而是「先占的没还」**：#18086 在 24 GB 卡上 TE 被钉在 GPU，DiT 全量 offload，9m43s 零进度。
+5. **K497 ★** #18024 `CUDA error: device not ready`（环境类，本机无 CUDA 路径）。
+6. **K498 ★★ INT8 fallback 边界**：sd.cpp #2524（12-04T17:17 合）把 INT8 dot 的 fallback 限制在「BLAS 不支持该 shape」，与 #2516（W4A4 复用共享 INT8 GEMM 路径）同批。
+7. **K499 ★ head 几何跨源同值**：lightx2v #1776 称 H3 video VAE decoder「1.8k–2.7k tokens, 32 heads × 64」；本机 `metal-minimax-h3-video-vae.h:61-63` = `dim 2048 / n_heads 32 / head_dim 64` 逐字同。后端名 `aiter_attn / sage_attn2 / flash_attn3 / minimax_h3_xpu_cute` 本机 grep **全 0**。
+8. **K500 ★ LoRA 上投影累加**：lightx2v #1772 把 `apply_lora` 累加进 base GEMM 输出；本机 `lora-fusion.cc` 是独立 buffer（`grep accumul|beta|gemm` = 0）。
+9. **K501 ★ 零迹象快照 + 口径纠正**：27 件 safetensors（早期记 26 是口径差），逐字节 11 日不变。
+10. **K502 ★ 上游判活**：42.7 h 零 H3 提交（H3 代码最后变动 61.6 h）、release 33.5 天、issue 自 #58 起算 26.6 日。
+
+#### 18.63.3 印证与冲突
+
+- **★★★ 反判（K493）**：把「疑似模型缺陷」改判为「分块参数」。**可迁移判据**：脉动周期若为整数且与某个可配参数吻合，先查参数。
+- **★★★ 印证（K494 ↔ K485/K486 半量化件族）**：文件层「decoder 量化、encoder 全精度」是设计；执行层「`EncoderFCN3D` 逃逸」是实现漏洞。⇒ **量化失效分三层：文件层 → 执行层 → 后端层**，逐层查。
+- **★★ 印证（K495 ↔ 本机 1.88×）**：ComfyUI 与本机独立选了「VAE 自己分块」，都付 88% 重叠税 ⇒ 24 GB 级显存下的**共同最优点**，非实现水平差。
+- **★★ 冲突（K501 vs K307）**：safetensors 计数 26 → 27，属口径而非新增。⇒ 零迹象快照的「N 件」必须带分母。
+- **★ 冲突（轮次自述 vs state）**：两处「正式闭环」自述与 `state.round = 62` 不符。
+- **★ 印证（K499）**：本机 checkpoint 默认 `dim = 2048 = 32 × 64` 与社区独立描述同值 —— 第 4 次「同一模型的几何常数被两源独立说出」。
+- **★ 通道（无漂移）**：GitHub REST `curl -sL` 全通；`search/issues` 两次 `Validation Failed`（见 18.63.6 坑①）；ModelScope 直连 1 次成功；`hf-mirror` 本轮未用。
+
+#### 18.63.4 本轮实验
+
+**无实验，仅知识同步。** 判据：增量全部为零下载可判（文档/PR body/API 字段/本机 grep），且 **磁盘 3.5 GiB 可用（100% 已用）**，远低于 15 GiB 红线 —— P46（需 ~8 GB 4B Qwen3-VL）、P131 组（30+ min 编译）均不可启动。本轮 **0 下载 / 0 生成 / 权重目录 0 写入 / 0 帧解码**。
+
+#### 18.63.5 技能包脚本修改
+
+**本轮未修改 `scripts/` 下任何脚本，也未改 `nightly_guard.sh` / `nightly_sync.sh`。** 技能包 `references/` 追加两条（双向同步，见下表）。
+
+| 文件 | 追加内容 | 理由 |
+|---|---|---|
+| `references/relayvsr-flashvsr.md` | K493：脉动周期 = `window − 1`；`window` 提高可摊薄脉动；判据改为「周期数」而非「峰值」 | 这是对**已有实测结论的改判**，必须写进常驻参考，否则下次还会当 bug 查 |
+| `references/quantization.md` | K494 / K498：量化失效三层模型（文件层 → 执行层 → 后端层）+ `mixed_precision_ops` 逃逸形态 + 「INT8 dot 仅在不支持 shape 时 fallback」 | 三条来自三个不同项目却是**同一失效形态**，合成一条判据才可复用 |
+
+#### 18.63.6 踩坑与结论
+
+1. **★★★ 坑①「search API 的 `q` 混裸 `+` 返回合法 JSON 的 `Validation Failed`」**：`total_count = None` + `message: "Validation Failed"`，HTTP 200。⇒ 失败两次即改用 `/issues?state=open&per_page=100` 客户端过滤（本轮即此路取到 7 条 H3）。
+2. **★★★ 坑②「文档文件名 ≠ 文档标题」**：标题 `RelayVSR`，文件名 `RELAYRVS.md`。按标题拼路径 → `log` 空 + `grep` No such file → 差点写成「2× 章节从未落盘」，**而 K364 早已记它 505 行且有 P29 实测**。⇒ 先 `ls | grep -i`。
+3. **★★ 坑③「`git log -- path` 空 ≠ 未提交」**：镜像仓为浅/合成历史，文件归属要 `git show <commit> --stat` 反查（`d72c22f` 明确 +168 行 RELAYRVS.md）。
+4. **★ 坑④「磁盘 3.5 GiB」**：较上轮 2.5 GiB 略回升（日志清理），但仍 100% 占用。
+
+**结论（5 条）**
+
+1. **脉动不是缺陷**：15 = `window − 1`，两处文档独立陈述；此前 4 轮当可疑信号，根因是没把「周期数」对齐「可配参数」。⇒ 立 **P143**（零成本翻正历史判决）。
+2. **量化失效分三层**：文件层（K485 半量化件）→ 执行层（K494 逃逸 ops）→ 后端层（K498 静默 fallback）。检查顺序固定为文件 → 执行 → 后端。
+3. **24 GB 邻域的最优解是「自己分块 + 付重叠税」**：ComfyUI 与本机各自独立收敛到同一设计（K495 + 1.88×）。
+4. **上游与生态已彻底分道**：上游 14 issue 26.6 日零动作、release 33.5 天；生态侧一周内 6 条 H3 变更。
+5. **本轮无实验**（磁盘 3.5 GiB），新增 **P143 / P144**，**改判一条既有负面结论（K493）**，新增 K493–K502 共 10 条。

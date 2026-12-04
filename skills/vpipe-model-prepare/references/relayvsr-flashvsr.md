@@ -483,3 +483,28 @@ stage 无此现象（至少本素材上）。
 
 **15 帧周期检验功效警告**：25 帧素材只有 2 个 keyframe 边界，检验无效（peak 0.058）；
 定标判据线必须 ≥45 帧（P29 124 帧 peak 1.43 才是有信息量的信号）。
+
+## K493 · 2026-12-05 —— 15 帧周期脉动是**窗口结构的必然产物**，不是模型缺陷（改判）
+
+**结论**：脉动周期 ≡ `window − 1`（本机 `window` 默认 **16** ⇒ 周期 **15**）。三处独立陈述：
+- `docs/RELAYRVS.md`：「a frame leaves **15 frames after it arrives** (at most)」
+- `docs/RELAYRVS.md`：「runs on **one frame in every fifteen**」（keyframe 模型）
+- `stages/audio-video/relayvsr-upscale-stage.cc` 的 `window` 键文档：「a keyframe every **`window − 1` frames**, each window of frames decoded between the two around it」
+
+**P29 两臂实测（`p29_results.json`，period=15 自相关）**：
+
+| 臂 | grand | peak_excess | f_ratio | 读法 |
+|---|---|---|---|---|
+| A-lanczos（基线） | 0.0253 | **0.657** | 0.145 | 素材本身的 15 帧节律（编码/关键帧），弱 |
+| B-relayvsr | 0.0903 | **1.4287** | **0.7226** | 3.6× 基线的帧差方差，**几乎正好压在 1.43 判据线上** |
+
+⇒ RelayVSR 确实在该周期上放大波动（1.43 vs 0.657），但**周期位置由 window 决定，不是由模型质量决定**。
+
+**可操作判据**：
+1. 判「脉动是否异常」先看 **周期数**，再看峰值：`period == window − 1` ⇒ 属于设计。
+2. 想摊薄脉动 ⇒ **提高 `window`**（32 ⇒ 周期 31，keyframe 密度减半、速度更快、但单窗口更长、边界误差累积更多）。
+3. 不要把小 `window` 的高频脉动归因于 int8 / Comfy-Org 重打包 / 2× 通路 —— 三者都与周期数无关。
+
+⚠️ 旧文档本节末「15 帧周期检验功效警告」仍然有效（<45 帧素材检验无效），但**结论方向需按本条更新**：不是「疑似缺陷待查」，而是「结构决定」。
+
+来源：本机文档与源码实读（2026-12-05）。待复现项：`window=32` 时峰值是否落在 31（P143）。
