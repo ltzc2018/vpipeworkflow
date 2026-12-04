@@ -4291,3 +4291,26 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 4. **`generate_at: asked` 是「配置先行、权重后置」**：让 24 GB 本机在无 66 GB DiT 时仍能编辑 prompt/Favor/Custom，是零下载路线的可借鉴设计。
 5. **区分 issue 诉求与已落地能力**：sd.cpp #2509 是 open feature request，只能写「社区诉求」，不可写「已支持 clipproj」。
 6. **无实验**，新增 **P139**（四段共享下载 + generate_at 本机可行性）；上游 release 落后 **33 天**、issue 第 **27 日**。
+
+## 第 62 轮（2026-12-05 01:05 · 补跑 · ★★★ 调度根因定案：连续 5 次「守卫跳过」不是并发异常，是**两套调度器抢同一把锁**——launchd P39（:30:05 建锁，唯一验证过的无人值守执行者）比 WorkBuddy automation（:30:29 派发）天然早 24 秒，automation 永远拿 11 空转 50 秒；且本轮 launchd CLI **僵死 30 分钟**（挂 ESTABLISHED 连接、无 trace、无输出、无产物，卡在模型 API 无限等待）导致今晚任务险些无人执行 ＋ ★★ tela 一日三版 v0.4.2→0.4.3→0.4.4、160★，pi-H3 1.5/FL2VA/6GB 流式 ＋ ★ 上游第 2 天静默）
+
+**检索窗口**：00:30–01:05（约 35 min，本轮为故障排查后由交互会话补跑）。**0 下载 / 0 生成 / 权重目录 0 写入**。`WebSearch` 本轮恢复调用（2 组）；GitHub API + WebSearch + curl 直连。
+
+**来源清单**：vpipe commits/releases API（HEAD `fa556eb8` 12-03、release v0.1.110）、本地 upstream 镜像 HEAD `f63835a`（第 61 轮）、tela releases API（v0.4.4/0.4.3/0.4.2 全 12-04）、算力之家 tela 实测文（12-03）、oakgen H3 tiers（12-02）、rokoapi H3 定价（12-04 快照）、sheratonhq M Plan（12-04）、daemon.log/automation.log/p39-run-*.log 判活证据链。
+
+**新增知识 K473–K476**：
+
+| 编号 | 级 | 内容 | 对既有结论影响 |
+|---|---|---|---|
+| **K473** | ★★★ | 「守卫连续跳过」根因 = 双调度抢锁：launchd `com.vpipe.nightly`（:30:05）与 WorkBuddy automation（:30:29 jitter 22s）同抢 `.auto-round.lock`；launchd 恒早 24s，automation 恒拿 exit=11、50s 空转（daemon.log `artifacts=0`）。R37/R51/R55/R59/R63 五次跳过全此因 | **推翻旧结论「更早的同槽 automation 实例抢锁」**——抢锁者一直是 launchd，非 automation；旧记忆「P39 待用户启用」作废（早已 ACTIVE，31 成功/9 失败/2 在跑） |
+| **K474** | ★★★ | launchd P39 无人值守三大失效模式：①**静默僵死**——CLI 挂 ESTABLISHED 连接但无 trace、run log 不增长，看门狗只认 `trace_end` 永远等不到，占锁到 90min TTL（本轮 61839 挂 30min）；②**403 额度耗尽**——`deepseek-v4.1-flash` quota 归零，CLI 报 `403 Insufficient user quota` 却 exit=0，被误判「流中断假成功」；③**步骤遗漏**——长任务末段漏 sync/release（18.48 已记） | 判活口径升级：不能只看「有进程/plug ESTABLISHED」，须看 **trace 是否生成 + run log 是否增长 + round 是否推进** 三信号；僵死 CLI 是「有连接无进展」 |
+| **K475** | ★★ | tela 一日三版：`v0.4.2`(03:52Z)→`v0.4.3`(13:03Z)→`v0.4.4`(14:26Z) 全 12-04；star 102→160；README 挂 `+81% vs ComfyUI / 6GB 流式 / 4–16MP 静帧 / FL2VA / decoder-free pi-H3 1.5` | 收紧判活口径：日更仓的 star/版本是**小时级快照**，引用必带抓取时间；上轮「102★/v0.3.1」仅对 12-02 成立 |
+| **K476** | ★★ | tela 实测（RTX 4090）：10s Ref2VA INT8 229.3s→叠 Spark+TeaCache+TileShare 171.5s（1.45×）；冷启动 2.44–3.23×；W4A8 11.8GB 加载 1.37s、峰值显存降 22–43%；pi-H3 无 VAE 在 3090 为 PyTorch 1.73×；云 tiers Highspeed $0.04/s、Lite $0.025/s、Max，768p API $0.0836/s | **全 NVIDIA CUDA 栈，M5 Pro/Metal 不可直接对号**；与本机 pi-H3 适配器是两条独立无解码器路线；云端按秒 tiers ≠ 本机离线量化成本模型 |
+
+**结论**
+
+1. **调度架构定案**：4 个 WorkBuddy automation 设 PAUSED（可逆），launchd P39 为唯一调度器；双调度并存的唯一后果是抢锁空转，无收益。
+2. **本轮修复**：`p39_headless_runner.sh` 加**静默僵死检测**（8min 无 trace 且 run log 无增长 → kill 触发重试，备份 `.bak-20261205`）；修 403 fallback 判断；今晚僵死进程已 kill、锁已清（round 保持 61）。
+3. **今晚任务由交互会话补跑落地**（本条即第 62 轮产物），保证「修复后能正常执行」。
+4. **上游第 2 天静默**（HEAD `fa556eb8` 12-03），release 落后 34 天、issue 第 28 日。
+5. **无实验**（0 下载，符合零下载同步路线）。

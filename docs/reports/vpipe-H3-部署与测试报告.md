@@ -9084,3 +9084,45 @@ vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / rel
 3. **★ HF 镜像端点本轮返回非 JSON**：按第 14.10 节降级为「不采信」，不写不存在的「新仓」结论；ModelScope 端点正常，31/26 零变化。
 4. **★ 区分 issue 诉求与已落地能力**：sd.cpp #2509 是 open feature request（1 评论、无代码），只能写「社区诉求」，不能写「sd.cpp 已支持 clipproj」。
 5. **0 下载 / 0 生成**、磁盘 65 GiB 未动；新增 **P139**（四段共享下载 + generate_at 可行性）；**无实验**；轮次与同步状态见文末收尾。
+
+### 18.62 2026-12-05 01:05 —— 第 62 轮（补跑）：★★★ 连续 5 次「守卫跳过」根因定案 —— **双调度抢锁**（launchd P39 :30:05 恒早 24s 拿锁，WorkBuddy automation :30:29 恒拿 exit=11 空转 50s），非并发异常、非 automation 空壳 ＋ ★★★ 本轮 launchd CLI **静默僵死 30min**（挂 ESTABLISHED 连接/无 trace/无输出/无产物，卡在模型 API 无限等待，看门狗只认 trace_end 永远等不到）→ 今晚任务由交互会话补跑落地 ＋ ★★ tela 一日三版 v0.4.2→0.4.4／160★／pi-H3 1.5 ＋ ★ 上游第 2 天静默
+
+#### 18.62.1 用户诉求与处置
+
+用户两条指令：①「查看，守卫判定跳过原因并进行修复」②「修复后要求能正常执行 vpipe 后续计划任务」。第②条是硬约束——修复不能只是「消除跳过」，必须保证任务真的落地。据此先完整取证、再定方案、最后补跑本轮。
+
+#### 18.62.2 根因取证链（daemon.log / automation.log / p39-run-*.log 三级）
+
+| 证据 | 内容 | 结论 |
+|---|---|---|
+| 锁 mtime | `.auto-round.lock` = 00:30:05，`slot_run=2026-12-05 00:30` | 建锁者是 00:30:05 的实例 |
+| automation.log | 本槽 `run start` = 16:30:29Z（=本地 00:30:29），比建锁**晚 24 秒** | automation 不可能是建锁者 |
+| daemon.log | 00:30 会话 `fd9a485e` 读 memory→跑守卫→拿 11→50s 后 `artifacts=0` completed | automation 是「拿到跳过分支」的空转会话 |
+| launchd | `com.vpipe.nightly.plist` state=running，每天 :30:05 触发 `p39_headless_runner.sh` | **建锁者 = launchd P39**，铁证 |
+| p39-run 日志 | 00:30:05「获得运行权 R=62 / 启动 codebuddy -p」，此后 30min 零行 | CLI 启动后卡死 |
+
+- **连续跳过序列**：R37/R51/R55/R59/R63 均同一模式（automation 后到拿 11）。旧 automation memory 写「更早的 automation 实例抢锁」——**错**，抢锁者一直是 launchd。
+- **旧结论作废**：项目记忆「P39 待用户本机启用」不符事实——launchd 早已 `state=running`，12 天 31 成功/9 失败/2 在跑，**全部夜间知识同步实为 launchd 产出**，automation 4 槽从未跑过完整 SOP。
+
+#### 18.62.3 ★★★ launchd 方案的三大失效模式（判活口径升级）
+
+1. **静默僵死**（本轮）：codebuddy -p（PID 61839）挂 3 条 ESTABLISHED HTTPS（中国移动/腾讯云 IP，即模型 API），但 30min 内**不生成 agent trace、run log 不增长、无产物**。看门狗（K147）只在 trace 出现 `trace_end` 时 kill CLI——trace 从未生成则永远等不到，占锁直到 90min TTL。**判活三信号**：trace 是否生成 + run log 是否增长 + round 是否推进，缺一即为僵死；「有进程/有连接」≠「在干活」。
+2. **403 额度耗尽**：12-04 三轮 attempt 报 `403 Insufficient user quota, remaining quota ¥-0.000004`（deepseek-v4.1-flash quota 归零），CLI 却 exit=0，被 runner 误判「流中断假成功」而用同模型重试。本轮实测模型额度已恢复（极简请求正常响应）。
+3. **步骤遗漏**（18.48 已记）：长任务末段漏 sync/release，`cb_exit=0` 但 round 不推进。
+
+#### 18.62.4 修复（已落地）
+
+- **进程/锁**：kill 僵死进程树 61807/61835/61838/61839；`nightly_guard.sh release 61 "2026-12-04 06:30"` 清锁不推进轮次（round 保持 61）。
+- **架构**：4 个 WorkBuddy automation（c8411425/c17d1b23/eb717510/94c4eadb）全部 PAUSED，launchd P39 保留为**唯一调度器**。双调度并存唯一后果是抢锁空转、无收益。prompt/rrule 均未改，回滚只需 status→ACTIVE。
+- **脚本**（`scripts/p39_headless_runner.sh`，备份 `.bak-20261205`）：新增 **P43 静默僵死检测**——看门狗每 20s 同时查 `trace_end` 与「run log 增长/本 session trace 生成」，若 8min（24 tick）无任何进展即 `pkill` CLI 触发外层重试；`bash -n` 语法校验通过。
+- **本轮补跑**：交互会话按守卫 `check` 拿到 R=62 运行权，完成检索→固化→本报告→看板→sync→release 全闭环，保证「修复后能正常执行」。
+
+#### 18.62.5 检索范围与新增知识
+
+上游 vpipe HEAD `fa556eb8`（12-03 02:55Z）第 2 天静默、release v0.1.110（11-01）、issue 第 28 日；本地 upstream 镜像 HEAD `f63835a`（第 61 轮同步）。新增 **K473–K476**（详见 daily-knowledge 第 62 轮与 h3-ecosystem-map）：双调度抢锁根因、launchd 三失效模式、tela 一日三版与实测数据、云端 tiers 与本机成本模型不可混算。**无实验**（0 下载，符合零下载同步路线）。
+
+#### 18.62.6 方法论
+
+- **「跳过」表象下的两种根因**：此前把连续跳过归为「并发保护正常」，实为双调度结构性冲突；处置前必须查「建锁者是谁」而非只看「有锁」。
+- **可靠性判断要看产物而非进程**：僵死 CLI 有进程、有 ESTABLISHED 连接、在日志里「启动成功」，唯一缺的是产物（trace/输出/round 推进）——排障必须落到产物层。
+- **修复目标由用户定义**：用户补一句「要求能正常执行」把修复从「消除症状」拉回「保证产出」；若只停 automation 而留僵死的 launchd，症状消失但任务归零——方向会完全错。

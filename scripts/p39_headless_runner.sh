@@ -12,7 +12,7 @@
 #     check: 守卫判定（并发锁保护）；force: 手动立即运行（忽略日期，仅拒并发）
 #   由 launchd 调用时固定传 check；用户手动"立即运行"传 force。
 #
-# 退出码：0=成功闭环 / 11=并发中跳过 / 其它=失败（锁已清理，不推进轮次）
+# 退出码：0=成功闭环 / 11=并发中跳过 / 12=worker 疑似仍在跑（保留锁防双跑，90min TTL 自动过期）/ 其它=失败（锁已清理，不推进轮次）
 # ============================================================================
 set -u
 
@@ -20,6 +20,7 @@ LAB="/Users/minichen/WorkBuddy/2026-11-12-21-10-11/vpipe-lab"
 CB="/Applications/WorkBuddy.app/Contents/Resources/app.asar.unpacked/cli/bin/codebuddy"
 NODE_BIN="/Users/minichen/.workbuddy/binaries/node/versions/22.22.2-6/bin"
 MODEL="custom-local:deepseek-v4.1-flash"   # K146: -1017 别名上游无渠道(503)；去掉后缀才是 deeprouter 真实 ID（2026-11-24 实测可用）
+MODEL_FALLBACK="hy4flash-free"             # P42: WorkBuddy Hy4 flash 免费档（credits x0，12月免费期），主模型 403 额度耗尽时自动切换
 PROMPT_FILE="$LAB/scripts/p39_sop_prompt.md"
 LOG_DIR="$LAB/logs"
 
@@ -83,21 +84,30 @@ log "获得运行权，本轮 R=$ROUND session=$SESSION_ID"
 # ---- 第 1 步：无头 CLI 执行 SOP（stdin 传 prompt，规避 lite 版参数解析 quirk）----
 SED_SCRIPT="s/__ROUND__/${ROUND}/g; s/__SLOT__/${SLOT}/g; s/__TS__/$(date '+%Y-%m-%d %H:%M')/g"
 
-# 执行一次无头 CLI（含 K147 看门狗）。参数 $1=session-id；结果写入全局 CLI_EXIT。
+# 执行一次无头 CLI（含 K147 看门狗）。参数 $1=session-id $2=model；结果写入全局 CLI_EXIT。
 # ★ P41：抽成函数以便「cb_exit=0 假成功」时重试（每次用新 session-id，
 #         否则看门狗会命中上一次的 trace_end 立即 kill）。
 run_cli() {
   local sid="$1"
-  log "启动无头 CLI: codebuddy -p model=$MODEL session=$sid (attempt ${ATTEMPT}/${MAX_ATTEMPTS})"
+  local model="$2"
+  log "启动无头 CLI: codebuddy -p model=$model session=$sid (attempt $ATTEMPT)"
   # ★ K147 看门狗：agent 在 trace 里 trace_end（成功或失败）后，CLI 进程有时不自行退出
   #   （实测 2026-11-24 01:24 agent 已 error，但 CLI 挂 ESTABLISHED 连接僵死到 01:38+，
   #    占锁阻塞后续槽）。每 20s 查本 session 的 trace 是否 trace_end，出现即 kill CLI。
   #   trace 与 session 可靠关联：trace 文件内含多处 session-id 字符串。
+  # ★★ P43（2026-12-05）静默僵死检测：12-05 00:30 CLI 挂 ESTABLISHED 连接但 30min 内
+  #   既无 trace、run log 也不增长（卡在模型 API 请求，无超时），trace_end 永远等不到。
+  #   新增：启动后 STALL_LIMIT 秒内若「无 trace 且 run log 无增长」→ 判僵死 kill 重试，
+  #   避免占锁到 90min TTL、导致整晚任务无人执行。
   local wpid=""
+  local log_size_start=$(stat -f %z "$RUN_LOG" 2>/dev/null || echo 0)
+  local STALL_TICKS=24      # 24*20s = 480s（8min）无任何进展即判僵死
   (
+    local stagnant=0
+    local last_size="$log_size_start"
     for i in $(seq 1 270); do   # 270*20s = 90min，与硬超时对齐
       sleep 20
-      local dt
+      local dt sz
       dt=$(grep -rl -- "$sid" "$HOME/.workbuddy/traces/" 2>/dev/null \
         | while read -r tf; do grep -q '"type":"trace_end"' "$tf" 2>/dev/null && echo "$tf"; done \
         | head -1)
@@ -106,12 +116,25 @@ run_cli() {
         pkill -f "codebuddy -p.*$sid" 2>/dev/null
         exit 0
       fi
+      # 进展判定：run log 增长 或 本 session 已产生 trace（agent 起来了）
+      sz=$(stat -f %z "$RUN_LOG" 2>/dev/null || echo 0)
+      local has_trace=$(grep -rl -- "$sid" "$HOME/.workbuddy/traces/" 2>/dev/null | head -1)
+      if [ "$sz" -gt "$last_size" ] || [ -n "$has_trace" ]; then
+        stagnant=0; last_size="$sz"
+      else
+        stagnant=$((stagnant + 1))
+      fi
+      if [ "$stagnant" -ge "$STALL_TICKS" ]; then
+        echo "[watchdog $(date '+%H:%M:%S')] ★ 静默僵死：${stagnant}0s 无 trace 且 run log 无增长，终止 CLI 触发重试" >> "$RUN_LOG"
+        pkill -f "codebuddy -p.*$sid" 2>/dev/null
+        exit 0
+      fi
     done
   ) &
   wpid=$!
   sed "$SED_SCRIPT" "$PROMPT_FILE" | \
     /usr/bin/timeout 5400 "$CB" -p \
-      --model "$MODEL" \
+      --model "$model" \
       --permission-mode bypassPermissions \
       --session-id "$sid" \
       --add-dir "$LAB" >> "$RUN_LOG" 2>&1
@@ -120,29 +143,68 @@ run_cli() {
   log "无头 CLI 退出码=$CLI_EXIT"
 }
 
-# ★ P41：cb_exit=0 但 round 未推进 = 「假成功」（实测多为 Upstream response stream
-#         was interrupted），自动重试 1 次；仅在 cb_exit=0 时重试（timeout 124 等真失败不重试）。
-MAX_ATTEMPTS=2
-RETRY_WAIT=30
-ATTEMPT=1
-SID="$SESSION_ID"
-while [ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]; do
-  run_cli "$SID"
+# ★ P42（2026-12-04）三点优化：
+#   1) CLI 外壳退出 ≠ 异步 worker 完成：第 61 轮 worker 比外壳晚 13 分钟才收尾，
+#      判定前先轮询闭环证据（round 推进 + 同步日志），最后一轮给长宽限。
+#   2) 403 额度耗尽不再按「流中断」盲目重试：检测到即切换 Hy4 flash 免费模型。
+#      （注：hy4 属内置云端模型，无头 CLI 首次使用需交互登录一次，否则报
+#        "Authentication required"，日志会明确提示。）
+#   3) 失败时若 worker 进程仍存活则保留并发锁（90min TTL 自然过期），避免下一槽双跑。
+SYNC_LOG="$LOG_DIR/nightly-sync-r${ROUND}.log"
 
-  # ---- 第 2 步：校验闭环产物（成功 = round 已推进 且 有本轮同步日志）----
-  NEW_ROUND=$(python3 -c "import json;print(json.load(open('report/.auto-round-state.json'))['round'])")
-  SYNC_LOG="$LOG_DIR/nightly-sync-r${ROUND}.log"
-  if [ "$CLI_EXIT" -eq 0 ] && [ "$NEW_ROUND" -ge "$ROUND" ] && [ -f "$SYNC_LOG" ]; then
-    log "✅ 闭环成功: round $ROUND 已推进, 同步日志存在 (attempt $ATTEMPT)"
+round_now() { python3 -c "import json;print(json.load(open('report/.auto-round-state.json'))['round'])" 2>/dev/null || echo 0; }
+
+closed_loop_ok() { [ "$(round_now)" -ge "$ROUND" ] && [ -f "$SYNC_LOG" ]; }
+
+# 等待异步 worker 完成闭环；$1=最长等待秒数
+wait_closed_loop() {
+  local deadline=$(( $(date +%s) + $1 ))
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    closed_loop_ok && return 0
+    sleep "$GRACE_STEP"
+  done
+  closed_loop_ok
+}
+
+RETRY_WAIT=30
+GRACE_STEP=30
+GRACE_SHORT=120        # 每次 attempt 后的短宽限：外壳早退但 worker 快速收尾的情况
+GRACE_FINAL=900        # 全部尝试失败后的长宽限：等待最后一个 worker 自然完成
+ATTEMPT=0
+SID="$SESSION_ID"
+USE_MODEL="$MODEL"
+RETRY_DONE=0
+FALLBACK_DONE=0
+while :; do
+  ATTEMPT=$((ATTEMPT + 1))
+  run_cli "$SID" "$USE_MODEL"
+
+  # ---- 第 2 步：校验闭环产物（round 已推进 且 有本轮同步日志），带短宽限 ----
+  if [ "$CLI_EXIT" -eq 0 ] && wait_closed_loop "$GRACE_SHORT"; then
+    log "✅ 闭环成功: round $ROUND 已推进, 同步日志存在 (attempt $ATTEMPT, model=$USE_MODEL)"
     exit 0
   fi
 
-  # 假成功判定：cb_exit=0 但 round 未推进 —— 值得重试 1 次
-  if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ] && [ "$CLI_EXIT" -eq 0 ] && [ "$NEW_ROUND" -lt "$ROUND" ]; then
-    log "⚠️ attempt $ATTEMPT: cb_exit=0 但 round 未推进（疑似流中断假成功），${RETRY_WAIT}s 后重试 1 次"
-    bash scripts/nightly_guard.sh release "$NEW_ROUND" "$(date '+%Y-%m-%d %H:%M')" >/dev/null 2>&1
+  # ---- 403 额度耗尽 → 切免费模型重试一次（不占常规重试预算）----
+  if [ "$USE_MODEL" = "$MODEL" ] && [ "$FALLBACK_DONE" -eq 0 ] \
+     && grep -qE "403 .*(Insufficient user quota|Not enough quota)" "$RUN_LOG" 2>/dev/null; then
+    FALLBACK_DONE=1
+    log "⚠️ CodeBuddy 额度耗尽(403)，${RETRY_WAIT}s 后切换免费模型 $MODEL_FALLBACK 重试"
     sleep "$RETRY_WAIT"
-    ATTEMPT=$((ATTEMPT + 1))
+    SID="${SESSION_ID}-hy4"
+    USE_MODEL="$MODEL_FALLBACK"
+    continue
+  fi
+  if [ "$USE_MODEL" = "$MODEL_FALLBACK" ] && grep -q "Authentication required" "$RUN_LOG" 2>/dev/null; then
+    log "✗ 免费模型 $MODEL_FALLBACK 需 CLI 账号登录（无头模式报 Authentication required）。请在本机终端运行 codebuddy 并 /login 一次，之后夜间任务可自动使用"
+  fi
+
+  # ---- 假成功（流中断等）：cb_exit=0 但闭环未完成 → 同模型重试 1 次 ----
+  if [ "$CLI_EXIT" -eq 0 ] && [ "$RETRY_DONE" -eq 0 ] && [ "$USE_MODEL" = "$MODEL" ]; then
+    RETRY_DONE=1
+    log "⚠️ attempt $ATTEMPT: cb_exit=0 但 round 未推进（疑似流中断假成功），${RETRY_WAIT}s 后重试 1 次"
+    bash scripts/nightly_guard.sh release "$(round_now)" "$(date '+%Y-%m-%d %H:%M')" >/dev/null 2>&1
+    sleep "$RETRY_WAIT"
     SID="${SESSION_ID}-r${ATTEMPT}"   # 新 session-id，避免看门狗命中旧 trace_end
     bash scripts/nightly_guard.sh "$MODE" >/dev/null 2>&1   # 重建并发锁供重试
     continue
@@ -150,9 +212,19 @@ while [ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]; do
   break
 done
 
-# ---- 失败兜底：删锁但不推进轮次，供下个槽/下次重试 ----
-log "⚠️ 闭环未完整（共 $ATTEMPT 次）: cb_exit=$CLI_EXIT round=${NEW_ROUND}(期望$ROUND) sync_log=$([ -f "$SYNC_LOG" ] && echo 有 || echo 无)"
-OLD_ROUND=$(python3 -c "import json;print(json.load(open('report/.auto-round-state.json'))['round'])")
-bash scripts/nightly_guard.sh release "$OLD_ROUND" "$(date '+%Y-%m-%d %H:%M')" >/dev/null 2>&1
+# ---- 最终长宽限：外壳都已退出，但最后一个 worker 可能仍在收尾 ----
+if [ "$CLI_EXIT" -eq 0 ] && wait_closed_loop "$GRACE_FINAL"; then
+  log "✅ 闭环成功（异步 worker 在 CLI 外壳退出后完成）: round $ROUND, model=$USE_MODEL"
+  exit 0
+fi
+
+# ---- 失败兜底：worker 仍存活则保留锁，否则删锁但不推进轮次 ----
+NEW_ROUND=$(round_now)
+log "⚠️ 闭环未完整（共 $ATTEMPT 次, 末次 model=$USE_MODEL）: cb_exit=$CLI_EXIT round=${NEW_ROUND}(期望$ROUND) sync_log=$([ -f "$SYNC_LOG" ] && echo 有 || echo 无)"
+if pgrep -f "codebuddy -p.*$SESSION_ID" >/dev/null 2>&1; then
+  log "检测到无头 worker 仍在运行，保留并发锁防止双跑（锁 90min 后自动过期），详细输出见 $RUN_LOG"
+  exit 12
+fi
+bash scripts/nightly_guard.sh release "$NEW_ROUND" "$(date '+%Y-%m-%d %H:%M')" >/dev/null 2>&1
 log "已清理并发锁（未推进轮次），详细输出见 $RUN_LOG"
 exit 1
