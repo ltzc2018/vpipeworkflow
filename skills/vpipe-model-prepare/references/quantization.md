@@ -985,3 +985,22 @@ comfy-checkpoint.cc:234  resolve_component()  // 命中即跳过；但「显式�
 ⚠️ 三条都是「**声明与执行不一致**」，不是「权重坏了」。⇒ 换量化件无效时，先问「是哪一层没生效」。
 
 来源：ComfyUI PR #18060 / sd.cpp #2524 / 本机 header 实读（2026-12-05）。
+
+---
+
+## 模型身份判据：只看同名张量的权重指纹（2026-12-06 增补）
+
+**两条要一起用，缺一条就会误判**：
+
+1. **header 不同 ≠ 两个模型**：同一模型换槽位/换封装（safetensors → GGUF、换 `__metadata__`）后 header 的 sha256 会变，但张量值不变。⇒ 必须做**同名张量相关**（或直接比若干张量的字节）。
+2. **header 相同 ≠ 同一模型**（2026-12-05 新增实例）：pi-H3 1.0 与 1.5 的 header **逐字节同构**（同 8 张量 / 同 dtype / 同键名），但权重不同。上游因此改用**单张量 64 字节 SHA-256** 认件。
+
+⇒ 统一判据：**身份只看权重指纹**。header 只能回答「格式/布局是否兼容」，不能回答「是不是同一个模型」。选一个**在该族里区分度最高的小张量**（pi-H3 是 `audio_proj_out.bias`，仅 64 字节）做指纹，比整文件哈希便宜且抗重封装。
+
+## TP 切列必须落在量化 group 边界（2026-12-06 增补）
+
+单字节码（FP8 E4M3/E5M2、ComfyUI int8 ConvRot）在张量并行下按 dense 切时，**切列位置必须是 ConvRot group 的整数倍**，否则旋转分组会被切开、widening 无法逐组还原。上游 vpipe `493bea89` 的做法是 **直接 `fail`** 并提示「split the heads and feed-forward rows so every share's columns start on a multiple of N」。
+
+⇒ **越界必须 fail，不得补零/静默截断**。与本机 P141（空候选必须报错）同一原则：**宁可起不来，不要跑出静默错误的结果**。
+
+来源：vpipe commit `493bea89` diff（2026-12-02）+ `bbfa4119` diff（2026-12-05）。

@@ -4492,3 +4492,60 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 2. **量化的失效形态可以分级**：文件层（K485 半量化件）→ 执行层（K494 部分层逃逸 ops）→ 后端层（K498 静默 fallback）。三层各有一个真实案例，检查顺序应从文件到后端。
 3. **社区与上游已经分开走**：上游 14 条 issue 26.6 日零动作、release 33.5 天；生态侧（ComfyUI / sd.cpp / lightx2v）在同一周内给出 6 条 H3 相关变更。
 4. **本轮无实验**（磁盘 3.5 GiB），新增 **P143 / P144**，**K493 改判一条既有负面结论**。
+
+---
+
+## 第 64 轮 · 2026-12-06 02:30（夜间自动知识同步）
+
+> 检索窗口 02:31–02:52（约 21 min）。**0 下载 / 0 生成 / 权重目录 0 写入**。磁盘 89 GiB 可用（较上轮 3.5 GiB 大幅回升，清盘生效）。工具：GitHub REST `curl -sL` ×11、ModelScope files ×2、HF API ×2（空响应）、本机 `repo/vpipe` grep ×9、已装二进制 `strings` ×2。
+
+| # | 知识 | 来源 | 日期 | 对既有结论的影响 |
+|---|---|---|---|---|
+| **K503** | ★★★ **上游 12-05 `bbfa4119` 落地 pi-H3 1.5 四个适配器**（`pi-H3-1.5-4step-dwd` / `-2step-dwd` / `-4step` / `-2step`），与 1.0 四个**同仓并存**。**1.5 的 safetensors header 与 1.0 完全相同**（同为 8 张量、同 dtype），差别只在权重 ⇒ 上游改用 **`audio_proj_out.bias` 的 64 字节 SHA-256** 识别（4 个已知值，DWD 与 VAE-decoded 两种形态共用同一哈希），**名字被改也认得出**。网格：1.0 `max_raw_t` 0.96@4 / 0.93@2、`final_step_size_scale` 0.6；**1.5 `max_raw_t` 1.0、`fss` 0.5（2 步 4 步都一样）**。1.5 视频 σ = `1, 0.96774, 0.90000, 0.66667, 0`（4 步）/ `1, 0.85714, 0`（2 步）；音频 σ = `1, 0.88235, 0.69231, 0.33333, 0` / `1, 0.60000, 0` | vpipe commit `bbfa4119` + `docs/MINIMAX-H3.md` diff | 2026-12-05T02:43Z | **新判据：header 相同 ≠ 同一件**。此前 K「判同一件先语义后字节」只解决了「字节不同未必是两件」，本条补上反向：**字节（权重指纹）相同才是同一件，header 相同不足以区分版本**。本机镜像 `d72c22f` 的 `grep pi_flow` = **0** ⇒ 整条链路未落地 |
+| **K504** | ★★★ **pi-H3 版本/步数的双重命名契约**：① **已发布文件按权重认**（哈希表），② **自建文件按路径认**——步数取路径中**最后一个** `<N>step`，版本取**同一文件名里紧邻步数之前**的版本 token（`1_5` / `1.5` / `1-5` / `v1.5`，**没有 token 即 1.0**）。③ **路径指名了没有网格的版本（如 `pi_h3_1_6_4step`）⇒ 直接拒绝，不借用别的版本的网格**。④ 自建 1.5 文件若不在名字里写 `1_5`，必须在 model config 里显式给 `sigmas` | 同上（`pi_flow_name_of` / `pi_flow_known_file` 源码） | 2026-12-05 | **可迁移设计**：「未知版本必须拒绝而不是回退到最近已知」——与本机 P141（`builtin_vae_family()` 空候选必须报错）**同一原则的两个实例**。⇒ 给 P141 增加一条外部佐证 |
+| **K505** | ★★★ **ComfyUI #18190 + PR #18199（12-05）：taeh3 的时间分块索引公式与压缩比不同源**。taeh3 分支把 `upscale_ratio` 换成「5 latents → 17 frames」，但**沿用 TAEHV 的 `upscale_index_formula = (4, 16, 16)`** ⇒ 通用 tiler 按 `4 × position` 放时间片，而 `TAEHV.decode` 会对「latent 数 ≠ 5k+2」的片做零填充。实测（27 latents → 90 帧、单空间片）：**73–75 三帧没有任何 tile 覆盖（NaN）**，另有 **18/90 帧**与 `decode()` 不同；`VAEEncodeTiled` 同帧数也返回 NaN。修法 PR #18199：`temporal_tiling = False`（整段一个时间片），空间分块不变 | ComfyUI issue #18190 / PR #18199 | 2026-12-05T01:48Z | **★★ 与 K495（#18032）同族但更精确**：K495 是「VAE 自己分块吞掉外层 tiling」，本条是「**分块索引公式必须与本族的压缩比同源**」。本机**已避开**：`metal-minimax-h3-fast-vae.h:46` 明写「5 latents give 17 frames」且是 temporal window 滑动（非 4 倍步进），`generate-video-stage.cc:1132` 明写「17n+5」并**拒绝**跨族套用（注释：「81 在 4k+1 合法、在 17n+5 不可能」）⇒ 本机是**按族取整**而非按族套用外来公式 |
+| **K506** | ★★ **ComfyUI #18216（PR，12-05）：GGUF 把 `adaln_t_table` 存成 F16，`torch.lerp(table[i0], table[i0+1], w)` 抛 `expected dtype c10::Half for weight but got dtype float`**。`adaln_t_table` 注册为 fp32 buffer，但 GGUF 保留存储 dtype（如 `minimax_h3_fl2va_turbo_Q4_K_M.gguf` 的 `adaln_t_table` 是 F16 `[1025, 8]`）⇒ 第一个采样步即失败 | ComfyUI PR #18216 | 2026-12-05T04:16Z | **本机不走这条路**：本机 `curve_grid` 是**自建表**（`metal-minimax-h3-transformer.cc:4248` 起按 `G/4` 取 knot、`time_mlp_row_` 现算 + silu），`adaln_t_table` 只用来读**形状**（`:691` `dim("adaln_t_table",0)`）与**判定 ComfyUI 曲线形态**（`:653`），不读存储值。⇒ 天然免疫该 dtype 坑，**但代价是：若发布版的表值与重算值不一致，本机不会察觉**（无对照校验）。登记为观察点 |
+| **K507** | ★★ **ComfyUI #18235（12-05，ROCm gfx1201）**：同一进程内**首次生成恒正常（10/10）**，之后**音频 latent 全 NaN**（32×2×T 全 NaN）而视频 latent 有限且画面正常；再往后升级为 illegal memory access / amdgpu page fault。DiT 走原生 `UNETLoader`（`minimax_h3_fl2va_pruned_int8_convrot.safetensors`），TE 走 `CLIPLoaderGGUF`（Q4_K_M），**换 DiT loader 也复现** | ComfyUI issue #18235 | 2026-12-05T08:39Z | 属**后端状态泄漏**类（第 4 类失效位，与前三个不同：不是文件层/执行层/后端 fallback，而是**跨请求状态污染**）。本机无 CUDA/ROCm 路径 ⇒ 仅登记，不立案 |
+| **K508** | ★★ **上游 12-02 `493bea89` 的两条 H3 契约**：① **`-dit` 后缀的 model_type**（`minimax-h3-fl2va-dit` / `-ref2va-dit`）——分区 DiT 单独拉取时与整件共仓根，靠 type 自身区分，`-dit` 映射到同一 `fl2va`/`ref2va`；② **单字节码（FP8 E4M3/E5M2、ComfyUI int8 ConvRot）在张量并行下按 dense 切**，且**切列必须落在 ConvRot 的 group 边界**（`k0 % f8_rot != 0` 直接 `fail`，报「split the heads and feed-forward rows so every share's columns start on a multiple of N」）；W4A8 / NVFP4 / Draw Things `i8x` 按名拒绝 | vpipe commit `493bea89` diff | 2026-12-02T08:53Z | **可迁移**：TP 切列与量化 group 边界**必须对齐**，且对齐失败要 **fail 而非静默补零**。本机 `metal-minimax-h3-transformer.cc` 有 `f8_rot`（grep 7 处）但**无 `-dit` model_type**（grep 0）⇒ 分区 DiT 的命名映射未落地 |
+| **K509** | ★ **lightx2v #1771（open，12-01）**：H3 audio VAE 的 triton kernel（`#1721` 引入）在 ROCm 上编译失败——`triton.language.extra.cuda.libdevice` 已废弃，须改 `triton.language.extra.libdevice`（按后端分发），且 HIP libdevice 无 `rcp_rn`，用 `tl.math.div_rn(1.0, x)` 等价替换 | lightx2v PR #1771 | 2026-12-01 | 跨后端 kernel 的**命名空间可移植性**；本机无 triton 路径，仅登记 |
+| **K510** | ★ **lightx2v H3 生态两条**：**#1778（open，12-01，32 文件 +964/−71）** 给 H3 加 **remake / head swap / person removal** 三种编辑模式；**#1779（12-01 已合）** 在 **8×L40S** 上优化 H3-Image 推理 | lightx2v PR #1778 / #1779 | 2026-12-01 | 社区侧从「推理加速」转向「**编辑能力**」（换脸/换头/去人）。本机无对应 stage ⇒ 能力缺口，登记 |
+| **K511** | ★ **ComfyUI 两条 H3 生态**：**#18133（PR，12-03）** 在 H3 Image 模型上挂 H3 Fun ControlNet 时**只 warn 不改路径**（说明「ControlNet 是给视频模型的」，不修 #18100 的 banding）；**#18127（12-02）** 核心 `TrainLoraNode` **不接受 `NestedTensor` latent**（LTX-2 音频+视频、H3、TripoSplat 都是），落到 `else` 分支打 `Invalid latents type` 并 `num_images=0` ⇒ H3 LoRA 无法用核心节点训练 | ComfyUI PR #18133 / issue #18127 | 2026-12-02/03 | **与本机对照**：本机 `a6a1f533`（11-23）已有「LoRA training on MiniMax-H3」⇒ **本机在 H3 LoRA 训练上领先 ComfyUI 核心节点**。★ 印证「生态成熟度不均」：同一条流水线里，ComfyUI 缺的正是本机已有的 |
+| **K512** | ★★★ **上游判活推翻上轮结论**：HEAD **`bbfa4119`（12-05T02:43Z）**，`pushed_at` **12-05T11:37Z**（距本轮 **15.0 h**）。★★ **`bbfa4119` 里 H3 代码有实质变动**（`metal-minimax-h3-transformer.cc` **+155/−30**、`.h` +34/−9，即 pi-H3 1.5）⇒ **上轮 K502「42.7 h 零 H3 提交、H3 最后变动 61.6 h」被推翻**。release **v0.1.110（11-01T11:12Z）= 35.0 天**；open issue **14 条**、`updated_at` 逐条不变（最新 #59 仍 `2026-11-16`）⇒ 自 #59 起算 **19.9 日**；open PR **0**；star **287**、仓 **43,318 KB** | GitHub repo/commits/releases/issues | 2026-12-06 实读 | **★★★ 时效快照寿命再次被验证**（K121 同型）：「上游静默 N 小时」这类判读**必须在每次引用前重读 commits**，不能用上轮结论。★ 另：仓库体积 40,807 → **43,318 KB**（+2.5 MB）也与「有新提交」一致 |
+| **K513** | ★ **ModelScope `lightx2v/Minimax-h3-Turbo` 零变化 + 计数口径第三次纠正**：**31 项 / 26 safetensors / 75,804,462,395 B**（逐字节与上轮完全一致）；非权重 5 项 = `.gitattributes / LICENSE / NOTICE / README.md / configuration.json`。★ **上轮 K501 记的「27 safetensors」是数错了**，本轮以 `endswith('.safetensors')` 程序计数为准 = **26** | ModelScope `repo/files` | 2026-12-06 实读 | **冲突（自我纠正）**：26 → 27（K501）→ **26**（本轮）。⇒ **「N 件」必须用程序计数并写明过滤条件**，手数三次错两次 |
+
+### 印证 / 冲突
+
+- **★★★ 推翻（K512 vs K502）**：上轮「42.7 h 零 H3 提交 / H3 最后变动 61.6 h」在本轮被 `bbfa4119` 直接推翻——H3 transformer 在该提交里 +155/−30。⇒ **「上游静默」是日级快照，不可跨轮引用**；判活三件套（`pushed_at` + HEAD sha + **该提交是否触及 H3 文件**）必须每轮重读，第三项不能靠提交说明里的关键词（`bbfa4119` 的说明主题是 Qwen4/Kandinsky，H3 只是顺带）。
+- **★★★ 反判（K503 vs 「先语义后字节」）**：K 系列曾记「header sha256 不同 ≠ 两个模型（换槽 A/B 必做同名张量相关）」。本条是**反向**：**header 相同也 ≠ 同一模型**——pi-H3 1.0/1.5 的 8 张量、dtype、键名完全一致，只有权重不同。⇒ 合并成一条完整判据：**区分两个模型只看权重指纹（同名张量的值），header 既不能证同也不能证异**。
+- **★★ 印证（K504 ↔ P141）**：「未知版本必须拒绝，不得回退到最近已知网格」与本机待办的 P141（`builtin_vae_family()` 空候选必须报错）是**同一原则**。上游在 pi-H3 1.6 上已经这么做了（`pi_h3_1_6_4step` 直接拒），本机还在「静默落 krea2」。⇒ P141 从「代码整洁」升级为「**已被上游实践验证的必要性**」。
+- **★★ 印证（K505 ↔ K495 / 本机 1.88×）**：ComfyUI 的 taeh3 时间分块坑证明「**分块公式必须与压缩比同源**」；本机 `17n+5` 的按族取整是正确解。⇒ 24 GB 邻域的三条独立证据（K495 自带分块、K505 公式同源、本机 1.88× 重叠）指向同一结论：**分块是必需品，错的是把别族的分块参数搬过来**。
+- **★★ 冲突（K513 vs K501）**：safetensors 计数 27 → **26**。上轮「27」是手数错误（把 `README.md` 之类算进去了）。⇒ 计数必须程序化。
+- **★ 印证（K511 ↔ 本机）**：ComfyUI 核心 `TrainLoraNode` 至今不支持 H3（`NestedTensor` 分支缺失），本机 11-23 已有 H3 LoRA 训练。⇒ **本机在「训练」这一轴上领先社区主线**，这与之前「本机在 VAE 分块上落后」形成互补，说明能力差是**分轴**的，不能整体说「本机落后/领先」。
+- **★ 通道（无漂移）**：GitHub REST `curl -sL` 11 次全通；ModelScope 直连 2 次成功；**HF `api/models` 与 `api/models?author=` 返回空响应体**（非 404、非 JSON）⇒ pi-H3 1.5 的 HF 侧文件表本轮**未能实读**，只能引上游文档中的 repo id。WebSearch 未调用（连续 15 轮 `Authentication required`）。
+
+### 本轮实验
+
+**无实验，仅知识同步。** 依据：① 本轮增量全部为零下载可判（提交 diff / PR 正文 / issue 正文 / 文档 diff / ModelScope 文件表 / 本机 grep），② 磁盘虽已回升到 **89 GiB 可用（79% 已用）**、首次越过 15 GiB 红线，但**时间预算**在「检索 21 min + 固化」之后只剩约 45 min，而 pi-H3 1.5 验证需要先拉 4 个适配器（每个 ~数百 MB）+ 重编译（本机镜像 `d72c22f` 完全无 `pi_flow` 代码）⇒ **超出单轮 75 min 上限**，按纪律不启动。本轮 **0 下载 / 0 生成 / 权重目录 0 写入 / 0 帧解码**。
+
+### 本轮踩的坑
+
+- **★★★ 坑①（新）「提交说明的主题词不是内容清单」**：`bbfa4119` 的说明开头是「Qwen4-35B-A3B in four formats, an int8 prefill tier..., Kandinsky ImageSR 2.0」，**H3 一个字都没提**，但 diff 里 `metal-minimax-h3-transformer.cc` 有 +155/−30（pi-H3 1.5）。上轮 K502 正是靠「提交说明 grep -i h3 = 0」判「零 H3 提交」——**方法本身错了**。⇒ **判「某提交是否触及 H3」必须看 `files[]` 的文件名，不能看 commit message**。
+- **★★★ 坑②（新，自我纠正）「手数文件三次错两次」**：ModelScope 的 safetensors 计数 26（K307）→ 27（K501）→ 26（本轮）。两次偏差都是**目视清单手数**。⇒ 一律用 `len([f for f in files if f['Name'].endswith('.safetensors')])`，并在报告里同时给「总项数 / 权重件数 / 非权重清单」。
+- **★★ 坑③「HF `api/models` 空响应 ≠ 模型不存在」**：`huggingface.co/api/models?search=pi-H3` 与 `?author=Lakonik` 均返回**空 body**（`json.loads` 抛 `Expecting value: line 1 column 1`），而 `huggingface.co/api/models/Lakonik/pi-H3` 也是空。对照 `curl -sI` 可判断是**无输出而非 404 页**（本机网络对 HF API 的已知形态）。⇒ 空 body 一律记「**未能实读**」，不可推断「不存在」。
+- **★ 坑④「`strings` 对已装二进制判能力有假阴性」**：已装 `vpipe --version` = `0.1 (9db5dd7*0)`，`strings | grep pi_h3` = **0**、`grep appledouble` = **0**。这与本机镜像 `d72c22f` 一致（该镜像也 0），但**不能据此断定「二进制不支持」**——`strings` 只找明文字面量，路径解析逻辑可能用拼接。⇒ 能力判定仍以**源码 grep + 实际跑一次**为准。
+
+### 下一步（第 65 轮）
+
+- **P145（新，★★★ 高，需下载 ~1 GB + 重编译）「pi-H3 1.5 契约落地」**：本机镜像无任何 `pi_flow` 代码，要支持 1.5 须先快进到 `bbfa4119` 并重编译。★ 零成本的前置是**先验证哈希识别**：下载 1.0 与 1.5 各一个适配器，只读 `audio_proj_out.bias` 的 64 字节算 SHA-256，比对上游 `kKnown` 四值 ⇒ **不做这步就没法确认「header 相同」这个前提**。
+- **P146（新，★★ 中，零下载）「`adaln_t_table` 重算 vs 读盘的对照校验」**：本机曲线表是现算（K506），若发布版表值与重算不一致会静默偏离。用已有的 pruned int8 convrot 件读表 1025×8，与 `time_mlp_row_` 在相同 knot 上的输出比 max|Δ|。
+- **P141（★★ 中，10 行）**：`builtin_vae_family()` 空候选必须报错——**本轮获得外部佐证**（K504 上游对未知版本直接拒绝），优先级上调。
+- **P143 / P144（上轮新立）**：仍待做，磁盘已解禁（89 GiB），但均需重编译，排在 P145 之后。
+- **优先级**：**P141（10 行，有外部佐证）→ P145 前置（哈希识别，零编译）→ P143（翻正历史判决）→ P146 → P144 → P46（磁盘已解禁，可启动）→ 其余**。
+
+**结论**
+
+1. **上游不是静默，是主题不在 H3**：`bbfa4119` 说明只写 Qwen4/Kandinsky，实际改了 H3 transformer +155/−30。⇒ **判活看 `files[]`，不看 commit message**（坑①），这条方法论修正比知识条目本身更重要。
+2. **「header 相同」不能证明「同一个模型」**：pi-H3 1.0/1.5 header 完全一致、只有权重不同，上游用单张量 SHA-256 区分。⇒ 模型身份判据统一为**权重指纹**，header 只能用来判「格式/布局是否兼容」。
+3. **分块公式必须与压缩比同源**：ComfyUI taeh3 沿用 TAEHV 的 `(4,16,16)` 却换成 5→17 压缩 ⇒ NaN + 18 帧偏移。本机 `17n+5` 按族取整是对的，且**拒绝跨族套用**是同一个正确决定的另一半。
+4. **能力差是分轴的**：ComfyUI 核心缺 H3 LoRA 训练（K511），本机有；本机缺 pi-H3 1.5 与 TP 的 group 对齐（K503/K508），上游有。整体「谁领先」没有意义。
+5. **本轮无实验**（时间预算不足；磁盘已回到 89 GiB）。新增 **K503–K513（11 条）**、**P145 / P146**，**推翻上轮 K502 的静默判读**，**自我纠正 K501 的计数**。
