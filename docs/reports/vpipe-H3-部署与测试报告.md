@@ -9339,3 +9339,134 @@ vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / rel
 3. **分块公式必须与压缩比同源**：ComfyUI taeh3 沿用 TAEHV 的 `(4,16,16)` 却换成 5→17 ⇒ NaN + 18/90 帧偏移。本机 `17n+5` 按族取整是对的，**拒绝跨族套用**是同一个正确决定的另一半。
 4. **能力差是分轴的**：ComfyUI 核心缺 H3 LoRA 训练（本机有）；本机缺 pi-H3 1.5 与 TP group 对齐（上游有）。
 5. **本轮无实验**（时间预算不足；磁盘已回到 89 GiB），新增 **K503–K513（11 条）/ P145 / P146**，**推翻 K502 的静默判读**、**自我纠正 K501 的计数**。
+
+### 18.65 2026-12-06 04:30 —— 第 65 轮：★★★ pi-H3 的 σ 网格是**两参数公式**（8 组本地逐位复现）＋ ★★★ `files[]` 判活**首次产出实体**（两条 3 行 AppleDouble 修复 ⇒ 本机 28 处扫描全无防护 ⇒ P147）
+
+#### 18.65.1 检索范围
+
+| # | 源 | 抓法 | 结果 |
+|---|---|---|---|
+| 1 | `tgo-app-dev/vpipe` repo / commits / releases | REST `curl -sL` | HEAD **`bbfa4119`**（12-05T02:43Z）、`pushed_at` 12-05T11:37:42Z、release v0.1.110、star 287、仓 43,318 KB |
+| 2 | `tgo-app-dev/vpipe` open issues / PR | `search/issues` + `pulls` | **14 / 0**，`updated_at` 逐条不变（#59 = 2026-11-16） |
+| 3 | `bbfa4119` 逐文件 diff | commit detail | **128 文件**，H3 相关 **6 个**（文档 35/9、fast-vae 3/1、latent-upscaler 3/1、transformer.cc 155/30、transformer.h 34/9、pruned 单测 0/0） |
+| 4 | 上游 `docs/MINIMAX-H3.md`（**精确到 `bbfa4119`**） | `contents?ref=bbfa4119` + base64 | **271,092 B / 5,020 行**（raw 两次 `000`，改 API 成功） |
+| 5 | 上游 `docs/MINIMAX-H3.md`（**上一基线 `41a694a2`**） | 同上 | **269,408 B** ⇒ 与新版同节对照，用于「是否本轮新增」判定 |
+| 6 | 上游 `common/fs-scan.h`（新文件） | `contents?ref=bbfa4119` | 全文；`is_appledouble` = `n[0]=='.' && n[1]=='_'` |
+| 7 | ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files?Recursive=true` | 31 项 / 26 safetensors / 75,804,462,395 B；与 `ms64.json`、`ms.json` **`(Name,Size)` 全量 diff 为空** |
+| 8 | ComfyUI issues / PR | `issues?sort=created` ×2 | 12-05 起 22 条中 H3 仅 #18216 / #18235（已记）；#18190 / #18199 仍 open |
+| 9 | `leejet/stable-diffusion.cpp` | `commits` + `search/issues` + PR/issue detail | **#2468 已合（11-29T17:29:50Z）**、**#2530 open**、#2371 open |
+| 10 | `ModelTC/lightx2v` | `commits` + commit detail | **#1780 `996fc61a` 已合（12-02）**：`cpu_weight_store` |
+| 11 | 中文社区 | HEAD 探活 | juejin **200** / bilibili **200** / zhihu **403**；无有效 H3 新内容 |
+| 12 | 本机 `repo/vpipe` | `grep` ×7 | `appledouble` = **0**；`extension()==".safetensors"` = **28 处**；`pi_flow` = 0；`weights_override` = 0；`cpu_weight_store` = 0；`dials`(.cc/.h) = 2（全注释）；`pin_order|segment_start|staging` = 191 |
+| 13 | 本地复算 | Python | 8 组 σ 全部命中上游表 |
+
+**未取到**：HF `api/models/Lakonik/pi-H3`（`000`，连接层失败，非 404）。WebSearch 未调用（连续 16 轮 `Authentication required`）。
+
+#### 18.65.2 新增知识（K514–K524）
+
+**K514 ★★★ pi-H3 的网格是可复现公式，不是查表。** 上游把 `metal-minimax-h3-transformer.h` 的注释从「linspace(m, 0.6m/(N−0.4), N)」改成通用式：
+
+```
+σ_raw = linspace(m, (m − 0) · f / (N − 1 + f), N)   // float32
+σ     = shift(σ_raw; s) = s·x / (1 + (s − 1)·x)     // video s = 12, audio s = 3
+末尾补 0
+```
+
+| release | N | m | f |
+|---|---|---|---|
+| 1.0 | 4 | 0.96 | 0.6 |
+| 1.0 | 2 | 0.93 | 0.6 |
+| **1.5** | 4 / 2 | **1.0** | **0.5** |
+
+本地复算结果与文档表**逐位一致**：
+
+| 组 | 本地复算 |
+|---|---|
+| 1.0@4 video | `0.99654, 0.96445, 0.89930, 0.69565, 0` |
+| 1.0@4 audio | `0.98630, 0.87151, 0.69065, 0.36364, 0` |
+| 1.0@2 video / audio | `0.99377, 0.86534, 0` / `0.97552, 0.61635, 0` |
+| 1.5@4 video / audio | `1, 0.96774, 0.90000, 0.66667, 0` / `1, 0.88235, 0.69231, 0.33333, 0` |
+| 1.5@2 video / audio | `1, 0.85714, 0` / `1, 0.60000, 0` |
+
+⇒ 两个副产品：① 1.0 的 0.99654 ≠ 1 是 `m = 0.96` 造成，不是数值噪声；② **1.5 的 `m = 1.0` 才是字面上的「从纯噪声起步」**。
+
+**K515 ★★★ `bbfa4119` 里两条纯 macOS 文件系统修复（commit message 零痕迹）。** `metal-minimax-h3-fast-vae.cc` 与 `metal-minimax-h3-latent-upscaler.cc` 各 **+3/−1**，在按扩展名扫目录时加 `!is_appledouble(e.path())`；同时新增 `common/fs-scan.h`。头的注释值得整段引用：AppleDouble 伴生体是「the OS writes beside every file it copies or creates on a volume that keeps no extended attributes（**exFAT — an external SSD as it ships** — FAT32, some network shares）」，它「is never the file it is named after, though it carries the same extension」（`._model-00001-of-00002.safetensors` not a shard），且「**the order a directory lists in is unspecified, so it can come first**」。
+
+本机现状：`grep -rin appledouble repo/vpipe` = **0**；按 `extension() == ".safetensors"` 的扫描 **28 处**，其中与 H3 直接相关的至少 6 处：
+
+| 文件:行 | 用途 |
+|---|---|
+| `stages/model-detect.cc:1081` | 模型目录识别（选错件 ⇒ 整族误判，与 P141 同域） |
+| `stages/generate-video-stage.cc:2402 / 3976` | DiT / VAE 目录挑选 |
+| `stages/model-memory.cc:288` | 显存估算（选错件 ⇒ 估算失真） |
+| `stages/model-registry.cc:205 / 219` | 注册表扫描 |
+| `stages/latent-upscale-stage.cc:239` | upscaler 目录挑选 |
+| `generative-models/llama3/metal-llama-weights.cc:618 / 658` | 文本编码器分片 |
+
+⇒ 登记 **P147**。**这条是 K512「判活看 `files[]` 不看 commit message」的第一次实体收益**：两个文件各 3 行，说明里「AppleDouble」一个字都没有。
+
+**K516 ★★★ sd.cpp #2468 已合入（2026-11-29T17:29:50Z，关 #2460）。** 三条做法：① `load_dit` / `load_unet` 加可选 **`weights_override`** 路径；② 张量**按归一化名匹配**，**形状不兼容的替换直接拒绝**；③ pi-H3 adapter 张量**映射到 MiniMax-H3 并复用既有 LoRA 管线**（同一 adapter 文件，不另写加载器）。另附「pruned FL2VA + 原生 H3 VAE」的 4 步 text-to-audio/video DGL 示例。
+⇒ **社区侧 pi-H3 已可用，本机仍空白**（`grep pi_flow` = 0，与 K503 一致）。可迁移的是**路线选择**：上游 vpipe 走**整件 overwrite**（K520，2.2 GB 常驻），sd.cpp 走**逐张量 override**（多一层名字归一化，常驻更省）。本机 `grep weights_override` = **0**。
+
+**K517 ★★ sd.cpp #2530（open，12-05T10:43）修 #2371（open，11-17）的 layer-split OOM。** 现象：16 GB 卡上**副分片每执行完一段就多留一块 device 侧权重 staging 副本**（Q8_0 每块实测 **+394 MB**），直到 `cudaMalloc` 在段内失败，而容量闸「纸上还够」。根因两条：① **正常段完成路径从不释放** staging，只有 `make_enough_memory()` 失败路径与 teardown 才释放；② **pin 顺序陷阱**——刚执行完那段的 pins 由**下一段**的 `segment_start()`（`SegmentWeightPipeline::activate()` → `segment_end()`）释放。
+⇒ 与 **P144** 同族但换轴：P144 是「降级了不说」，本条是「**该还的没还**」；共同判据——**「正常完成路径」与「失败路径」都必须做清理/上报**。本机无 layer-split（`pin_order|segment_start|staging` 命中 191 处，多为 stage 内存规划）⇒ 观察点，不立案。
+
+**K518 ★★ 自我拦截：dials 不是本轮新增。** `docs/MINIMAX-H3.md` 有整节 `### Steering with dials — ComfyUI-Dials' files`（dial = 一个 hidden 宽的 steering 向量加在**每一行 prompt** 上；`diffusion_model.token_refiner.dials_shift` 在 token refiner 之后，`diffusion_model.condition_proj.dials_b` 进 bias、效应约 0.6×；走 `minimax-h3-model-config` 的 `dials` 数组 + `dial_dir`）。但**上一基线 `41a694a2` 的同名文档（269,408 B）已含 `dials`**，`bbfa4119` 只改 35/−9 行且全在 pi-H3 段 ⇒ **不是新能力，撤回**。本机 `grep -rin dials`（.cc/.h）= 2 处**全是注释**（`qwen-image-21-dit.cc:4149`、`command-sandbox.h:15`）⇒ H3 dial 通路为 0，但不登记新 P。
+
+**K519 ★★ pi-H3 成本与显存实数（上游实测，M4 Pro 64 GB，640×352×73 全图）。** int8 pruned DiT 从内部 SSD 流式：**4-step DWD 163 s**、**4-step（VAE 解码）195 s**（≈70 s/步），「同一镜头、**25.6 dB** 之差」。覆盖件：**DWD 四块（46–49）bf16 = 2.2 GB**、AdaLN 差异 ≈**175 MB**、pixel head **1.1 GB**（8 层 × 5376 宽）。显存：**DWD 解码阶段 3.1 GB** vs 同图走 VAE 解码 **5.8 GB**（832×480×73）。
+⇒ **DWD 的真正卖点是解码阶段省 ~2.7 GB，不是快 16%**；但覆盖件 2.2 GB + head 1.1 GB 要**常驻** ⇒ **「常驻」与「峰值」必须分列**，否则净收益会被高估。登记 **P148**。
+
+**K520 ★★ DWD 机制原文（措辞修正）。** 最后一步 DiT 把**最后一层的 hidden states**（LayerNorm + **adapter 自己的 output AdaLN** 调制）交给 `vae-decode` **代替 latent**；`vae-decode` 跑 pixel head = Sol-H3 decoder 的**最后 8 层**（fast decoder 的 blocks / windows / global tokens）+ 把每个 DiT token **投到 2×2 个 decoder token** + 对**每个 native block 的首 latent** 单独一个一帧投影。**video VAE 完全不加载**。日志：`VaeDecodeStage('vae-decode'): DWD pixel head from '.../pi_h3_4step_dwd_adapter/diffusion_pytorch_model.safetensors' in 0.5 s -- 8 layers over 5376-wide features, 1123 MB held`。**图结构不变**（`generate-video` → `vae-decode`），由 beat 说明走哪条。
+⇒ 修正 K503 的措辞：**「DWD 与 VAE-decoded 共用同一哈希」指的是 adapter 件身份**（哈希认件时不区分两条输出路径），**不是「两者输出相同」**。
+
+**K521 ★ lightx2v #1780 合入（`996fc61a`，12-02T03:06）：`cpu_weight_store`。** 用一个**独立 preload 进程**把权重常驻 CPU，**重启框架不再重新加载**，且 **Wan 与 H3 worker 共享同一份 CPU 权重**（省启动期）。config 加 `"cpu_weight_store": "xxx"` 触发；新增 `lightx2v/common/offload/cpu_weight_store.py`（303 行）+ `configs/minimax_h3/minimax_h3_block_store.json` + 3 个 Wan 配置。
+⇒ 本机 grep 0。与 K487（tela 按需检查）**不同轴**：K487 省「不用就不加载」，本条省「**跨进程/跨模型复用同一份**」——属**启动期成本**，不是峰值显存。macOS 上统一内存前提与该方案不同 ⇒ 仅登记。
+
+**K522 ★ ModelScope 第 12 日零变化，改用快照 diff 判定。** 本轮把 `repo/files` 与 `ms64.json`（02:30）及更早的 `ms.json` 做 **`(Name, Size)` 排序全量 diff ⇒ 空**。31 项 / **26** safetensors / 权重合计 **75,804,434,714 B** / 全部 **75,804,462,395 B** / 非权重 5 项（`.gitattributes` 2,075、`LICENSE` 17,604、`NOTICE` 120、`README.md` 7,810、`configuration.json` 72）。
+⇒ **口径升级**：从「总数相同」改为「**逐名逐字节 diff 为空**」。这直接堵住 K501/K513 那种 26↔27 的手数漂移——**diff 为空就没有口径问题**。
+
+**K523 ★★ 判活复核：上轮 K512 本轮原样成立（印证，非推翻）。** HEAD 仍 `bbfa4119`（12-05T02:43Z）；`pushed_at` 12-05T11:37:42Z（**16.9 h**）；**H3 代码最后变动 = `bbfa4119` 本身（25.8 h）**，不是更早的 `493bea89`；release **v0.1.110 = 35.1 天**；open issue **14**、`updated_at` 逐条不变（#59 = 11-16 ⇒ **20.0 日**）；open PR **0**；star **287**；仓 **43,318 KB 逐字同**（⇒ 无新提交）。
+⇒ **口径钉死**：既然 `bbfa4119` 改了 `metal-minimax-h3-transformer.cc`，「零 H3 提交时长」只能**从该提交起算**；此前用 `493bea89` 起算是「以为它与 H3 无关」的连带错误。**先看 `files[]`，再算小时数。**
+
+**K524 ★ 社区持平 + 通道教训。** ComfyUI 12-05 起 22 条里 H3 仅 **#18216 / #18235**（已记 K506/K507），**#18190 / #18199 仍 open**（PR #18199 `updated 12-05T02:19` 未合）；sd.cpp 12-04~05 的 H3 新增为 **0**（#2524/#2516 已记，新出现的是 #2530 内存与 #2503/#2521/#2519 等非 H3）。通道：GitHub REST **17 次全通**、ModelScope 1 次通、**`raw.githubusercontent.com` 两次 `000`**、HF `api/models/Lakonik/pi-H3` **`000`**（连接层，非 404）、juejin 200 / bilibili 200 / zhihu 403。
+
+#### 18.65.3 印证与冲突
+
+- **★★★ 印证（K514 ↔ K503）**：K503 记的 8 组 σ 是「表」，本轮证明它是 **(m, f) 两参数公式**的产物且**本地复算逐位命中**。⇒ P145 的验收可拆成「**零成本公式对账（20 行）**」＋「下载 + 编译」两段。
+- **★★★ 方法论兑现（K515 ↔ K512 / 18.64 坑①）**：`bbfa4119` 的 6 个 H3 文件里 **2 个（各 3 行）在 commit message 里完全没有痕迹**，且是**本机 28 处扫描全无的防护**。⇒ 该修正在本轮**直接产出一条 P147**，证明它不只是「口径洁癖」。
+- **★★ 冲突（K518 vs 本轮初稿）**：初稿曾把 dials 当「上游新增 steering 能力」；与 `41a694a2` 同文件对照后**撤回**。⇒ 这是「社区新词 ≠ 本机新能力」的**同族陷阱**：**旧文档里的词 ≠ 本轮新知识**。
+- **★★ 印证（K516 / K517 ↔ P144）**：sd.cpp 两个新事实分别落在**「能不能加载」**（#2468）与**「加载后有没有还」**（#2530）两轴。⇒ P144 的判据可扩为：**清理与降级都必须在正常路径上报**。
+- **★ 印证（K523 ↔ K512）**：上轮判读原样可复现。⇒ 「静默」类快照**每轮重读后若完全相同，也要显式记「无变化」**，不能省略。
+- **★ 自我纠正（K522 ↔ K501 / K513）**：计数漂移问题本轮以**方法**（快照 diff）关闭，而非再报一个数字。
+
+#### 18.65.4 本轮实验
+
+**无实验，仅知识同步。** ① 全部增量均**零下载可判**（commit diff / PR 正文 / issue 正文 / 双版本文档对照 / 本地 Python 复算 / 三快照 diff / 本机 grep）；② K514 的公式对账需要本机有 `pi_flow` 实现，而 `grep pi_flow` = 0 ⇒ 该验收**依赖 P145 阶段 1 落地**，本轮无法单独执行；③ 磁盘 89 GiB 可用，不构成限制。本轮 **0 下载 / 0 生成 / 权重目录 0 写入 / 0 帧解码**。
+
+#### 18.65.5 技能包脚本修改
+
+**未改任何脚本**（`scripts/` 与 `nightly_guard.sh` / `nightly_sync.sh` 均未动）。技能包 `references/` **追加一节**并双向同步：
+
+| 文件 | 追加内容 | 理由 |
+|---|---|---|
+| `vpipe-model-prepare/references/sigma-grid.md` §8 | pi-H3 的 (m, f) 闭式网格 + 8 组 σ 实测表 + 两个易错读（0.99654 来自 m=0.96；`f` 只作用在终点） | 这是**验收 pi-H3 的最便宜入口**：不下载、不编译，20 行公式对账即可判定某实现是否真的支持 1.5 |
+
+**双源校验**：`skills/vpipe-model-prepare/references/sigma-grid.md` 与 `~/.workbuddy/skills/.../sigma-grid.md` 均 **10,638 B**、md5 同为 `fc0ea7ba…`。`h3-ecosystem-map.md` 两源仍 **173,921 B** 未分叉。另有 `vpipe-reference-to-video/references/h3-prompt-guide.md` 两源 **4,268 B** 一致。
+
+#### 18.65.6 踩坑与结论
+
+**坑①（新，★★★）「当前文档有某节 ≠ 本轮新增该节」**：差一点把 `docs/MINIMAX-H3.md` 的 dials 整节当 K 条目。**判据**：必须拿**上一基线的同一文件**做同节对照——本轮正是这样发现旧文档 269,408 B 已含 `dials`。
+
+**坑②（旧坑的余威，★★★）「commit message 不含 = 没改」**：`bbfa4119` 的 fast-vae / latent-upscaler 各 3 行，说明里零痕迹。⇒ K512 的修正**必须每轮执行**，不是「上轮纠正过就完事」。
+
+**坑③（通道，★★）「`raw.githubusercontent.com` = 000 不要判定文档不可读」**：raw 两次 `000`，`contents?ref=<sha>` **一次成功**。⇒ 文档类抓取**首选 `contents`**（还附带精确到 commit 的好处），raw 只当快路径。
+
+**坑④（★）「HF `000` ≠ 404」**：`api/models/Lakonik/pi-H3` 返回 `000`；与上轮「空 body」形态不同，**结论相同**——一律记「未能实读」，不可推断不存在。
+
+**结论**
+
+1. **「上游新增」必须与上一基线同文件 diff**（坑①）：当前文档里的一节，可能是几个月前就有的。本轮据此撤回 dials 一条。
+2. **`files[]` 判活开始产出实体**（K515）：两个 3 行修复在说明里零痕迹，而本机 28 处扫描全无防护 ⇒ **P147**。方法论修正比条目本身更值钱，这是第二次验证。
+3. **pi-H3 的网格是可复现的公式**（K514）：8 组 σ 用两个参数全部命中 ⇒ **P145 第一阶段零下载可做**，本轮最有行动价值的结论。
+4. **「整件覆盖」与「逐张量覆盖」两条路都可行**（K516 / K520）：sd.cpp 选后者（形状校验 + 复用 LoRA 管线），上游 vpipe 选前者（overwrite + 2.2 GB 常驻）。对 24 GB 机器后者常驻更省。
+5. **本轮无实验**（增量全为零下载可判；公式对账依赖 P145 阶段 1）。新增 **K514–K524（11 条）/ P147 / P148**，**P145 拆两阶段**；**K518 为自我拦截**，**K522 用 diff 方法关闭计数口径问题**。
