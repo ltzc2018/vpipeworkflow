@@ -9590,3 +9590,78 @@ vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / rel
 3. **`17n+5` 铁律第 4 次命中，且首次有 latent 侧对照**（K528）：`17n+5 帧 ↔ 5n+2 latent`。
 4. **峰值与输出是两个独立验收轴**（K526）：5 行切段、输出逐位不变、只降峰值。
 5. **本轮无实验**。新增 **K525–K532（8 条）/ P149**；上游第 3 日静默、ModelScope 第 13 日零变化、ComfyUI H3 无新 issue，三者均显式记「无变化」。
+
+### 18.67 2026-12-07 06:30 —— 第 67 轮：★★★ **ComfyUI #15426「H3 每 17 帧周期暗帧」把「周期数优先于峰值」钉到 VAE 轴**——`17` = `vae_clip_length`（不是 DiT 的 15/16，也不是 `patch_t` 的 4），同一 issue 里 **clip 边界帧差 26–34 / token 边界 6–8 / 正常 2.2–3.5** 的三级定量对照 ＋ ★★★ **两条候选根因的分离判决**：本机对「timestep 降精度」结构性免疫（`_timesteps` 全 F32 + `time_mlp_row_(double)`），对「17 帧独立编码零填充」**不免疫**（`encode_video` 逐块 `encode_tiled_`，`.cc:2428` 明写 causal zero padding）＋ ★★ sd.cpp #2530 暴露 `minimax_h3_mlp_chunk_budget_gib`（HD 264 帧单 qkv 6.8 GB + concat 6.9 GB）
+
+#### 18.67.1 检索范围
+
+| # | 源 | 抓法 | 结果 |
+|---|---|---|---|
+| 1 | `tgo-app-dev/vpipe` repo / commits / releases | REST `curl -sL` | HEAD **`bbfa4119`**（12-05T02:43:31Z，**44.1 h**）、`pushed_at` 12-05T11:37:42Z（**35.2 h**）、release **v0.1.110**（2026-11-01 ⇒ **35.5 天**）、star 287、仓 43,318 KB |
+| 2 | 同上 open issues / PR | `issues?state=open` + `pulls?state=open` | **14 / 0**；`updated_at` 逐条与上轮同（`#59` = 11-16 ⇒ 20.7 日） |
+| 3 | `leejet/stable-diffusion.cpp` commits | `commits?per_page=12` | 12-06 四条：**#2541**（16:46 自适应 token tiling，K525 已记）、#2539、#2538、#2537 |
+| 4 | sd.cpp **#2541 / #2530 全文** | `pulls/2541`、`pulls/2530` + `/files` | #2541 24 文件 +837/−265（已记）；**#2530 6 文件 +151/−37**（新） |
+| 5 | sd.cpp open PR 列表 | `pulls?state=open&sort=updated` | 10 条；#2544 FastWan 2.2、#2540 unix socket、**#2530 layer-split 显存**、#1970 Hexagon、#2357 H3 2D upscaler（旧） |
+| 6 | sd.cpp #2542 | `pulls/2542` | **`404 Not Found`** ⇒ 上轮记的「#2542 是 open PR」实为 **issue** 编号，本轮以 `issues/2542` 口径核对 |
+| 7 | ComfyUI commits | `commits?per_page=15` | 12-06 共 15 条，H3 相关 2 条（`4fecde5` #17993、`6905872` #17989，**均已记 K528**） |
+| 8 | **ComfyUI issue #15426 + 4 条评论** | `issues/15426`、`issues/15426/comments` | **本轮最高价值**：17 帧周期暗帧（K539/K540） |
+| 9 | 官方 `MiniMax-AI/MiniMax-H3` issue #85 | `issues/85` | open，10-05 开 / 10-20 更新，2 评论，「full INT8/BF16 unstable; pruned fine」 |
+| 10 | ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files?Root=` + 四快照 diff | 31 项 / 权重 **26** / 75,804,434,714 B；与 `ms66.json`/`ms66b.json`/`ms67b.json` **全量 diff 为空**（第 15 日） |
+| 11 | HF `MiniMaxAI/MiniMax-H3` / 热榜 5 仓 | `hf-mirror.com/api/models` | 280 文件 / 5,474,325 dl / 6,910 like / `lastModified 11-24`（14 日不动） |
+| 12 | HF 新仓（`sort=lastModified` 15 条） | 同镜像 | `Alissonerdx/TE-PK`（12-06T22:36，**pk_lora_vision 升级**）、`Smite79/Longvideos`、`sfumato-ai` 两仓、`evankuo/...-MNN` |
+| 13 | `sfumato-ai/tela` | `commits` / `releases` | **`API rate limit exceeded`** ⇒ 未能实读，记「无数据」而非「无动作」 |
+| 14 | 中文社区 | GET 探活 | juejin **200** / bilibili **200** / **zhihu 403**（风控） |
+| 15 | 本机 `repo/vpipe`（`d72c22f`） | 逐行读码 ×8 | `encode_video` 分块、`clip_length/token_drop/patch_t` 默认、`token_overlap→frame_overlap=5`、cross-fade、`_timesteps` F32、`time_mlp_row_(double)`、`chunk_budget` = **0** |
+
+**未取到**：`sfumato-ai/tela`（rate limit）；sd.cpp `pulls/2542`（404，实为 issue 号）。WebSearch 未调用（连续 18 轮 `Authentication required`）。
+
+#### 18.67.2 新增知识（K539–K543，5 条）
+
+**K539 ★★★ `17` 是 VAE `clip_length`，不是 DiT 窗口。** ComfyUI #15426（08-08 开，**12-06T06:23 仍有新评论**）定量：第 0/17/34/51 帧亮度低 **~30 单位**（157 vs 183–194）且**逐簇变暗**（157→160→161→154）；帧差 **簇边界 26–34 / token 边界 6–8 / 正常 2.2–3.5**；官方 SGLang 样片 `t2va_2k.mp4` **2.5–3.4 无尖峰**。复现面覆盖 sampler×step×分辨率×时长×TE×DiT 量化**全部同一形态** ⇒ 与量化/采样无关，是结构性固定边界。换算：`clip_length = 17` → `tokens_per_chunk = ⌈17/4⌉ = 5`、`frame_pre_pad = 3`，而 token 级是 `patch_t = 4` ⇒ **两级分块同时可见，只有 17 那一级出亮度台阶**。
+
+**K540 ★★★ 两条候选根因，本机一免疫一不免疫。** 评论①（08-09）`encode_temporal()` 每 17 帧独立编码、块首因果卷积**零填充**（自述无权重、未端到端）；评论②（10-20）**全量 INT8/BF16 都坏、pruned 干净**，根因是 `t_emb = time_embedder(t_vals).to(dtype)` —— 去掉 `.to(dtype)` 保留 FP32 后两种全量件都干净，并引官方 #85 说 diffusers 时间嵌入**保留 FP32**。⇒ ① 解释边界、② 解释 pruned 为何幸免（pruned 走离散预算表，不吃连续 timestep 精度）。**本机对 ② 免疫**：`minimax-h3-scheduler.h:239` `std::vector<float> _timesteps` + `time_mlp_row_(double t, …)`（`metal-minimax-h3-transformer.cc:7638`）全程 double 算角、float 只落 row，无任何 `.to(dtype)` 式降精度点。**对 ① 不免疫**：`encode_video`（`.cc:3478-3505`）逐 17 帧 `encode_tiled_`，`.cc:2428` 明写「a tap before the clip is causal zero padding」。★ decode 侧有补偿：`token_overlap = 2` ⇒ `frame_overlap = 2×4−3 = 5` 帧线性 cross-fade（`.cc:3699-3720`）。
+
+**K541 ★★ sd.cpp #2530 `minimax_h3_mlp_chunk_budget_gib`。** layer-split 每段 staging 副本从不释放，**每 Q8_0 块 +394 MB** 累积；pin 由下一段 `segment_start()` 才解 ⇒ 压力来时最优淘汰对象仍被钉住。CUDA `ggml_backend_buft_get_max_size()` 返回 `SIZE_MAX` ⇒ **序列分块是 no-op**，+**HD 264 帧单 qkv 6.8 GB + concat 6.9 GB**；旋钮 =1 后 **2m9s PASS**，单卡 SSIM **1.000000**，代价 **+10…20%**。本机 `grep chunk_budget|mlp_chunk|token_chunk` = **0**，但靠 stage 流式块驻留（不同轴）。
+
+**K542 ★★ TE-PK 从 Ridge 升级为 `pk_lora_vision`。** 单件 268 MB、`forced_qwen_seg` 10 层 + Rank-32 Joint TE-LoRA（层 30–39）+ Rank-16 Vision LoRA，**零 DiT 改动**，覆盖 11/11 视觉塔。**自报 cos 96.2–98.0% / vis 85.9–89.5% —— 按「待复现」处理**：K238 已实锤同仓 README R² 0.99 vs `metrics.json` 0.033–0.112。
+
+**K543 ★ 第 5 日静默。** 三值（44.1 h / 35.2 h / 35.5 天）、ModelScope 第 15 日、HF 官方 14 日均零变化。★ 通道：`api.github.com` 匿名 60/h 撞墙。
+
+#### 18.67.3 印证与冲突
+
+- **★★★ 印证（K539 × 记忆条目「周期数优先于峰值」）**：`17` 对上了 `vae_clip_length`，且同 issue 给出 **17 帧 vs 4 帧** 的量级对照（26–34 vs 6–8）⇒ **两级分块同时存在、量级不同**的直接证据。判据从 DiT 轴扩到 VAE 轴。
+- **★★★ 冲突（K539 × 第 8 节 `17n+5` 铁律）**：都是 `17`，**含义不同** —— `17n+5` 是**帧数对齐规则**（90 = 17×5+5），`clip_length` 是**每块看多少帧**。数值巧合，作用点不同，引用必须带限定词。
+- **★★★ 隔离（K540 × 本机）**：「全量不稳、pruned 干净」在本机**只一半适用**：timestep 走 F32 全精度（免疫 ②），但 `encode_video` 17 帧独立切块（不免疫 ①）。⇒ **不能因「pruned 干净」断定本机干净**。
+- **★★ 印证（K542 × K238）**：方法从 Ridge 升级到 LoRA+视觉塔，**自报指标可靠性问题未改善** ⇒ **方法升级 ≠ 口径修正**。
+- **★ 无变化（K543）**：上游五值、ModelScope、HF 官方三处零变化，显式记录。
+
+#### 18.67.4 本轮实验
+
+**无实验，仅知识同步。** ① 全部增量零下载可判（issue + 5 条评论 / 官方 issue #85 / PR 全文与实测表 / README / 四快照 diff / 本机源码逐行）；② **K539/K540 本是最该做实验的一条** —— 对现成 124 帧产物算 `mean_luma(f)` 与 `(k mod 17)` 分组即可判，但 **本机 `ffmpeg` / `ffprobe` / `cv2` / `imageio_ffmpeg` 全部不可用**（`which ffmpeg` 空、python 两次 ImportError），`deliverables/videos/*.mp4` 虽在却无解码器 ⇒ **工具链缺失，如实记「本轮未能验证」，不写「已验证无此问题」**；③ K541 需 CUDA 多卡 + 264 帧 HD，本机无；④ 磁盘 82 GiB 可用。本轮 **0 下载 / 0 生成 / 权重目录 0 写入 / 0 帧解码**。
+
+#### 18.67.5 技能包脚本修改
+
+**未改任何脚本**（`scripts/nightly_guard.sh` / `nightly_sync.sh` 均未动）。技能包 `references/` 追加一节并双向同步：
+
+| 文件 | 追加内容 | 理由 |
+|---|---|---|
+| `vpipe-model-prepare/references/h3-ecosystem-map.md` | 「第 67 轮」小节：`17` 的双义（`17n+5` 对齐 vs `clip_length` 分块）+ ComfyUI #15426 三级帧差定量 + 两条根因的本机免疫性对照 + sd.cpp #2530 chunk budget + TE-PK pk_lora_vision「待复现」 | `17` 的双义是**最容易误引**的一条，必须写进技能包防下次再犯 |
+| `vpipe-model-prepare/references/ecosystem-tracking.md` | 「第 67 轮」快照：上游五值 / ModelScope 第 15 日 / HF 官方 14 日 / rate-limit 撞墙记录 | 时效快照按日复查 |
+
+#### 18.67.6 踩坑与结论
+
+**坑**
+
+- **★★★ 坑①（新）「同一个数字在两处含义不同，靠数值相等去合并必错」**：`17` 在 `17n+5` 是帧数对齐、在 `clip_length` 是分块长度。读 #15426 时差点直接引到既有铁律上。⇒ **周期换算得到数字后，必须先问「这个数字在此上下文的物理量是什么」**。同族：K456「同构三层」、K461「header 相同 ≠ 同一件」。
+- **★★ 坑②（新）「工具链缺失 ≠ 结论缺失」**：本想测 (k mod 17) 亮度分组，但 ffmpeg/cv2/imageio_ffmpeg 全无 ⇒ 只能写「未能验证」。**写成「本机无此问题」就是伪造证据**。⇒ 「没测」与「测了没事」必须用不同措辞。
+- **★★ 坑③（新）「匿名 GitHub API 60/h 在第 12 次撞墙」**：`rate limit exceeded for 120.243.230.57` ⇒ `tela` 的 commits/releases 未取到（该仓 12-06 确有 push、785★）。记「未能实读」，**不写「tela 无动作」**。
+- **★★★ 坑④（新，流程级）「06:30 槽自述完成、state 未推进」**：开工时 `report/.auto-round-state.json` 仍 `{"round": 66, "last_run": "2026-12-07 06:47"}`，而 06:30 槽已写了 K533–K538 与 daily 骨架。⇒ **再次证实记忆条目「轮次推进只认 state 文件」**：daily 里有第 67 轮小节 ≠ 第 67 轮跑完。本轮补齐主报告 18.67 + 看板行 + sync + release。
+- **★ 坑⑤（旧坑复现）「本机 clone 落后 4 个基线」**：`repo/vpipe` HEAD 仍 `d72c22f`（11-20）。本轮本机结论**全部以本地行号给出**，属「本机既有实现」而非「上游现状」，引用须标注版本。
+
+**结论**
+
+1. **`17` 是 VAE 分块长度，不是 DiT 窗口**（K539）：周期换算要先做，再做同源判定。这是「周期数优先于峰值」从 DiT 轴扩到 VAE 轴的第一例。
+2. **同一「pruned 干净」结论，在本机只成立一半**（K540）：timestep 精度这一轴本机免疫（F32 全程），17 帧独立编码这一轴不免疫。**根因要逐条核，不能整体套用**。
+3. **「没测」必须与「测了没事」分开写**（坑②）：本轮工具链缺失，K539 只能登记为「结构上可能存在、本机未观测」⇒ P150，不立案为缺陷。
+4. **流程级教训**：自述完成 ≠ 轮次推进（坑④，第 N 次）。收尾两步（sync + release）是任务存在意义，本轮已补齐。
+5. **本轮无实验**。新增 **K539–K543（5 条）/ P150 / P151**。

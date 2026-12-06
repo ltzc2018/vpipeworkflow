@@ -475,3 +475,28 @@ lora_scale    1.0
 
 - **「某后端在某操作上慢」先 grep 本机是否有同名算子**：sd.cpp #2542 说 Metal VAE 慢，根因是 **ggml 的 conv 无 implicit-GEMM 路径**；本机 H3 VAE 自写 `conv3d_hw_causal_*` 内核，**不走 ggml 的 conv** ⇒ 这是本机领先位而非缺口。**方向判错会把领先记成待办。**
 - **探活用 GET 不用 HEAD**：zhihu `curl -I` 返回 **405** 是「拒绝方法」，与 403「拒绝访问」是两件事。
+
+## 第 67 轮（2026-12-07 06:30）快照
+
+| 仓 / 源 | 抓法 | 结果 |
+|---|---|---|
+| `tgo-app-dev/vpipe` | `repos` + `commits?per_page=5` | HEAD **`bbfa4119`**（12-05T02:43:31Z）、`pushed_at` 12-05T11:37:42Z（**35.2 h**）、size 43,318 KB |
+| 同上 | `releases?per_page=3` | **v0.1.110**（2026-11-01T11:12:27Z ⇒ **35.5 天**）、v0.1.109、v0.1.104 |
+| 同上 | `issues?state=open` + `pulls?state=open` | **14 / 0**；`#59` = 11-16 ⇒ **20.7 日**，`updated_at` 逐条不变 |
+| `leejet/stable-diffusion.cpp` | `commits?per_page=12` | 12-06 四条：**#2541（16:46 自适应 token tiling，已记 K525）**、#2539、#2538、#2537 |
+| 同上 | `pulls?state=open&sort=updated` | 10 条；#2544 FastWan 2.2、#2540 unix socket、**#2530 layer-split 显存（K541）**、#1970 Hexagon、#2357 H3 2D upscaler |
+| 同上 | `pulls/2542` | **`404 Not Found`** ⇒ 上轮记的「#2542 = open PR」实为 **issue 编号**；须按 `issues/2542` 口径引用 |
+| `comfyanonymous/ComfyUI` | `commits?per_page=15` | 12-06 共 15 条，H3 相关 2 条（`4fecde5` #17993、`6905872` #17989，**均已记 K528**） |
+| 同上 | `issues/15426` + `/comments` | **本轮最高价值**：H3 每 17 帧周期暗帧（K539/K540）；created 08-08，**updated 12-06T06:23**，4 评论 |
+| `MiniMax-AI/MiniMax-H3` | `issues/85` | **open**，10-05 开 / 10-20 更新，2 评论，「full INT8/BF16 unstable; pruned fine」 |
+| ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files?Root=` + 四快照 diff | 31 项 / 权重 **26** / 75,804,434,714 B；与 `ms66.json`/`ms66b.json`/`ms67b.json` **全量 diff 为空** ⇒ 第 **15** 日 |
+| HF `MiniMaxAI/MiniMax-H3` | `hf-mirror.com/api/models` | 280 文件 / 5,474,325 dl / 6,910 like / `lastModified 11-24T04:56`（**14 日不动**） |
+| HF 新仓（`sort=lastModified` 15 条） | 同镜像 | `Alissonerdx/TE-PK`（12-06T22:36，**pk_lora_vision 升级**，K542）、`Smite79/Longvideos`（599 dl/140★）、`sfumato-ai` 两仓、`evankuo/...-MNN` |
+| `sfumato-ai/tela` | `commits` / `releases` | **`API rate limit exceeded`** ⇒ **未能实读**，记「无数据」而非「无动作」 |
+| 中文社区 | GET 探活 | juejin **200** / bilibili **200** / **zhihu 403** |
+
+### 本轮口径纪律（新增三条）
+
+- **同一个数字在两处含义不同，靠数值相等合并必错**：`17` 在 `17n+5` 是帧数对齐、在 `clip_length` 是分块长度。周期换算得到数字后，**先问「这个数字在此上下文里的物理量是什么」**，再看是否与既有条目同源。
+- **「没测」与「测了没事」必须用不同措辞**：本机 `ffmpeg`/`ffprobe`/`cv2`/`imageio_ffmpeg` 全无 ⇒ K539 只能写「结构上可能存在、未观测」。写成「已验证无此问题」= 伪造证据。
+- **匿名 GitHub API 60/h 会在第 12 次左右撞墙**：`rate limit exceeded` 时记「未能实读」，不写「该仓无动作」（同 K524 的 `000` 处理）。
