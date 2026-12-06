@@ -9470,3 +9470,123 @@ vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / rel
 3. **pi-H3 的网格是可复现的公式**（K514）：8 组 σ 用两个参数全部命中 ⇒ **P145 第一阶段零下载可做**，本轮最有行动价值的结论。
 4. **「整件覆盖」与「逐张量覆盖」两条路都可行**（K516 / K520）：sd.cpp 选后者（形状校验 + 复用 LoRA 管线），上游 vpipe 选前者（overwrite + 2.2 GB 常驻）。对 24 GB 机器后者常驻更省。
 5. **本轮无实验**（增量全为零下载可判；公式对账依赖 P145 阶段 1）。新增 **K514–K524（11 条）/ P147 / P148**，**P145 拆两阶段**；**K518 为自我拦截**，**K522 用 diff 方法关闭计数口径问题**。
+
+### 18.66 2026-12-07 02:30 —— 第 66 轮：★★★ sd.cpp #2541「H3 自适应 token tiling」= **失败态细分 + 阶梯降级重跑**（不是分块提速）＋ ★★★ sd.cpp #2542 暴露「Metal 上 ggml 的 conv 无 implicit GEMM ⇒ VAE 慢 6.5×」，而**本机 H3 VAE 自写硬件 conv3d 内核、不走这条路**（方向相反的判决）＋ ★★ ComfyUI CORE-761 两条合入，`17n+5` 铁律第 4 次命中并首次给出 latent 侧换算 `5n+2`
+
+#### 18.66.1 检索范围
+
+| # | 源 | 抓法 | 结果 |
+|---|---|---|---|
+| 1 | `tgo-app-dev/vpipe` repo / commits / releases | REST `curl -sL` | HEAD **`bbfa4119`**（12-05T02:43:31Z，**与上轮同值**）、`pushed_at` 12-05T11:37:42Z（**31.0 h**）、release **v0.1.110**（**35.3 天**）、star 287、仓 43,318 KB |
+| 2 | 同上 open issues / PR | `search/issues` + `pulls` | **14 / 0**，`updated_at` 逐条不变（#59 = 2026-11-16 ⇒ **20.4 日**）；`updated_at` 12-04T09:20（纯 star，K301 第 5 例） |
+| 3 | `leejet/stable-diffusion.cpp` commits | `commits?per_page=12` | 12-06 **4 条**：#2541（16:46 自适应 tiling）、#2539（05:46 API 线程）、**#2538（05:09 `--max-ram`）**、**#2537（04:39 H3 prelude 段）** |
+| 4 | sd.cpp **#2541 全文 diff** | `Accept: application/vnd.github.v3.diff` | **2,186 行 / 24 文件 +837−265**，H3 主体在 `src/model/diffusion/minimax_h3.hpp`（**+230/−74**） |
+| 5 | sd.cpp **#2537 diff** | 同上 | **1 文件 +5/−1**，纯 `mark_graph_cut`，CodeRabbit 明写「no user-visible changes」 |
+| 6 | sd.cpp **#2542 issue** | `issues/2542` | open，12-06T11:45；含完整日志（`conv2d/conv3d direct auto: MTL0 -> off (no implicit GEMM path)`）与两组实测秒数 |
+| 7 | sd.cpp **#2538 PR / #2533 issue** | `pulls/2538`、`issues/2533` | `--max-ram` 合入；#2533 open（audio VAE / video VAE 不能分设备） |
+| 8 | sd.cpp releases | `releases?per_page=3` | `master-1203-da1c031`（12-06T17:34）⇒ 滚动 tag，非版本号 |
+| 9 | ComfyUI commits | `commits?per_page=15` | 12-05T15:00 后 15 条，H3 相关 **3 条**：`6905872` #17989、`4fecde5` #17993、`a8c86af` #17971 |
+| 10 | ComfyUI **#17989 PR + `4fecde5` commit diff** | `pulls/17989` + diff | #17989 **merged 12-06T02:33**（+15/−3）；`4fecde5` **3 文件 +111/−7、+6/−2、+10/−4**（236 行 diff 全文实读） |
+| 11 | ComfyUI issue #17988 | `issues/17988` | **仍 open**（spark-attn） |
+| 12 | ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files?Recursive=true` | 31 项 / **26** safetensors / 75,804,434,714 B；与 `ms64.json` **`(Name,Size)` 全量 diff 为空** |
+| 13 | 中文社区 | `curl -I` 探活 | juejin **200** / bilibili **200** / zhihu **405**（HEAD 被拒，非 403） |
+| 14 | 本机 `repo/vpipe`（`d72c22f`） | `grep` ×9 | `set_rows` **0** / `tiled_flash` **0** / `AllocStatus` **0** / `graph_cut` **0** / `conv3d` **45** / `conv3d_hw_causal_*` 有专用内核 / `prelude` **1**（moss-image 注释）/ `17n+5` **3 处** / `tile_rows` 23（全是 VAE/图像 tile，非 H3 注意力） |
+| 15 | 本机 H3 Video VAE 硬件卷积 | 源码逐行 | `_use_hwconv`（`:1316/1325`）、`kC3Cands=3` / `kC3Tail` / `kC3C16`、首编码 autotune 缓存 `C3Tune`（`:2308/2317/2679`）、`encoder.conv_in/conv_out` + 每 block `conv1/conv2` + `downsample.conv` 全走 hwconv，仅 `quant_conv` / `nin_shortcut` 为 `false` |
+
+**未取到**：HF `api/models?search=MiniMax-H3`（空 body，json 解析失败 ⇒ 未能实读）；ComfyUI `search/issues?created:>2026-12-05`（`total_count` = None）。WebSearch 未调用（连续 17 轮 `Authentication required`）。
+
+#### 18.66.2 新增知识（K525–K532）
+
+**K525 ★★★ sd.cpp #2541「H3 自适应 token tiling」= 失败恢复，不是分块提速。** 24 文件 +837/−265，H3 主体 `minimax_h3.hpp` +230/−74。四件：
+
+| 件 | 内容 |
+|---|---|
+| 失败态 | `enum AllocStatus { Success, Failed, AllocFailed, DeviceAllocFailed }`；`backend_alloc_failure(backend)` = **CPU → `AllocFailed`，其余 → `DeviceAllocFailed`** |
+| 重试条件 | 循环**只认 `DeviceAllocFailed`**；`Failed`/`AllocFailed` 立即返回（**主机分配失败重试无意义**） |
+| 阶梯 | `smaller_tile(0) = largest`；否则 `max(smallest, cur/2)`；`smallest` 再降一次 = **0（整图）**；出口 = 成功 或 `next == 0` |
+| 尺寸 | `tile_alignment 256`；`max_tiles = H3_TILE_GRAPH_BUDGET / (H3_TILE_GRAPH_NODES × layers)` = `(3×131072/2)/(80×50)` = **49**；`min_rows = ⌈tokens/(full_tiles×256)⌉×256`；`max_rows = max(4096, min_rows)`；`tokens ≤ min_rows` → 整图 |
+
+注意力侧三条关键设计：
+
+1. **K/V 全序列、只切 query**：每个 tile 的 K/V 用 `ggml_set_rows` 写进一块**全序列 FP16 池**，attention 走 `ggml_flash_attn_ext` ⇒ 每个 query tile 看得见**完整** K/V（**不是滑窗、不是环形**）。
+2. **`tiled_kv_scale = 1/128` 是防 FP16 溢出的预缩放**：K/V 写入前乘 `1/128`，attention 的 `scale` 先 `/(1/128)`、输出再 `×(1/128)` 还原。★ 这是「FP16 池 + 大量 tile 累加」的一个通用手法。
+3. **`TokenTileHint{shape_key, budget, rows}` 缓存**：同形状同预算下次**直接从小 tile 起步**，跳过整图试跑。★ 失败成本因此只在第一次。
+
+本机对照：`set_rows` / `tiled_flash` / `AllocStatus` **全 0**；本机内存策略是**流式块驻留**（`_stream_blocks` + `_resid` + `WiredPool::retry`），是**同形状**重试，**没有「换小形状」这一维**。登记 **P149**（评估型）。
+
+**K526 ★★ sd.cpp #2537「H3 prelude 段」：5 行改动、输出逐位不变、只降峰值。** 把 input packing / timestep embedding / RoPE 从第一个 block 的 workspace 里切出来（`mark_graph_cut(h, "minimax_h3.prelude", "hidden_states")`、`("…","t_emb")`、`("…","rope")`），单独成段。理由两条：**降峰值 workspace**、**给异步权重预取留 VRAM**；CodeRabbit 摘要明写 "makes no user-visible changes"。
+⇒ **「峰值」与「输出」是两个可独立验收的轴**。本机 `grep graph_cut` = **0**（无这套机制），`prelude` 只在 moss-image 一处注释里。不立案，记作**峰值手法第二样本**（本机靠流式驻留，sd.cpp 靠图切段 + 预算）。
+
+**K527 ★★★ sd.cpp #2542：Metal 上 VAE 比 CUDA 慢 ~6.5×，而 DiT 快 ~11×。** 实测（Apple M6 / Wan2.1-VACE-1.3B / 320×576×17f）：encode 三趟 **444.55 / 442.58 / 33.50 s**（≈74 s/tile）、DiT 20 步 **267.20 s**、decode **705.60 s**（≈117 s/tile）；GTX 1650 同参数 encode **68.71 / 68.73 / 5.09 s**、采样 145 s/step。根因在日志：`conv2d direct auto: MTL0 -> off (no implicit GEMM path)`、`conv3d direct auto: MTL0 -> off (no implicit GEMM path)` ⇒ **ggml 的 Metal 后端没有 direct conv 的 implicit-GEMM 路径**。
+
+**本机不走这条路**（这是本轮最重要的方向澄清）：
+
+| 项 | 本机实现 |
+|---|---|
+| 内核 | `conv3d_hw_causal_s{1,2}_*` **专用硬件卷积**，`kC3Cands = 3` 调优候选 + `kC3Tail` 部分 tile + `kC3C16` 非 128 倍数 cout 的 16 通道特例 |
+| 启用 | `_use_hwconv` = `_fn_pad.valid()` **且** 全部 `_fn_c3hw` 有效（`metal-minimax-h3-video-vae.cc:1316/1325`） |
+| 调优 | 首次 encode 按形状 `autotune_vote(3, rounds=3, reps=1)`，结果缓存进 `_c3_tuned`（`:2308/2317/2679`） |
+| 覆盖 | `encoder.conv_in/conv_out`、每 block `conv1/conv2`、`downsample.conv` 全走；仅 `quant_conv` / `nin_shortcut` 显式 `false` |
+| 退路 | `VPIPE_VAE_NO_HWCONV=1` 退回 im2col + GEMM（与 flux2 / krea2 VAE 共用该开关） |
+
+⇒ **「社区 Metal VAE 慢」不是本机缺口，是本机领先位**。⚠️ 但**不能反推本机快**：本机没有可与 74 s/tile 对账的公开数字。
+
+**K528 ★★ ComfyUI CORE-761 两条合入（12-06T02:33 / 02:38）。** `#17989`（+15/−3，按窗切参考视频）+ `#17993`（3 文件，+111/−7 等）。`#17993` 机制：
+
+- `sequential_steps`（默认 **0** = 全联合）、`carry_frames`（默认 **5**，`step=17`，**必须 17n+5**）。
+- 前 `sequential_steps` 步**逐窗串行**，每窗从上一窗末尾接续；之后**联合收尾**（把 assembled state **反解回 `sigmas[steps]` 的噪声态**：`state -= noise_scaling(σ,0,latent)`；`state /= noise_scaling(σ,1,0)`）。
+- **carry 单位换算**：节点把 `carry_frames` 经 `video_latent_t()` 换成 latent，注释写「length and overlap of **5n+2** latents」⇒ **`17n+5` 帧 ↔ `5n+2` latent**（4× 时间压缩 + 2，与本机 `patch_t = 4` 同源）。
+- **不对称保留**：primary stream 只留末 `sequential_carry` 行、其余重叠**重生成**；**其他 stream（音频）整个重叠都保留**（`start = max(0, held − carry) if m == 0 else 0`）。
+- 随机采样器**每窗 `seed + wi`**；**sequential 与 FreeNoise 互斥**（注释 "FreeNoise would only repeat noise between them"）。
+
+⇒ **`17n+5` 铁律第 4 次独立命中**，且**首次给出 latent 侧换算 `5n+2`**。本机无「窗口串行 carry」这一档（本机 `minimax-h3-stream-kv` 是 TaoMate 的**跨 chunk 整块 clean K/V 提交**，不是「留末 k 帧」）。
+
+**K529 ★★ sd.cpp `--max-ram`（#2538 合入）+「更细的权重分设备」（#2533 open）。** `--max-ram` = 托管权重的**宿主内存上限**（GiB，0 = 不设）。`#2533` 诉求原文：audio VAE / video VAE / embeddings connector / mmproj **是各自独立组件**，但现在只能按「3 个权重类别」分设备 —— 两张 6 GB 卡时「video VAE 放第一张、audio VAE 放第二张本来能跑」，现在只能同卡 OOM 或全去 CPU。
+⇒ **本机在这一维不缺**：H3 的 TE / DiT / VAE / upscaler 本来就是四个独立 stage、各有 `streaming_floor_bytes()`，且 `audio-vae.cc` / `video-vae.cc` 是两个类。**同族能力差要按轴看**：本机「组件级驻留」领先，「tile 级降级重试」空白。
+
+**K530 ★ 上游第 3 日静默（代码线），三值可复现。** HEAD `bbfa4119`（**与上轮同值**）、`pushed_at` 12-05T11:37:42Z（**31.0 h**）、H3 代码最后变动 = 该提交本身（**39.9 h**）、release v0.1.110（**35.3 天**）、open issue **14** / PR **0**、star **287**、仓 **43,318 KB 逐字同**。`updated_at` 12-04T09:20（纯 star，K301 第 5 例）。★ `commits[0].sha` 与上轮同 ⇒ 无需再跑 `files[]`。
+
+**K531 ★ ModelScope 第 13 日零变化。** 三快照 `(Name, Size)` 全量 `diff` 为空；31 项 / **26** safetensors（程序计数）/ 权重 75,804,434,714 B / 全部 75,804,462,395 B。
+
+**K532 ★ ComfyUI H3 侧本轮无新 issue。** 12-05T15:00 后 15 条提交里 H3 相关 **3 条**（#17989 / #17993 / #17971 cond weights 省内存）；`#17988 spark-attn` **仍 open**。`search?created:>` 返回 `total_count` = None ⇒ 新 issue 计数**未能实读**，只报「已知三条状态未变」。
+
+#### 18.66.3 印证与冲突
+
+- **★★★ 方向澄清（K527）**：`#2542` 标题「Metal 上 VAE 慢 6.5×」极易被登记成「本机 VAE 慢」。实读日志才发现根因是 **ggml 的 conv 在 MTL0 上 `off (no implicit GEMM path)`**，而**本机 H3 VAE 自己写 Metal 内核 + 硬件 conv3d、根本不走 ggml 的 conv**。⇒ **看到「社区某后端慢」先 grep 本机是否同名算子**。
+- **★★★ 印证（K525 ↔ K517 / P144）**：sd.cpp 两条连续提交指向同一条工程判据 —— **「失败」不是布尔值**。#2530 说「正常路径也要清理」，#2541 说「**设备容量失败**与**主机分配失败**必须分开，只有前者值得换小形状重试」。⇒ P144 第三次被外部加强：**降级、清理、重试都要求「失败原因可分辨」**。
+- **★★ 印证（K528 ↔ 17n+5）**：`carry_frames` 的 `step=17/min=5` + 「**5n+2** latents」把铁律**从帧侧钉到 latent 侧**，第 **4** 次独立命中、**首次有 latent 侧对照**。
+- **★★ 冲突/澄清（K526）**：5 行 `mark_graph_cut`、输出逐位不变、只降峰值 ⇒ **「峰值」与「输出」是两个可独立验收的轴**。不要因「输出没变」认为改动无价值，也不要因「改了图」就要求精度实验。
+- **★ 印证（K529 ↔ 本机 stage 架构）**：sd.cpp 才刚提出「audio VAE / video VAE 分开选设备」，本机早已是两个独立类、四个独立 stage。
+- **★ 无变化（K530/K531/K532）**：上游三值、ModelScope 文件表、ComfyUI H3 issue 状态**全部可复现上轮读数**，显式记「无变化」而非省略。
+
+#### 18.66.4 本轮实验
+
+**无实验，仅知识同步。** ① 全部增量**零下载可判**（PR 全文 diff 2,186 行 / 单文件 5 行 / issue 正文与日志 / commit diff / 三快照 diff / 本机 grep ×9）；② K525 的 tile 重试要验证需 sd.cpp 的 ggml 后端，**本机无**；K527 的 VAE 慢要复现需 Wan2.1-VACE 权重（本机无）；③ 磁盘 82 GiB 可用，不构成限制，时间预算按纪律留给最小闭环。本轮 **0 下载 / 0 生成 / 权重目录 0 写入 / 0 帧解码**。
+
+#### 18.66.5 技能包脚本修改
+
+**未改任何脚本**（`scripts/` 与 `nightly_guard.sh` / `nightly_sync.sh` 均未动）。技能包 `references/` 追加两节并双向同步：
+
+| 文件 | 追加内容 | 理由 |
+|---|---|---|
+| `vpipe-model-prepare/references/h3-ecosystem-map.md` | 「第 66 轮」小节：sd.cpp #2541 四态失败 + 阶梯降级 + `1/128` 预缩放；#2537 prelude 段；#2542 Metal VAE 慢与本机硬件 conv3d 的方向对照；ComfyUI CORE-761 两条 + `17n+5 ↔ 5n+2` | 生态侧本轮全部增量都在这两个仓，且 #2542 是**反向判决**（别人慢 ≠ 我慢），最易误记 |
+| `vpipe-model-prepare/references/ecosystem-tracking.md` | 「第 66 轮」快照表：上游三值 / ModelScope 第 13 日 / sd.cpp 12-06 四条 / ComfyUI 三条 | 时效快照按日复查 |
+
+**双源校验**：写入后 `wc -c` 双向比对（见结论 6）。
+
+#### 18.66.6 踩坑与结论
+
+**坑**
+
+- **★★★ 坑①（新）「社区某后端慢 ≠ 本机有同一个缺口」**：`#2542` 标题「Metal 上 VAE 慢 6.5×」，只看标题会登记成「本机 VAE 慢」的 P。**实际**：本机 H3 VAE 是自写 Metal 内核 + 硬件 conv3d，**不走 ggml 的 conv**。⇒ **判据**：看到「某后端在某操作上慢」，先 grep 本机**是否有同名算子**（本机 `conv3d` 45 处、有专用 `conv3d_hw_causal_*`），再决定是缺口还是领先。
+- **★★ 坑②（旧坑又一例）「issue 标题是诉求，不是现状」**：`#2533`「more various weight spreading」听起来像「已经能分、只是不够细」；实读正文才是「**现在只能按 3 个权重类别分**」。⇒ 与 K410「作者宣传语 ≠ 件内字段」同族：**标题里的时态要读正文确认**。
+- **★ 坑③（通道）「`search/issues?created:>` 返回 `total_count` = None」**：空 body。⇒ 与 HF `api/models` 同处理：记「未能实读」，**不写「0 条新 issue」**。
+- **★ 坑④「zhihu 403 → 405」**：`curl -I` 返回 405 = **HEAD 方法被拒**，不是内容被墙。⇒ 探活**用 GET 不用 HEAD** 才能分辨「拒绝方法」与「拒绝访问」。
+
+**结论**
+
+1. **「失败」必须可分辨**（K525）：`AllocStatus` 四态里只有 `DeviceAllocFailed` 值得换小形状重试。这是 P144「静默降级」判据的第三次外部加强——**降级、清理、重试三件事都要求失败原因可分辨**。
+2. **别人的慢不是我的缺口**（K527 / 坑①）：sd.cpp 在 Metal 上 VAE 慢是因为 ggml 的 conv 没有 implicit-GEMM 路径；本机自写内核 + 硬件 conv3d，**这一维是本机领先**。方向判错会把领先记成待办。
+3. **`17n+5` 铁律第 4 次命中，且首次有 latent 侧对照**（K528）：`17n+5 帧 ↔ 5n+2 latent`。
+4. **峰值与输出是两个独立验收轴**（K526）：5 行切段、输出逐位不变、只降峰值。
+5. **本轮无实验**。新增 **K525–K532（8 条）/ P149**；上游第 3 日静默、ModelScope 第 13 日零变化、ComfyUI H3 无新 issue，三者均显式记「无变化」。

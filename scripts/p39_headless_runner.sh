@@ -18,7 +18,14 @@ set -u
 
 LAB="/Users/minichen/WorkBuddy/2026-11-12-21-10-11/vpipe-lab"
 CB="/Applications/WorkBuddy.app/Contents/Resources/app.asar.unpacked/cli/bin/codebuddy"
-NODE_BIN="/Users/minichen/.workbuddy/binaries/node/versions/22.22.2-6/bin"
+# P149: 动态解析 node 版本（WorkBuddy 更新会删除旧版本目录，22.22.2-6 已于 2026-12-06 被 22.23.4-6 取代）
+WB_NODE_VERSIONS="/Users/minichen/.workbuddy/binaries/node/versions"
+if [ -f "$WB_NODE_VERSIONS/current" ]; then
+  NODE_BIN="$WB_NODE_VERSIONS/$(cat "$WB_NODE_VERSIONS/current")/bin"
+fi
+if [ ! -x "$NODE_BIN/node" ]; then
+  NODE_BIN="$(ls -d "$WB_NODE_VERSIONS"/*/bin 2>/dev/null | sort | tail -1)"
+fi
 MODEL="custom-local:deepseek-v4.1-flash"   # K146: -1017 别名上游无渠道(503)；去掉后缀才是 deeprouter 真实 ID（2026-11-24 实测可用）
 MODEL_FALLBACK="hy4flash-free"             # P42: WorkBuddy Hy4 flash 免费档（credits x0，12月免费期），主模型 403 额度耗尽时自动切换
 PROMPT_FILE="$LAB/scripts/p39_sop_prompt.md"

@@ -451,3 +451,27 @@ lora_scale    1.0
 - **`scale` 的 dtype 要单独看**：`U8` 装的 E4M3 位模式 ≠ `F8_E4M3` 张量。本机 `fp8-layout.cc:245` 只认后者。
 - **`tree?recursive` 的返回值可能是 dict（error）而非 list**：先 `isinstance(d, list)`，否则 `TypeError: string indices must be integers`。
 - **LFS 件不能用 `raw` 读头**：`raw/.../x.safetensors` 返回 130 字节指针文本，`struct.unpack('<Q', b[:8])` 得到 2.3e18。**必须 `resolve/main/...` + `Range` 并先 `xxd`。**
+## 第 66 轮快照（2026-12-07 02:30 槽 · 实读 02:30–02:47 CST）
+
+| 源 | 端点 | 读数 |
+|---|---|---|
+| `tgo-app-dev/vpipe` | repo / commits×5 / releases×3 | HEAD **`bbfa4119`**（12-05T02:43:31Z，**与上轮同值**）、`pushed_at` 12-05T11:37:42Z（**31.0 h**）、H3 最后变动 **39.9 h**、release **v0.1.110**（11-01T11:12:27Z，**35.3 天**）、star **287**、fork **29**、size **43,318 KB**、default `main` |
+| 同上 | `search/issues?is:open` + `pulls?state=open` | issue **14**（#59 11-16 / #58 11-08 / #56 10-22 / #55 10-21 / #53 10-13 / #52 10-14 / #49 10-10 / #48 10-01 / #45 10-14 / #41 09-25 / #34 09-25 / #31 09-25 / #17 08-30 / #15 08-27），`updated_at` 逐条不变 ⇒ **20.4 日**；open PR **0** |
+| 同上 | `updated_at` | 12-04T09:20:12Z（**纯 star**，K301 第 5 例） |
+| `leejet/stable-diffusion.cpp` | `commits?per_page=12` | 12-06 四条 H3 相关：`da1c031` #2541（16:46 自适应 tiling）、`4449fcb` #2537（04:39 prelude 段）、`b853093` #2538（05:09 `--max-ram`）；另 `825c96f` #2539 API 线程 |
+| 同上 | `pulls/2541` + 全文 diff | **merged 12-06T16:46:46Z**，24 文件 **+837/−265**；`minimax_h3.hpp` **+230/−74** |
+| 同上 | `pulls/2537` + diff | **merged 12-06T04:39:36Z**，1 文件 **+5/−1**，纯 `mark_graph_cut` |
+| 同上 | `issues/2542` | **open** 12-06T11:45，Metal VAE 慢 6.5×（含完整日志与两组秒数） |
+| 同上 | `issues/2533` | **open** 12-05，`[Feature] more various weight spreading`（组件级分设备） |
+| 同上 | `releases?per_page=3` | `master-1203-da1c031`（12-06T17:34）/ `master-1202-825c96f` / `master-1201-b853093` ⇒ **滚动 tag，非版本号** |
+| `comfyanonymous/ComfyUI` | `commits?per_page=15` | 12-05T15:00 后 15 条，H3 相关 **3**：`6905872` #17989、`4fecde5` #17993、`a8c86af` #17971 |
+| 同上 | `pulls/17989` + `commits/4fecde5` diff | #17989 **merged 12-06T02:33:00Z**（+15/−3）；`4fecde5` **3 文件 +111/−7 / +6/−2 / +10/−4**（diff 236 行全文实读） |
+| 同上 | `issues/17988` | **仍 open**（spark-attn） |
+| ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files?Recursive=true` | 31 项 / **26** safetensors（程序计数）/ 权重 **75,804,434,714 B** / 全部 **75,804,462,395 B** / 非权重 5；与 `ms64.json` **`(Name,Size)` 全量 diff 为空** ⇒ 第 **13** 日零变化 |
+| 中文社区 | HEAD 探活 | juejin **200** / bilibili **200** / **zhihu 405**（HEAD 被拒，非 403） |
+| HF | `api/models?search=MiniMax-H3` | **空 body**（json 解析失败）⇒ 未能实读 |
+
+### 本轮口径纪律（新增两条）
+
+- **「某后端在某操作上慢」先 grep 本机是否有同名算子**：sd.cpp #2542 说 Metal VAE 慢，根因是 **ggml 的 conv 无 implicit-GEMM 路径**；本机 H3 VAE 自写 `conv3d_hw_causal_*` 内核，**不走 ggml 的 conv** ⇒ 这是本机领先位而非缺口。**方向判错会把领先记成待办。**
+- **探活用 GET 不用 HEAD**：zhihu `curl -I` 返回 **405** 是「拒绝方法」，与 403「拒绝访问」是两件事。
