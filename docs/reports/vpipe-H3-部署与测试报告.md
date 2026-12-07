@@ -9754,6 +9754,49 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑③（旧复现）** HF 官方直连返回非 JSON ⇒ 改 `hf-mirror.com` 一次成功。
 - **结论**：本轮最有价值的一条不是「找到新模型」，而是**把本机的能力边界钉清**——**pi-H3 的 2 步 adapter 能吃，DWD 的 decoder-free refiner 吃不了**；且 **attention tile 本机早有（64/128 自动调优 + 缓存），社区所谓 Q-Tiled 是另一维（防崩，非提速）**。下一步最便宜的是 **P152 读 Fusion 件头（关 P44）** 与 **P154 核 pruned 件的 `adaln_t_table` 读路径**。
 
+### 18.70 2026-12-08 04:30 —— 第 70 轮：★★★ P156 结案——full 件 363 个 `.alpha` 是**随机初值噪声**（`alpha/rank≈1e-4` ⇒ raw 件喂本机 = 空转），`*_comfyui` 镜像是**两套 alpha 约定的规范化器**（alpha≡rank，259/259 实测）
+
+#### 18.70.1 检索范围
+
+| 源 | 结果 |
+|---|---|
+| GitHub `tgo-app-dev/vpipe` | HEAD **`bbfa4119`**、`pushed_at 2026-12-05T11:37:42Z`（**第 8 日静默**）、release **v0.1.110**（2026-11-01，落后 37 天）、open issue **14**（最新 `#59` 11-16）、star 289 / 43,318 KB |
+| ModelScope `lightx2v/Minimax-h3-Turbo` | 31 项 / 权重 26 / 75,804,462,395 B，与 `/tmp/ms70_sorted.txt` 逐项 (Name,Size) diff = **0**（**第 18 日零变化**） |
+| ModelScope `lightx2v/Minimax-h3-Turbo-Fusion` | **8 个 safetensors**（4step/8step × full/lite_r32 × raw/comfyui）+ README 7,509 B + `pruned/` 空目录 |
+| HF 官方 `MiniMaxAI/MiniMax-H3` | 经 `hf-mirror.com`（直连 000）：`lastModified 2026-11-24T04:56`、**5,552,572 dl**、6,937 like、**280 文件**，与上轮一致 |
+| sd.cpp `leejet/stable-diffusion.cpp` | 最新仍 **`682da3a5`**（12-07T18:26，`#2547` CUDA INT8 attention），H3 open PR 10 条不变 |
+| LightX2V | 新 issue **`#1791`**（12-07T15:37，4D scale/shift 广播越界） |
+| ComfyUI / KJNodes / H3 节点仓 | ComfyUI `43fe2cb0`（12-07T20:31）、KJNodes `ec4924dd`（12-07T16:35）；**Larryvrh H3 节点仓 `pushed_at = 2026-08-14`，无 12 月动作** |
+| YouTube / Reddit / WebSearch | 不可达 / 未使用（curl 直连 + hf-mirror 已覆盖） |
+
+#### 18.70.2 新增知识
+
+- **K560（★★★）** full 8 步件 363 个逐模块 `.alpha` 是 **BF16 随机噪声**（实测 ≈[−0.020, +0.018]；`−0.0×19 / −0.007×18 / +0.012×18 / …`），**不是 320**。本机 `lora-fusion.cc:439-441` 走 `s *= alpha/rank` ⇒ 有效缩放 ≈3e-5~4e-4，**raw full 件在本机等于空转**。
+- **K561（★★★）** `*_comfyui` 镜像件 metadata 自述 `alpha_policy: "per-module alpha tensors take precedence over CLI default"` / `default_training_alpha: "320.0"` / `output_rank_counts {"32":51,"320":156,"960":52}`，实测 259 个 F32 `.alpha` **与 rank 逐一相等** ⇒ 任何口径都得 mul=1.0。伴生转换：`qkv_fusion`（block-diagonal B / concat A / alpha×3）、`swi_glu_mapping`（Diffusers `[value;gate]` → ComfyUI `[gate;value]`）、键前缀 `transformer_blocks.N.*` → `diffusion_model.blocks.N.*`、363 模块 → 259 模块。
+- **K562（★★）** 同一 `diffusion_model.*` 前缀在 4 个仓指向 3 个不同 Transformer；Larryvrh 仓 `pushed_at` 与 HEAD 同为 2026-08-14，**二手 watch 帖的「v1.2.3 新条目」不是 12 月动作**。
+
+#### 18.70.3 印证与冲突
+
+- **冲突消解**：K558 怀疑 full 档「10× 冲突（metadata 320 vs rank32 模块）」。实读后**方向错误**：冲突是 `alpha/rank ≈ 1e-4` vs `320/320 = 1`，量级 10⁴；且 comfyui 镜像已抹平。⇒ **判两源冲突必须两源都实读**。
+- **印证**：K212「alpha 全体 == rank ⇒ mul≡1.0」在 **4 个 comfyui 镜像件上 259/259 成立**，从「lite 档经验」升格为「镜像件的设计目标」。
+- **印证**：开工 state = 69 与上轮自述一致，本轮无「自述闭环 ≠ state 推进」。
+- **无变化**：上游第 8 日静默、ModelScope 第 18 日零变化、HF 280 文件不变、sd.cpp 未动。
+
+#### 18.70.4 本轮实验
+
+**无实验，仅知识同步。** P156 以 **312 段 × 8 B 的 Range 多段读**闭环，无需下载 3.78 GB；本机无 CUDA（sd.cpp `#2547` 不可复现）；P157/P154/P155 属工程任务。0 权重全量下载、0 帧解码、权重目录 0 写入。
+
+#### 18.70.5 技能包脚本修改
+
+本轮**未修改**技能包与 `scripts/`。仅向 `report/` 三处追加（daily-knowledge / 计划看板 / 本报告 18.70）。
+
+#### 18.70.6 踩坑与结论
+
+- **坑①（新）** `commits[].commit.author.date` 会被合并 PR 的**原提交时间**污染；判「某仓有没有新动作」必须 `pushed_at` + commits 双核，且第三方「behind N commits」不是动作时间。
+- **坑②（新）** full 件 alpha 是 **BF16**、comfyui 件是 **F32**。读 alpha 前必读 header `dtype`，`struct.unpack('<f')` 读 BF16 会得垃圾。
+- **坑③（复现）** `huggingface.co` 直连 **000**，`hf-mirror.com` 一次成功（镜像优先通路第 N 次生效）。
+- **结论**：**P156 结案，P44 选件定案为 `minimax_h3_ref2v_turbo_fusion_8step_v1.0_comfyui.safetensors`（5.21 GB）或 `_lite_r32_comfyui`（808 MB）**；**raw full 件禁止直喂本机**。新增 **P157**（核本机是否认 `diffusion_model.blocks.N.*` 与 QKV/FF 合并名——这才是 P44 真正的前置①）。
+
 ### 18.69 2026-12-08 02:30 —— 第 69 轮：★★★ Turbo Fusion 件头实读——`video_shift` **不在件里**（P44 前置定案为「手改」，K546 作废、K169 恢复）＋ ★★★ Fusion 是**纯 LoRA 件**（1089 = 363 模块 × A/B/alpha，`adaln_proj` 以 rank-32 因子出现 = AdaLN 的三种改法补齐第三个）＋ ★★ alpha 语义**按 full / lite 分档判**（lite 全 32.0、full 是 320 metadata × 320/32 双秩）
 
 #### 18.69.1 检索范围

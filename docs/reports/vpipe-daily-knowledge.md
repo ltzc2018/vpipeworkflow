@@ -4824,3 +4824,39 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **P155（本机 H3 提示词解析「台词 vs 描写」通道）**、**P154（pruned 件 `adaln_t_table` 读路径）**：不变。
 - **P147（AppleDouble 守卫，≈30 行）/ P150 / P151 / P148 / P141 / P145 / P143 / P146 / P144 / P153**：不变。
 - **优先级**：**P156（10 min，定 P44 选件）→ P44 前置定案 → P141（10 行）→ P147（30 行）→ P154 → P155 → P150 前置（装解码器）→ P145 阶段 1 → P149 阶段 0（护栏）→ P153 → P143 → P146 → P150 → P148 → P144 → P145 阶段 2 → P151**。
+
+### 第 70 轮 · 2026-12-08 04:30（P156 结案：full 件 363 个 `.alpha` 是**随机初值噪声**，`mul` 只由 `alpha/rank` 决定；comfyui 镜像是两套 alpha 约定的**规范化器**）
+
+> **运行事实**：launchd 04:30 启动，state 开工前 `{"round": 69, "last_run": "2026-12-08 02:30"}`（第 69 轮已 release，本轮 R=70 正确）。检索 04:30–05:00（≈30 min）。**0 权重全量下载**：只对 Fusion 仓 8 个件做 Range 头读（每件 200–400 KB）+ full 8 步件 363 个 alpha 标量的**多段 Range**（312 段 × 8 B，合计数 MB）。0 帧解码、0 生成、权重目录 0 写入。
+
+| # | 知识 | 来源 | 日期 | 对既有结论的影响 |
+|---|---|---|---|---|
+| **K560** | ★★★ **full 8 步件的 363 个逐模块 `.alpha` 不是「320」，是一组 ±0.02 量级的随机数**（实测：`−0.0×19 / −0.007×18 / +0.012×18 / +0.007×17 / −0.005×16 …`，满值域 ≈ [−0.020, +0.018]），**dtype 是 BF16 而非 F32**（与 K558 的「alpha 落在读窗外」是两个问题：能读到了，值也不是 320）。⇒ **K558 的「full 档是否 10× 冲突（metadata 320 × rank32 模块）」判为「否」，且驱动因素完全不同**：真正的冲突是 **`alpha(≈±0.01) / rank(320 或 32) ≈ 3e-5~4e-4` 的缩放 vs metadata `alpha="320"` 的 `alpha/rank = 1`**——两者不是 10× 而是 **10^4 量级** | ModelScope `lightx2v/Minimax-h3-Turbo-Fusion` → `minimax_h3_ref2v_turbo_fusion_8step_v1.0.safetensors`（3,778,245,950 B，header 135,776 B / 1089 张量）Range 多段读 `data_offsets` | 2026-12-08 | ★★★ **P156 结案**：**本机读不到随机值以外的任何信息**——本机 `lora-fusion.cc:439-441` 走 `s *= av[0]/rank`，若照读 full 件会得到 ≈1e-4 的有效缩放 ⇒ **full 件在本机上等于「空转」**。结论：**P44 必须选 `lite_r32`（alpha 全 32.0/rank 32 ⇒ mul≡1.0）或 `*_comfyui` 镜像件** |
+| **K561** | ★★★ **`*_comfyui` 镜像是「两套 alpha 约定的规范化器」**：其 metadata 逐字 `alpha_policy: "per-module alpha tensors take precedence over CLI default"`、`default_training_alpha: "320.0"`、`target_format: "ComfyUI generic LoRA"`、`output_rank_counts: {"32":51,"320":156,"960":52}`（lite 版 `{"32":207,"96":52}`）。实读 259 个 F32 `.alpha` **与 rank 逐一相等**（(320,320.0)×156 / (960,960.0)×52 / (32,32.0)×51；lite：(32,32.0)×207 / (96,96.0)×52）⇒ **镜像件把「训练期随机 alpha」重写成「alpha≡rank」，使任何 `alpha/rank` 口径都得到 mul=1.0**。伴生转换：`qkv_fusion: "block diagonal B; concat A; alpha multiplied by 3"`、`swi_glu_mapping: "Diffusers [value;gate] -> ComfyUI [gate;value]"`、键前缀由 `transformer_blocks.N.*` 改 `diffusion_model.blocks.N.*`、模块数 363→259（QKV/FF 合并），`base_model: Comfy-Org/MiniMax-H3 minimax_h3_fl2va_bf16.safetensors` | 同仓 4 个 `*_comfyui` 件头 + 259 个 alpha 实读 | 2026-12-08 | ★★★ **这是本轮最有迁移价值的一条**：**两套 alpha 语义不是「哪个对」，而是「一件里有两套、需要一次规范化」**。本机 `lora-fusion.cc` 只有 `alpha/rank` 这一种口径（diffusers 无 alpha 时 scale=1，注释 `:437`）⇒ **本机最安全的入参就是 `*_comfyui` 件**（alpha≡rank，任何口径都得 1.0），而**不是**在 raw 件上赌 metadata |
+| **K562** | ★★ **同一个 key 前缀 `diffusion_model.*` 在 4 个仓里指向 3 个不同 Transformer**：① Larryvrh `ComfyUI-MiniMax-H3-Turbo` —— **`pushed_at = 2026-08-14`，pushed_at 与默认分支 `main` HEAD 同一天，全程无 12 月提交**；② `Comfy-Org/ComfyUI` —— 是 **Stable Diffusion / Flux 的 `diffusion_model`**，不是 H3；③ `ModelTC/LightX2V` —— H3 的 key 前缀是 `transformer_blocks.*`，与 comfyui 镜像件**不同**（镜像件 metadata 自述来源是 `Diffusers PEFT LoRA`） | 三仓 commits/API + Fusion 件头 `source_format` | 2026-12-08 | ★★ **坑② 消除方式**：遇到「某生态又出了 H3 新东西」的二手信号（如 watch 仓的 `v1.2.3 / v1.2.2` 条目），**第一动作是拉该仓 `pushed_at` 与 `commits` 作者时间**——github-api 的 commit author date 是提交里自报的时间戳，**可早于合并；pushed_at 才是「这仓最后一次被推」的硬时间**。本案两者都指向 8 月 ⇒ 那条 v1.2.3 不是「12 月新东西」 |
+
+### 本轮印证 / 冲突
+
+- **★★★ 冲突消解（K558 × P156 → K560/K561）**：K558 的怀疑是「full 档 10× 冲突（metadata 320 vs rank32 模块）」。实读后**怀疑方向错误**：full 件逐模块 alpha 是 ±0.01 随机值，冲突量级是 10^4；而**comfyui 镜像件已经把这一切抹平成 alpha≡rank**。⇒ **判「两源是否冲突」必须先读两源的实际值，不能只读一个源就推算另一个**。
+- **★★★ 印证（K212 → K561）**：K212「逐模块 alpha 全体 == rank ⇒ mul≡1.0」在 Fusion **comfyui 镜像件上 259/259 精确成立**（4 件都是），这条判据由此从「lite 档经验」升格为「**镜像件的设计目标**」。
+- **★★ 印证（feedback_round-state-authority）**：开工读 state = 69，与上轮 report 自述一致（本轮未出现「自述闭环 ≠ state 推进」）。
+- **★ 无变化（上游）**：vpipe HEAD 仍 **`bbfa4119`**（`pushed_at 2026-12-05T11:37:42Z`，**第 8 日静默**）、release **v0.1.110**（2026-11-01，**落后 37 天**）、open issue **14**（最新仍 `#59` 2026-11-16）、star 289。ModelScope `lightx2v/Minimax-h3-Turbo` **31 项 / 权重 26 / 75,804,462,395 B**（与 `ms70_sorted.txt` 逐项 diff = 0，**第 18 日零变化**）。HF 官方（经 hf-mirror）`lastModified 2026-11-24T04:56` / **5,552,572 dl** / 6,937 like / **280 文件**（与上轮完全一致）。sd.cpp 最新仍 **`682da3a5`**（12-07T18:26），H3 open PR 仍 10 条（`#2357`/#2310/#2268/#2378/#2395/#2371/#1860/#1862/#1985/#2146）。
+- **★ 新增（LightX2V #1791，2026-12-07T15:37，open）**：`fused_rmsnorm_modulate`（ltx2）与 `fuse_scale_shift_kernel`（wan）的 **4D `[B,F,1,C]` scale/shift 广播越界**：`SB=1` 未展开到 `B`、`[B,1,1,C]` 被误当成 Wan2.2 的 `[L,1,C]`。**与本机无关**（本机无 Triton、无 ltx2/wan 后端），但与 K557 的 AdaLN 调制同族：**modulation 张量的 batch/broadcast 维是这类 bug 的常驻源**。
+
+### 本轮实验
+
+**无实验，仅知识同步。** 依据：① P156 用 Range 多段读闭环（312 段 × 8 B），**无需下载 3.78 GB**；② 本机无 CUDA（sd.cpp `#2547` 不可复现），P155/P154 需改本机源码，属工程任务不属知识同步；③ 时间预算留给最小闭环。磁盘未写、权重目录 0 写入、0 帧解码。
+
+### 本轮踩的坑
+
+- **★★★ 坑①（新，最重要）「`commits[].commit.author.date` 在合并 PR 时会被**原提交时间**污染」**：Larryvrh 仓 HEAD `4274783a` 报 `2026-08-14`，而同一条 watch 帖把它写成「v1.2.3 / v1.2.2 新条目」。核 `pushed_at` 也是 8-14 ⇒ **那仓 8 月以来没有推送**，watch 帖里的「新条目」是它自己缓存的分支状态，不是上游 12 月动作。⇒ **判「某仓有没有新动作」必须 `pushed_at` + commits 双重核对，且不要把第三方「behind N commits」当动作时间**。
+- **★★ 坑②（新）「safetensors 的 `.alpha` 在 full 件里是 BF16 标量、在 comfyui 件里是 F32」**：同一语义两套 dtype。读 alpha 前先读 header 的 `dtype` 字段（K558 已记过 lite 是 F32），**`struct.unpack('<f')` 读 BF16 会得到垃圾**——本轮先按 dtype 分支才没把 full 件读错。
+- **★ 坑③（复现）「官方 HF 直连 000」**：`huggingface.co/api/...` 本轮 HTTP 000（连接失败），改 `hf-mirror.com/api/...` 一次成功 ⇒ 镜像优先通路继续有效（第 N 次）。
+
+### 下一步（第 70 轮之后）
+
+- **★★★ P156 已结案**：**P44 选件定案为 `minimax_h3_ref2v_turbo_fusion_8step_v1.0_comfyui.safetensors`（5.21 GB）或 `_lite_r32_comfyui`（808 MB）**——两者 alpha≡rank，本机任何口径都得 mul=1.0。**raw full 件禁止直接喂本机**（≈1e-4 缩放 = 空转）。若必须用 raw lite_r32 也可（363 alpha 全 32.0/rank 32）。
+- **★★★ 新增 P157（零下载 ≈15 min）**：核对本机 `lora-slot` 加载路径是否支持 `diffusion_model.blocks.N.*` 前缀与 `qkv_proj`/`out_proj` 合并名（K561 的键名映射）。若本机只认 `transformer_blocks.N.attn.to_q/to_k/to_v/to_out.0`，则 comfyui 件需**先做名字重映射**——这是 P44 真正的前置①。
+- **P44 其余前置不变**：`video_shift 6.0→12.0`、`audio_shift→3.0`、Euler（K556）；Kijai W4A8 件 10.96 GiB + Fusion comfyui lite 808 MB，磁盘 ≥25 GiB。
+- **P155 / P154 / P152（余项）/ P147 / P150 / P151 / P148 / P141 / P145 / P143 / P146 / P144 / P153**：不变。
+- **优先级**：**P157（15 min，P44 前置①）→ P44（25 GiB 磁盘前置）→ P141（10 行）→ P147（30 行）→ P154 → P155 → P150 前置 → P145 阶段 1 → P149 阶段 0 → P153 → P143 → P146 → P150 → P148 → P144 → P145 阶段 2 → P151**。
