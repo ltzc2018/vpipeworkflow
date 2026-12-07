@@ -1367,3 +1367,46 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
 - **★ ModelScope `lightx2v/Minimax-h3-Turbo` 第 15 日零变化**：与 `ms66.json` / `ms66b.json` / `ms67b.json` **四快照 `(Name,Size)` 全量 diff 为空**；31 项 / 权重件 **26** / 75,804,434,714 B。
 - **★ HF `MiniMaxAI/MiniMax-H3` 14 日不动**：280 文件 / 5,474,325 dl / 6,910 like / `lastModified 2026-11-24T04:56:04Z`。
 - **通道**：`api.github.com` 匿名 60/h **在第 12 次触发 `API rate limit exceeded`** ⇒ `sfumato-ai/tela` 的 commits/releases 未取到（该仓 12-06 确有 push、785★）⇒ **记「未能实读」，不写「无动作」**。juejin 200 / bilibili 200 / zhihu **403**。HF 官方域 `api/models` 空 body ⇒ 换 `hf-mirror.com` 成功。
+
+### 第 68 轮（2026-12-08 00:30，含 watchdog 重启后的 attempt 2）
+
+- **★★★ 本机对 `pi-H3 1.5 + SolH3DWDHead` 整条路线「零命中」，不是「已有等价物」**：本机 `repo/vpipe`（`d72c22f`）全树 `grep -rn "SolH3\|DWD\|dwd_refiner\|DeltaWeight\|pi_h3\|pi-H3"` 在 `docs/ src/ generative-models/` **= 0 命中**（`docs/MINIMAX-H3.md:2719` 唯一含「2 steps」的段落讲的是**dense 步数/块数保稠密**，与 DWD 无关）。
+  - ⇒ **K534 的「DWD 覆盖 20 张量（blocks 46–49 × 5）」是别人家 adapter 的权重改法；K520 的「Sol-H3 head 读最后 8 层」是别人家的 head。本机两者都没有实装。**
+  - ⇒ **拆成两个独立缺口**：**① 步数蒸馏 adapter**（换槽即可吃）；**② decoder-free pixel refiner**（`dwd_refiner*.mnn` / `SolH3DWDHead` 是**替代 VAE decode 的独立网络**，需新 stage + 显存声明，本机无对应 stage）。
+  - ⇒ **判据：能加载该 LoRA ≠ 能跑该整条 pipeline。** 日后见「DWD / 2-step pi-H3」，先问「要的是 adapter 还是 refiner」。
+- **★★ `adaln_t_table.bin` 是「pruned 件幸免于时间精度问题」的物证**：`evankuo/MiniMax-H3-pi-H3-1.5-2Step-DWD-MNN` 把 **`common/adaln_t_table.bin`** 列进**全设备必备的 5 个文件**（与 `dit_in_proj.mnn` / `video_vae_encoder.mnn` / `attn_tile.mnn` / `tokenizer.txt` 并列）⇒ 坐实 pruned 件把连续 timestep 离散成预计算表（6/8 档），因此不吃 `t_emb.to(dtype)` 的降精度点（K540）。
+  - **待验证（P154）**：本机 `grep adaln_t_table|t_table` = 0。本机 pruned 件若走 `curve_grid` **自算表**（K506）则「等价，不需该文件」；若既不读也不重算，则**时间条件化可能不符预期（风险项）**。
+- **★★★ 「Q-Tiled attention」两处同值不同因，不能互相冒充**：
+  - **MNN（Android OpenCL）**：1.2 KB 无权重 `attn_tile.mnn` 内核 `Bq=256/64`，用途逐字是「**preventing Adreno `CL_INVALID_BUFFER_SIZE`**」⇒ **正确性/可用性**（不分块直接崩）。
+  - **本机**：`metal-minimax-h3-transformer.cc:7141 tune_attn_tile_` 只有 **64/128** 两档，注释逐字「**the tiles are bit-identical, so the choice moves the time alone**」；`seq < kAttnBqMinRows` 或非 dense 时**保持 64**；`VPIPE_H3_ATTN_BQ` 只接受 64/128；有 `attn_tile_key_`（half-octave `seq_band`）缓存 ⇒ **同等结果只换耗时**。
+  - ⇒ **本机不缺 Q-tile 能力**；缺的是 sd.cpp 那种 **token 维图内切分**（K541/K544）。
+- **★★★ 切分三分层（凡见 tile / 分块，先问三件事：切哪一维 / 改显存还是耗时还是正确性 / 是否 bit-identical）**：
+
+  | 类 | 实例 | 切哪一维 | 改什么 | 结果 |
+  |---|---|---|---|---|
+  | A | sd.cpp `#2541` token tile | DiT token（K/V 全序列，只切 query） | **峰值显存** | **精确** |
+  | B | 本机 `BQ 64/128`；MNN `Bq 256/64` | attention query | 本机**耗时**；MNN**能否运行** | **精确** |
+  | C | VAE 像素 tile（K533） | 像素网格 | 函数本身（RoPE 按 tile extent 归一化） | **不精确** |
+
+- **★★ `Smite79/MiniMax-H3-Longvideos`（ComfyUI 自定义节点，GPL-3.0，141 like）—— 长视频拼接的六个 H3 工程缺陷（全部「待复现」）**：① **镜头结尾闪回参考图**（「H3 sometimes flashes the reference picture at the end of a shot」⇒ 需检测并重做/裁帧）；② **跨镜颜色漂移**（「so the picture doesn't burn in or get harsher」⇒ 以第 1 镜为基准对齐色彩/对比度）；③ **台词与描写混入**（描述被当成台词说出口 ⇒ 必须用 H3 自己的 **dialogue 格式**把台词与场景/动作分开）；④ **Whisper 逐镜验收 + 局部重做**（缺词/错词/多词分别触发整镜或局部重拍，**画面与声音一起重做**）；⑤ **babble 用 voice separation 只抽人声**（HDemucs 330 MB，CPU 跑）；⑥ **角色一致性**靠每镜喂参考图 + 角色记忆（谁在场上、穿什么）。接缝 = **以上一镜末帧为起点**。⇒ 本机单次生成不暴露这些；**①③ 对本机有价值（P155 查本机提示词解析是否有 dialogue 通道区分）**。
+- **★ 上游状态（12-08T00:55Z 实读）**：HEAD `bbfa4119`（12-05T02:43:31Z）、`pushed_at` 12-05T11:37:42Z、release **v0.1.110**（**36.6 天**）、open issue **14**、open PR **0**、star **289**、仓 **43,318 KB**。ModelScope **31 项 / 权重 26 / 75,804,462,395 B**（同 `ms67b`）。HF 官方 **280 文件 / 5,552,572 dl / 6,927 like / `lastModified 11-24T04:56`**。sd.cpp 最新 `da1c031c`；H3 open PR 仍 `#2357`（latent upscaler，11-14 开）/ `#1862`（default cfg + `--vae-on-cpu` 崩溃，08-08 开）。
+- **★ 通道**：`api.github.com/search/issues` 本轮返回 **HTTP 422**（attempt 1 是缺 `total_count`）⇒ 记「未能实读」，不写「ComfyUI 无动作」。HF 官方域 `api/models` 返回非 JSON ⇒ `hf-mirror.com` 一次成功。
+
+### 第 71 轮（2026-12-08 06:30）—— comfyui 件 vs diffusers 件的**绑定分支分叉**，与 P44 选件修正
+
+**来源**：本机 `repo/vpipe`（clone `d72c22f`）`shared/runtime-lora.cc` / `shared/lora-names.cc` / `minimax-h3/metal-minimax-h3-transformer.cc` / `minimax-h3/minimax-h3-diffusers-layout.cc`；ModelScope `lightx2v/Minimax-h3-Turbo-Fusion` 的 `lite_r32_comfyui` 件头（91,696 B / 777 张量 / 259 模块）Range 实读。
+
+- **★★★ `diffusion_model.` / `transformer.` 前缀是「查表」不是「rename」**（K563）：`runtime-lora.cc:95` 的 `kPrefixes = {"", "diffusion_model.", "transformer."}`，`resolve_` 只做 `pre + module` 的字典查找。⇒ **`diffusion_model.blocks.0.attn.qkv_proj` 剥前缀后逐字就是本机 plain 分支要找的名字**；`token_refiner.blocks.N.*` 亦然（**comfyui 用 `blocks`，diffusers 才用 `refiner_blocks`**）。
+  - `lora-names.cc:23 remap_ai_toolkit_module` **不参与这条路**：它只映射 `blocks.`→`transformer_blocks.`、`.mlp.`→`.ff.`、`attn.wq/wk/wv/wo`→`to_q/to_k/to_v/to_out.0`，服务的是 `lora-fusion.cc:233` 的 **diffusers 分解件**匹配。⇒ 「本机要不要写重映射」的答案是 **不要**。
+- **★★★ 两件的绑定分支分叉点是「第一个 attention 模块名」，不是文件名**（K564）：
+  | 件 | 首 attention 模块名 | 本机分支 | qkv 处理 |
+  |---|---|---|---|
+  | diffusers（`_lite_r32`，665 MB，363 模块） | `transformer_blocks.0.attn.to_q` | `bind_block` | **本机自建 fusion**（`bind_fused` / `bind_banded`），B 的零不构建 |
+  | comfyui（`_lite_r32_comfyui`，808 MB，259 模块） | `blocks.0.attn.qkv_proj` | plain 分支 | B **原样使用**；其 `lora_B [21504, 96]` 是 block-diagonal，**2/3 是零** |
+- **★★★ 本机源码明写 diffusers 原件更优**（`metal-minimax-h3-transformer.cc:4735-4756`，逐字）：「A **PUBLISHED** fusion is built for one qkv column grouping (flat, in every case that exists), so it is **silently wrong on the other publisher's weights**」；「Fusing it HERE builds the grouping this model actually has, so the diffusers copy runs on **both releases** where the ComfyUI copy runs on one」。⇒ **P44 选 `_lite_r32`（diffusers 原版）**，前置条件 alpha≡rank 已逐值证实（363/363 = 32.0，K212/K558）。
+- **★★ fused qkv 的 alpha 与 rank 同步 ×3**（K565）：comfyui 件实读 `qkv_proj.alpha = 96.0` 且 `lora_A [96, 5376]` ⇒ **rank 也是 96**，`mul = 96/96 = 1.0`；其余 207 个模块 32.0/32。metadata `output_alpha_counts = {"32.0": 207, "96.0": 52}` 与实读**逐项相等**。⇒ **判 fused qkv 强度必须 alpha 与 rank 同读，单读 alpha 会反推 ×3**。
+- **★★ FP32 保真六件白名单，社区与本机独立收敛**（K566）：LightX2V #1783（12-07T10:35 合）的 manifest 强制 `proj_in` / `audio_proj_in` / `time_embedder.linear_1` / `time_embedder.linear_2` / `proj_out` / `audio_proj_out` **f32**（注释 "Default-ForceFp32"），其余在 `fp8-f16-accum`/`fp8-f32-accum` 下**主动降 bf16**；本机同名六件走 `to_host_f32_`，但**无 `ForceFp32` 宏名**（grep = 0）。⇒ 这六件可作「量化后必须留 f32」的判据表。
+- **★ #1783 另带两个配置维**（K567）：`cpu_offload_block_contiguous`（每编号块按 256 B 张量对齐打包、整块一次 CUDA host 注册，**多卡 Ulysses 必须关**）、`parallel.seq_p_size = 8` + `seq_p_attn_type = ulysses`（preload 只起一个供 8 rank 挂接，`text_encoder_tensor_parallel` 关）。⇒ 本机四 stage `streaming_floor_bytes()` 覆盖的是「**分设备**」，`contiguous` 解决的是「**多 rank 共享一块 pinned 内存的注册次数**」——**同一诉求、不同切法，不立案**。
+- **★ sd.cpp 三件捆绑的实测体积**（K568）：`Mobius…/MiniMax-H3-Uncensored-Q4_K_M` —— DiT `fl2va_pruned-Q4_K_M.gguf` **11,420,663,904 B（10.63 GiB）** + `Sakura…TextEncoder-Q4_K_M-14.05GiB.gguf` **15,084,123,104 B（14.05 GiB，必须 CPU 侧）** + video VAE fp16 / audio VAE fp32；README 命令 `--backend te=cpu --diffusion-fa --video-frames 25 --steps 4 --cfg-scale 1.0`。
+- **★ 通道坑（K569）**：`comfyanonymous/ComfyUI` 仓已迁移 —— `api.github.com/search/issues?q=repo:comfyanonymous/ComfyUI…` 返回 **422**，`/repos/comfyanonymous/ComfyUI/issues` 返回 **301 Moved Permanently**；须用 `api.github.com/repositories/589831718/...` 或 `curl -L`。**422 与 301 都是「查不了」，不是「没有新 issue」。**
+- **★ 上游状态（12-08T06:30 实读）**：HEAD `bbfa4119`（12-05T02:43:31Z）、`pushed_at` 12-05T11:37:42Z（**第 9 日**）、release **v0.1.110**（**38 天**）、open issue **14**（`#59` 2026-11-16）、star **289**。ModelScope `lightx2v/Minimax-h3-Turbo` 第 **19** 日 `(Name,Size)` 全量 diff **为空**（31 项 / 26 权重 / 75,804,434,714 B；总 75,804,462,395 B）。HF 官方 280 文件 / **5,552,572 dl** / 6,947 like / `lastModified 11-24T04:56`。sd.cpp 仍 `682da3a5`。ComfyUI H3 相关提交仍 3 条（`6905872`/`4fecde5`/`a8c86af`，同 K532）。

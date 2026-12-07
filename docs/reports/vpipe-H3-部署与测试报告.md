@@ -9839,3 +9839,55 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **★★ 坑②（新）同族件 metadata 键序不统一**：4 步件 `rank` 在前、8 步件 `source` 在前 ⇒ 按键序取第 N 个键必错，一律按名取。
 - **★ 坑③（旧复现）** 本机 clone 仍 `d72c22f`（11-20），`runtime-lora.cc` 对照是既有实现，不代表 HEAD `bbfa4119`。
 - **结论**：本轮的价值是**把 P44 唯一悬而未决的前置关掉**——**shift 必须手改**，且**件里没有可自动跟随的字段**。P44 的选件问题随之收敛为：**lite 档 alpha 已定（原样用），full 档待 P156 判 10× 风险**。下轮最便宜的一条是 **P156（Range 多段读 8 字节 ×363）**。
+
+### 18.71 2026-12-08 06:30 —— 第 71 轮：★★★ P157 结案（本机**不需要**为 comfyui 件写名字重映射，`kPrefixes` 前缀剥离即命中）＋ ★★★ **P44 选件修正**：本机源码明写 diffusers 原件优于 comfyui 镜像件（published fusion 跨 publisher **静默错**，1.38 GB < 1.96 GB，banded 后零从不构建）＋ ★★ fused qkv 的 alpha **96.0 与 rank 96 同步 ×3**（单读 alpha 会反推 mul=3）＋ ★★ FP32 保真六件白名单首获社区独立印证
+
+#### 18.71.1 检索范围
+
+| 源 | 方法 | 结果 |
+|---|---|---|
+| `tgo-app-dev/vpipe` | REST：repo / commits per_page=5 / releases | HEAD **`bbfa4119`**（12-05T02:43Z）、`pushed_at 2026-12-05T11:37:42Z`（**第 9 日静默**）、release **v0.1.110**（2026-11-01，**38 天**）、open issue **14**（最新仍 `#59` 2026-11-16）、star **289** |
+| ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files` → `/tmp/ms71.json`，与 `/tmp/ms70.json` 做 `(Name,Size)` 全量 diff | **diff 为空**；31 项 / 权重 26 / **75,804,434,714 B**（第 19 日零变化） |
+| ModelScope `lightx2v/Minimax-h3-Turbo-Fusion` | `lite_r32_comfyui` 件 Range 头（8–91,703）+ 8 个 alpha 的 4 B 单段读 | header **91,696 B** / 777 张量 / **259 模块**；metadata 11 键全读；alpha 32.0/32.0/**96.0**/32.0/32.0 |
+| 本机源码 | `shared/runtime-lora.cc`（kPrefixes / resolve_ / factor_meta_）、`shared/lora-names.cc`、`minimax-h3/metal-minimax-h3-transformer.cc`（bind_lora_ 四个分支）、`minimax-h3/minimax-h3-diffusers-layout.cc` | 见 .2 |
+| HF 官方 `MiniMaxAI/MiniMax-H3` | `hf-mirror.com/api/models` | `lastModified 2026-11-24T04:56` / **5,552,572 dl** / 6,947 like / **280 文件**（不变） |
+| HF 新仓 | `api/models?search=MiniMax-H3&sort=lastModified` | 6 个 12-07 新仓；实查两个：`Smite79/MiniMax-H3-Longvideos`（14 文件，ComfyUI 节点，GPL-3.0，518 dl / 141 like）、`MobiusDevelopment/…Uncensored-Q4_K_M`（11 文件，sd.cpp 三件捆绑，0 dl） |
+| sd.cpp | commits per_page=6 | 最新仍 **`682da3a5`**（12-07T18:26，CUDA INT8 attention #2547），其后 5 条为 12-05~12-07 已记条目 |
+| LightX2V | pulls per_page=8 + #1783 / #1790 / #1786 的 `files` | #1783 合于 12-07T10:35（**H3 相关**）；#1790 TBDub FP8（HuBERT + wan）；#1786 仅两份 toonflow 文档 + 1 个 TS server |
+| ComfyUI | `commits?per_page=15`（跟随 301）+ issues（**422，见 .6 坑③**） | H3 相关仍 **3 条**（`6905872` #17989、`4fecde5` #17993、`a8c86af` #17971），与 K532 逐条一致；其后 12 条为 Partner Nodes / templates / YuE2，**与 H3 无关** |
+
+#### 18.71.2 新增知识
+
+- **K563 ★★★ P157 结案：comfyui 件无需重映射**。`runtime-lora.cc:95` 的 `kPrefixes = {"", "diffusion_model.", "transformer."}` 是**逐前缀剥离后按模型自身模块名查找**（`resolve_` 只做 `pre + module` 的字典查表），而不是靠 rename 表。comfyui 件剥掉 `diffusion_model.` 之后 `blocks.0.attn.qkv_proj`、`blocks.0.mlp.fc1`、`blocks.0.adaln_proj.linear`、`final_layer.adaln_proj.linear`、`token_refiner.blocks.N.*` **逐字等于** plain 分支要找的名字。`lora-names.cc:23 remap_ai_toolkit_module` 只映射 `diffusion_model.blocks.`→`transformer_blocks.`、`.mlp.`→`.ff.`、`attn.wq/wk/wv/wo`→`to_q/to_k/to_v/to_out.0`——它服务的是**另一条**路径（`lora-fusion.cc:233` 的 diffusers 分解匹配），**既不覆盖也不需要覆盖** `qkv_proj/out_proj/fc1/fc2`。
+- **K564 ★★★ P44 选件修正**。`metal-minimax-h3-transformer.cc:4735-4756` 注释原文把 comfyui 件判为「**A PUBLISHED fusion is built for one qkv column grouping (flat, in every case that exists), so it is silently wrong on the other publisher's weights**」，而 diffusers 件「Fusing it HERE builds the grouping this model actually has, so the diffusers copy runs on **both releases** where the ComfyUI copy runs on one」。三条实据：**1.38 GB vs 1.96 GB**（差的是 block-diagonal B 里 2/3 的零）、**banded 绑定后零从不构建**、comfyui 件 `qkv_proj.lora_B` 实读 `[21504, 96]`（= 3×7168 行，plain 绑定会做 2/3 空转 GEMM）。⇒ **选件由 `_lite_r32_comfyui` 改为 `_lite_r32`（665 MB）**。
+- **K565 ★★ fused qkv 的 alpha 与 rank 同步 ×3**。实读 8 个 alpha：`adaln_proj.linear` 32.0 / `out_proj` 32.0 / **`qkv_proj` 96.0** / `fc1` 32.0 / `fc2` 32.0；对应 `qkv_proj.lora_A` 是 `[96, 5376]`（rank **96**）。metadata `output_alpha_counts = {"32.0": 207, "96.0": 52}` 与按 shape 统计的 (32,52×4 类 / 96,52) **逐项相等**。⇒ 那句 `qkv_fusion: "… alpha multiplied by 3"` 的 ×3 是**三份 32 秩因子 concat 成 96 秩**的结果，`alpha/rank` 仍是 **1.0**。
+- **K566 ★★ FP32 保真六件白名单首获社区独立印证**。LightX2V #1783 的 `dit_store_layout` manifest：`proj_in` / `audio_proj_in` / `time_embedder.linear_1` / `time_embedder.linear_2` / `proj_out` / `audio_proj_out` 六前缀**强制 f32**（注释 "These media projections and the timestep MLP use **Default-ForceFp32**"），其余在 `fp8-f16-accum`/`fp8-f32-accum` 下**主动降 bf16**。本机同六件走 `to_host_f32_`（注释「The timestep MLP runs on the host in f32, so its **four** tensors…」）。**口径差**：本机无 `ForceFp32` 宏名（grep = 0），是靠 header `dtype=="F32"` 分支 + host 侧 f32 计算。
+- **K567 ★ `cpu_offload_block_contiguous` / 8 卡 `seq_p_size`**。#1783 新增把每个编号块按 256 B 张量对齐打包、整块一次 CUDA host 注册的路径；中英 README 都写明**多卡 Ulysses 推理必须关闭**，并给 `{"seq_p_size": 8, "seq_p_attn_type": "ulysses"}` + `torchrun --nproc_per_node=8` + **preload 只起一个供 8 rank 挂接** + `text_encoder_tensor_parallel` 保持关闭。布局名三参化（`h3-dit-contiguous-v1` / `h3-dit-{scheme}-{fused-qkv|native}-v1`）。
+- **K568 ★ HF「H3 最小可跑捆绑」的实测体积**：`Mobius…/MiniMax-H3-Uncensored-Q4_K_M` 三件按原字节打包，`fl2va_pruned-Q4_K_M.gguf` **11,420,663,904 B（10.63 GiB）** + `Sakura…TextEncoder-Q4_K_M-14.05GiB.gguf` **15,084,123,104 B（14.05 GiB，文件名与 content-length 一致）** + video VAE fp16 / audio VAE fp32。README 给完整 `sd-cli` 命令（`--backend te=cpu --diffusion-fa --video-frames 25 --steps 4 --cfg-scale 1.0`），自述「About 32 GB. Needs a 20 GB GPU; the text encoder runs on the CPU」。
+- **K569 ★ 坑：ComfyUI 仓迁移**。`search/issues?q=repo:comfyanonymous/ComfyUI…` → **422**（"The listed users and repositories cannot be searched…"），`/repos/comfyanonymous/ComfyUI/issues` → **Moved Permanently**。须走 `api.github.com/repositories/589831718/...` 或 `curl -L`。本轮据此把 H3 issue 计数记为**未能实读**，只报 commits 侧。
+
+#### 18.71.3 印证与冲突
+
+- **★★★ 冲突消解（K561 → K564）**：第 70 轮依据 comfyui 件的 metadata 自述（`alpha_policy: per-module alpha tensors take precedence`）判定「本机最安全的入参就是 `*_comfyui` 件」。**本机源码注释给出了反方向的判决**：comfyui 件是 **published fusion**，只为一个 qkv 列分组（flat）构建，在另一家 publisher（PER-HEAD）的权重上**静默错**；diffusers 件在本机自建 fusion 下两家都能跑，而且更小。⇒ **P44 选 `_lite_r32`（665 MB）**；K561 的「alpha≡rank 规范化」事实仍然成立，只是**不再是选件理由**。
+- **★★★ 关闭（P157 → K563）**：第 70 轮把「本机是否认 `diffusion_model.blocks.N.*`」定为 P44 的「真正前置①」。实读 `kPrefixes` 后确认是**查表不是 rename**，`qkv_proj/out_proj/fc1/fc2` 本来就是模型自身名。⇒ **不写任何代码**。
+- **★★ 印证（K212/K558 → K565）**：「alpha 全体 == rank ⇒ mul≡1.0」在 comfyui 件 259/259 成立，并补上 fused qkv 的 **×3 是 alpha 与 rank 同步**这一机制解释。
+- **★★ 印证（feedback_community-novelty-check）**：#1783「contiguous 块对齐 + 共享 pinned 权重」看似新能力，但本机四个 stage 各有 `streaming_floor_bytes()`，覆盖的是「**分设备**」这一维；`contiguous` 解决的是「**多 rank 共享一块 pinned 内存的注册次数**」——**同一诉求、不同切法，不立案**。
+- **★★ 呼应（P155）**：`Smite79` 长视频节点把台词与描写分开（`<d>[English] …</d>` + 显式再写一句 `Only the words inside <d> blocks are said aloud`）。本机 `docs/MINIMAX-H3.md:1672` 早有同样示例，但**源码里 `<d>` 零命中**（`grep '<d>\[' repo/vpipe/generative-models repo/vpipe/src` = 0），且同文档明写编码器 "reads the prompt verbatim, with no rewriting step in between" ⇒ **本机不做对话块解析，是因为不需要**（编码器直接读文本），P155 的设问应改写为「原样喂是否已足够」，判据是 `:999-1001` 那条已存在的 ASR 验证。
+- **★ 无变化（上游）**：vpipe HEAD `bbfa4119` / `pushed_at` 12-05T11:37 / release 38 天 / issue 14 / star 289；ModelScope 第 19 日 `diff` 为空；HF 官方 5,552,572 dl / 280 文件不变；sd.cpp 仍 `682da3a5`。
+
+#### 18.71.4 本轮实验
+
+**无实验，仅知识同步。** 依据：① 全部增量**零下载可判**（1 个件头 91,696 B + 8 个 alpha 标量 32 B + 本机源码逐行）；② P44 的实跑需 665 MB 选件 + ≥15 GiB 磁盘，属**下一轮**工程任务（当前磁盘余 50 GiB，但时间预算应留给最小闭环）；③ 本机无 CUDA，sd.cpp #2547 不可复现。磁盘未写、权重目录 0 写入、0 帧解码。
+
+#### 18.71.5 技能包脚本修改
+
+- `skills/vpipe-model-prepare/references/h3-ecosystem-map.md` 追加「2026-12-08（第 71 轮）comfyui 件与 diffusers 件的绑定分支分叉 + P44 选件修正」小节（K563–K569 + 本机 `kPrefixes` 判据 + 待复现口径），**lab 副本与 `~/.workbuddy` 安装版双向同步并核字节数**。
+- 本轮**未改动** `scripts/`。
+
+#### 18.71.6 踩坑与结论
+
+- **★★★ 坑①（新）「只看 alpha 值会把 mul 反推成 ×3」**：`qkv_proj.alpha = 96.0`，其余 32.0。若按 K212「alpha 与 rank 比」只取 alpha，会得 `96/32 = 3`。**必须同时读 A 因子的 `shape[0]`（= 96）** 才能判 `mul = 1.0`。⇒ **fused qkv 的 alpha 与 rank 绑在一起，单读数会反。**
+- **★★ 坑②（新）「同族两件走两条绑定分支，分叉点是模块名不是文件名」**：两个件都能装载，但 `transformer_blocks.*.attn.to_q` 触发 diffusers 分支（本机 fuse + banded），`blocks.*.attn.qkv_proj` 走 plain 分支（B 原样，block-diagonal 2/3 空转）。`_comfyui` 只是命名提示。
+- **★ 坑③（新，K569）「仓改名后 search API 的 repo 限定失效」**：422 + 301。**422 是「查不了」，不是「没有」**。
+- **★ 坑④（旧复现）** 本机 clone 仍 `d72c22f`（11-20），源码对照是**本机既有实现**，不代表上游 HEAD `bbfa4119`（但 `kPrefixes` / `bind_lora_` 历轮未变）。
+- **结论**：本轮把 P44 的**最后两个前置全部关掉**——**P157 无前置**（K563），**选件定为 diffusers 原版 `_lite_r32`**（K564）。下一条最便宜、也最有判别力的是：**只跑绑定、不跑生成**，看日志里 `bound N modules / banded M of 50` 是否非零（若 `modules == 0`，本机会打印「adapts none of this model's modules」并列出它认识的拼写，一眼定位）。
