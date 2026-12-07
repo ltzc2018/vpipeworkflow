@@ -9753,3 +9753,46 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑②（新）** `api.github.com/search/issues` 本轮返回 **422**（attempt 1 是缺 `total_count`），两者都是「检索失败」 ⇒ 都记「未能实读」。
 - **坑③（旧复现）** HF 官方直连返回非 JSON ⇒ 改 `hf-mirror.com` 一次成功。
 - **结论**：本轮最有价值的一条不是「找到新模型」，而是**把本机的能力边界钉清**——**pi-H3 的 2 步 adapter 能吃，DWD 的 decoder-free refiner 吃不了**；且 **attention tile 本机早有（64/128 自动调优 + 缓存），社区所谓 Q-Tiled 是另一维（防崩，非提速）**。下一步最便宜的是 **P152 读 Fusion 件头（关 P44）** 与 **P154 核 pruned 件的 `adaln_t_table` 读路径**。
+
+### 18.69 2026-12-08 02:30 —— 第 69 轮：★★★ Turbo Fusion 件头实读——`video_shift` **不在件里**（P44 前置定案为「手改」，K546 作废、K169 恢复）＋ ★★★ Fusion 是**纯 LoRA 件**（1089 = 363 模块 × A/B/alpha，`adaln_proj` 以 rank-32 因子出现 = AdaLN 的三种改法补齐第三个）＋ ★★ alpha 语义**按 full / lite 分档判**（lite 全 32.0、full 是 320 metadata × 320/32 双秩）
+
+#### 18.69.1 检索范围
+
+| 源 | 方法 | 结果 |
+|---|---|---|
+| `tgo-app-dev/vpipe` | REST：repo / commits per_page=5 / releases / issues open | HEAD **`bbfa4119`**（12-05T02:43Z）、`pushed_at 2026-12-05T11:37:42Z`（**第 7 日静默**）、release **v0.1.110**（2026-11-01，**37 天**）、open issue **14**（最新 #59 / 2026-11-16） |
+| ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files` | **31 项 / 权重 26 / 75,804,462,395 B**（第 17 日零变化） |
+| ModelScope `lightx2v/Minimax-H3-Turbo-Fusion` | `repo/files` + 3 次 Range 读头 + README | **15 项根目录**（8 safetensors + assets/pruned 目录占位）；8 步 lite 665,148,812 B / 4 步 lite 665,148,80x B / 8 步 full 3,778,245,950 B / comfyui 变体 |
+| HF 官方 `MiniMaxAI/MiniMax-H3` | `hf-mirror.com/api/models` | `lastModified 2026-11-24` / **5,552,572 dl** / 6,927 like / **280 文件**（不变） |
+| sd.cpp `leejet/stable-diffusion.cpp` | commits + search/issues | 新提交 **`682da3a5`**（12-07T18:26:52Z）`CUDA INT8 attention + unify attention selection (#2547)`；H3 open PR 仍 #2357 / #1862 / #2530 |
+| 本机源码 | `generative-models/shared/runtime-lora.cc:426-460` | `factor_meta_` 优先级：逐模块 `.alpha` 张量 → `_meta_alpha` → `1.0` |
+
+#### 18.69.2 新增知识
+
+- **K556 ★★★ `video_shift` / `audio_shift` / 步数 / sigma 全部不在 Fusion 件里**：8 步 lite 件 1089 个键里 `grep shift|step|sigma|guid|hyperflow` = **0**；`__metadata__` 仅 6 个非推理字段。⇒ **P44 前置② 定案：手改 `video_shift 6.0→12.0` / `audio_shift→3.0` / Euler**。K546 的「读件头自动跟随」在本件上**不存在**（不是「不用读」，是「读了没有」）；K169 恢复为正确结论。
+- **K557 ★★★ Fusion 是纯 LoRA 件**：363 模块 = 50×`transformer_blocks.{i}`（各 21 张量）+ `token_refiner.refiner_blocks.{0..5}`（36）+ `norm_out`（3）；**非 LoRA 张量 = 0**。`transformer_blocks.{i}.adaln_proj.linear.lora_A.default.weight [32,2688]` ⇒ **AdaLN 的第三种改法（低秩因子）**，与 K534「整张量覆盖」、K213「`diff_b` 只写 bias 半区」并列。
+- **K558 ★★ alpha 按档判**：lite_r32 —— 363 个 `.alpha` 全 F32、**值全 32.0**、rank 全 32 ⇒ `mul ≡ 1.0`，**无 metadata alpha 键**；full 8 步 —— 1089 张量**全 BF16**、`__metadata__.alpha = "320"`、A 因子 **rank 320（311）/ 32（52）双档**，逐模块 alpha 位于 135,776 B 头之后，**超出 300 KB 读窗，未能实读** ⇒ full 档是否「32 秩模块被 ×10」未定论（**P156**）。
+- **K559 ★ 4/8 步 lite 两件结构逐字节同构**：键集差异 0、shape/dtype 差异 0、前 60 个 alpha 全等、`data_offsets` 对齐；仅 `source` / `recipe`（`cm2200+larry_v4` vs `cm2100+larry_v4_step600_ema`）/ 谱能量（**0.98409 vs 0.97796**）不同 ⇒ 接 K250「sha 全异」⇒ **同构 ≠ 同件**。
+
+#### 18.69.3 印证与冲突
+
+- **★★★ 冲突消解（K546 × K169 → K556）**：件头里没有 shift 字段 ⇒ K169「必须手改」正确。**方法论**：凡「先读 X 再决定」的排期，先确认 X **真的存在于 X 的位置**；「读不到」不等于「不需要」。
+- **★★ 收窄（K212 → K558）**：「Fusion 逐模块 alpha == rank ⇒ mul ≡ 1.0」在 **lite_r32 档** 363/363 逐值证实；**full 档不可平移**（双秩 + 单 metadata）。
+- **★★ 印证（K552 分层 → K557）**：同一 `adaln_proj` 名，三种改法（低秩 LoRA / 整张量覆盖 / `diff_b`），加载语义与可逆性各不同。
+- **★★ 印证（K250 → K559）**：4/8 步结构同构但 sha 全异，「同构 ≠ 同件」第 N 例。
+- **★ 无变化**：上游三项、ModelScope、HF 官方全部复现上轮读数；sd.cpp 唯一新提交属 CUDA，**H3 面无关**。
+
+#### 18.69.4 本轮实验
+
+**无实验，仅知识同步。** 全部增量**零下载可判**（两件 Range 头 ≈1.5 MB + 本机源码逐行）；P156（读 full 件 363 个 alpha）**零下载但优先级低于 sync/release**，转入下轮；sd.cpp #2547 属 CUDA，本机无设备不可复现。磁盘未写、权重目录 0 写入、0 帧解码。
+
+#### 18.69.5 技能包脚本修改
+
+- `skills/vpipe-model-prepare/references/ecosystem-tracking.md` 追加「2026-12-08（第 69 轮）Turbo Fusion 两档件的 header 实读」小节（K556–K559 + 本机 alpha 优先级 + 待复现口径），**lab 副本与 `~/.workbuddy` 安装版双向同步，字节数一致（61,599 B）**。无脚本改动。
+
+#### 18.69.6 踩坑与结论
+
+- **★★★ 坑①（新）Range 读头读不到 header 之后的标量**：`data_offsets` 相对数据区（8 + header_len），且张量按名排序、A 先于 B 落盘。300 KB 窗口下 full 件的 363 个 alpha 一个都没落在窗内，读到的 −0.003 / 0.0093 是**窗外旧字节**。⇒ 判「某标量值」前必须先算 `8 + header_len + data_offset` 与窗长的关系；越界一律记「未能实读」。
+- **★★ 坑②（新）同族件 metadata 键序不统一**：4 步件 `rank` 在前、8 步件 `source` 在前 ⇒ 按键序取第 N 个键必错，一律按名取。
+- **★ 坑③（旧复现）** 本机 clone 仍 `d72c22f`（11-20），`runtime-lora.cc` 对照是既有实现，不代表 HEAD `bbfa4119`。
+- **结论**：本轮的价值是**把 P44 唯一悬而未决的前置关掉**——**shift 必须手改**，且**件里没有可自动跟随的字段**。P44 的选件问题随之收敛为：**lite 档 alpha 已定（原样用），full 档待 P156 判 10× 风险**。下轮最便宜的一条是 **P156（Range 多段读 8 字节 ×363）**。

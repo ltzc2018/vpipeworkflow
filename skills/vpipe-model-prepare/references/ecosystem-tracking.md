@@ -500,3 +500,19 @@ lora_scale    1.0
 - **同一个数字在两处含义不同，靠数值相等合并必错**：`17` 在 `17n+5` 是帧数对齐、在 `clip_length` 是分块长度。周期换算得到数字后，**先问「这个数字在此上下文里的物理量是什么」**，再看是否与既有条目同源。
 - **「没测」与「测了没事」必须用不同措辞**：本机 `ffmpeg`/`ffprobe`/`cv2`/`imageio_ffmpeg` 全无 ⇒ K539 只能写「结构上可能存在、未观测」。写成「已验证无此问题」= 伪造证据。
 - **匿名 GitHub API 60/h 会在第 12 次左右撞墙**：`rate limit exceeded` 时记「未能实读」，不写「该仓无动作」（同 K524 的 `000` 处理）。
+
+## 2026-12-08（第 69 轮）Turbo Fusion 两档件的 header 实读
+
+来源：ModelScope `lightx2v/Minimax-H3-Turbo-Fusion`（`repo?Revision=master&FilePath=…`，Range 读 0–1.2 MB，零下载全量）；本机对照 `generative-models/shared/runtime-lora.cc`。
+
+- **两档件「零推理期元数据」**：8 步 lite_r32 件（665,148,812 B）header 128,984 B / 1089 张量，`__metadata__` 只有 `source / format / recipe / retained_spectral_energy_before_bf16 / rank / method`；4 步 lite_r32（同为 665,148,8xx B）1089 键**逐一相同、shape/dtype 零差异**，仅 `source`（`ours_mix_4step` vs `ours_mix_8step`）、`recipe`（`cm2200` vs `cm2100` + `larry_v4` vs `larry_v4_step600_ema`）、谱能量（0.98409 vs 0.97796）不同。**⇒ `video_shift` / `audio_shift` / 步数 / sigma 全都不在件里，只在 README。**
+  - 推论：**P44 的前置只能「手改 shift 6.0→12.0（+ audio 3）」，不存在「读件自动跟随」这条路**——件头里没有可跟随的字段。K546 的「先读件头」在这次实读下判为「读了也没有」，不是「不用读」。
+- **alpha 语义必须在 full / lite 两个档分开判**：
+  - full 8 步（3,778,245,950 B，header 135,776 B）：1089 张量**全 BF16**，`__metadata__.alpha = "320"`，A 因子 rank 两档 **320（311 个）/ 32（52 个）**。**逐个读取 363 个 `.alpha` 标量超过 300 KB 窗口，只读到前 2 个（值 −0.003 / 0.0093，疑为读窗截断，不作结论）** ⇒ 「full 档 alpha 是否两源冲突」本轮**未能定论**。
+  - lite_r32：363 个 `.alpha` **全 F32 标量、值全是 32.0**，rank 全 32 ⇒ `mul ≡ 1.0`；**无 metadata `alpha` 键**。
+  - **本机读取优先级**（`runtime-lora.cc:445-451`）：先找 `<module>.alpha` 张量 → 否则用 `_meta_alpha` → 都无则 `mul = 1.0`。即 **逐模块张量永远压过文件级 metadata**。⇒ 若某件同时有 `metadata.alpha=320` 与逐模块 `.alpha=32@rank32`，本机取 1.0，**上游转换器若取 320/rank 则差 10×**（这一条是**风险提示，不是已证实的冲突**）。
+- **Fusion 是「纯 LoRA 件」而非整权重**：1089 = 363 模块 × (A,B,alpha)，模块 = 50×`transformer_blocks.{i}`（21 个：attn q/k/v/o、ff 两路、`adaln_proj.linear` 等）+ `token_refiner` 36 + `norm_out` 3；**无任何非 LoRA 张量**、非 `blocks.0` 覆盖件。`adaln_proj.linear` 以 **rank-32 A/B 对**出现（`A [32,2688]`），**不是 DWD 的整张量覆盖**（对齐 K534/K552 的分层）。
+- **ComfyUI 版是同一更新的换 QKV 拼写**：`_comfyui.safetensors` 各 5,209,509,820 / 808,241,732 B；README 明写「fuses Q/K/V and preserves each module's effective `alpha / rank` scale」。
+- **Lite 是逐层 QR-product 截断 SVD**：谱能量 98.41%（4 步）/ 97.80%（8 步），README 自述「weight-space statistics, not perceptual quality scores」⇒ 与 K175 同口径。
+
+**待复现**：GitHub 首页 `README` 的「video flow shift 12 / audio flow shift 3 / Euler」只来自 README，未在本机跑片。

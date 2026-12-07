@@ -4785,3 +4785,42 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **P149 修订**：参照实现已合并（K544），**四件 + 两条新增**（`min_rows` 下界、`token_tile_hint_` 缓存）可直接对照；**VAE tile 护栏不变**。顺序：**先写「本机哪一步会因整图放不下而失败」清单**。
 - **P147 / P150 / P151 / P148 / P141 / P145 / P143 / P146 / P144 / P153**：不变。
 - **优先级**：**P152（15 min，关 P44）→ P154（10 min）→ P141（10 行）→ P147（30 行）→ P155 → P150 前置（装解码器）→ P145 阶段 1 → P149 阶段 0（护栏）→ P153 → P143 → P146 → P150 → P148 → P144 → P145 阶段 2 → P151**。
+
+### 第 69 轮 · 2026-12-08 02:30（Turbo Fusion 件头实读：shift 不在件里 / 纯 LoRA 件 / alpha 两档语义）
+
+> **运行事实**：launchd 02:30 启动，state 开工前为 `{"round": 68, "last_run": "2026-12-08 00:30"}`（第 68 轮已 release，本轮 R=69 正确）。检索 02:30–02:47（≈17 min），**0 权重下载**（两件仅 Range 读 0–1.2 MB 头部，合计 ≈1.5 MB），0 帧解码、0 生成。
+
+| # | 知识 | 来源 | 日期 | 对既有结论的影响 |
+|---|---|---|---|---|
+| **K556** | ★★★ **Turbo Fusion 两档件里「零推理期元数据」：`video_shift` / `audio_shift` / 步数 / sigma 全部只存在于 README，件头里没有可跟随的字段**。8 步 lite_r32 件（665,148,812 B）header 128,984 B / 1089 张量，`__metadata__` 仅 `source` / `format` / `recipe` / `retained_spectral_energy_before_bf16` / `rank` / `method`；`grep shift\|step\|sigma\|guid\|hyperflow` 在 1089 个键里 **= 0** | ModelScope `repo?Revision=master&FilePath=minimax_h3_ref2v_turbo_fusion_8step_v1.0_lite_r32.safetensors` Range 0–1 MB + `README.md`（7,509 B） | 2026-12-08 | ★★★ **P44 前置② 定案为「手改」**：K546 曾提出「先读件头，若文件自述 shift 就不用改」——**实读后这条路不存在**（不是「不用读」，是「读了也没有」）。⇒ P44 必须 `video_shift 6.0 → 12.0`、`audio_shift → 3.0`、Euler。**K169 的「必须手改」被恢复为正确结论**，K546 的修订作废（但 K546 的「`0 = unstated` 表示不覆盖」仍是本机 `FlowMap` 的代码事实，二者不矛盾：读得到就跟随，读不到就用默认） |
+| **K557** | ★★★ **Turbo Fusion 是「纯 LoRA 件」，不是整权重、不是 `blocks.0` 覆盖件、也不是 DWD 整张量覆盖**：1089 = **363 模块 × (A, B, alpha)**，模块 = 50 × `transformer_blocks.{i}`（各 21 个：attn `to_q/to_k/to_v/to_out.0`、`ff.net.0.proj`、`ff.net.2`、`adaln_proj.linear` 等）+ `token_refiner.refiner_blocks.{0..5}`（36）+ `norm_out`（3）；**非 LoRA 张量 = 0**。其中 `transformer_blocks.{i}.adaln_proj.linear` 以 **rank-32 的 A `[32,2688]` / B `[2688,32]` 对**出现 ⇒ 接 K534/K552 的分层：**DWD 的 AdaLN 是「整张量覆盖」，Fusion 的 AdaLN 是「LoRA 低秩修正」——同名不同层** | 同上件头全量 + 本机 `runtime-lora.cc` 模块名解析 | 2026-12-08 | ★★ **判「某件用哪种方式改 AdaLN」必须看张量形态**：`adaln_proj.linear.weight`（二维整张量）vs `adaln_proj.linear.lora_A.default.weight`（低秩因子）vs `adaln_proj.linear.diff_b`（只写 bias 半区，K213）。三者加载语义、可解释性、可逆性完全不同 |
+| **K558** | ★★ **同一融合件族的 alpha 语义必须按「full / lite」两档分开判，不能用一档套另一档**：① **lite_r32**：363 个 `.alpha` **全 F32 标量、值全 32.0**、A 因子 rank 全 32 ⇒ **`mul ≡ 1.0`**，且**无 metadata `alpha` 键**；② **full 8 步**（3,778,245,950 B，header 135,776 B）：1089 张量**全 BF16**，`__metadata__.alpha = "320"`，A 因子 rank **两档（311 个 320 + 52 个 32）**；**逐模块 `.alpha` 标量在 135,776 B 头之后，超出 300 KB 读窗只读到前 2 个（−0.003 / 0.0093，疑为读窗截断），full 档是否「两源冲突」本轮未能定论** | 两件头 + 本机 `runtime-lora.cc:445-451` | 2026-12-08 | ★★ **修正 K212 的适用范围**：K212「Fusion pruned 逐模块 alpha 全体 == rank ⇒ mul≡1.0」对 **lite_r32 档成立**；对 **full 档未证实**（A 因子 rank 320/32 两档并存，而 metadata 只有一个 320 ⇒ 32 秩模块若走 metadata 会得 `mul = 10`）。★ 本机优先级 `逐模块张量 > _meta_alpha > 1.0` 是**安全侧**（不会被 metadata 放大），但**若上游训练时按 metadata 缩放，则本机出片强度差 10×**——**风险项，需读 full 件的 363 个 alpha 才能结案**（P156） |
+| **K559** | ★ **4 步 / 8 步 lite_r32 两件「键集与结构逐字节同构」**：`set(keys)` 完全相同（1089/1089，差异 0）、363 个 F32 alpha **前 60 个值全等**、逐张量 `shape`/`dtype` **差异 0**、`data_offsets` 对齐（`norm_out.linear.lora_B` 两件均 `[173484, 861612]`）。唯一差异是 `__metadata__` 的 `source`（`ours_mix_4step` vs `ours_mix_8step`）、`recipe`（`cm2200 + larry_v4` vs `cm2100 + larry_v4_step600_ema`）、谱能量（**0.98409 vs 0.97796**） | ModelScope Range 两件头 | 2026-12-08 | ★★ **接 K250「4/8 步不可原槽互换」**：两件**结构同构、数值不同**（K250 已核 sha 全异：`fc088567…` / `425d1c1c…`）⇒ **「同构 ≠ 同件」第 N 例**；判「是不是同一件」必须落到**数值切片**，键集/shape 对比只能排除「不是同构」 |
+
+### 本轮印证 / 冲突
+
+- **★★★ 冲突消解（K546 × K169 → K556）**：K546 说「Fusion 文件头自述 shift 时不用手工改」，K169 说「必须手改 shift 12」。**实读件头后 K169 正确**：件里根本没有 shift 字段。⇒ **「读件头」这一动作值得做，但它的结论可能是「读不到」**——凡「先读 X 再决定」的排期，必须先确认 X 真的存在于 X 的位置。
+- **★★ 印证 + 收窄（K212 → K558）**：K212 的「alpha 全体 == rank ⇒ mul≡1.0」在 lite_r32 档被逐值证实（363/363 = 32.0）；但 full 档 A 因子 rank 两档（320/32）而 metadata 只有一个 320 ⇒ **K212 的结论不能跨档平移**。
+- **★★ 印证（K552 分层 → K557）**：本轮第三个实例说明「同一个 AdaLN 名，三种改法」——LoRA 低秩（Fusion）/ 整张量覆盖（DWD K534）/ 只写 bias 半区（K213 `diff_b`）。
+- **★★ 印证（K250 → K559）**：4/8 步结构同构但 sha 全异，「同构 ≠ 同件」再添一例；**结论判据必须是数值切片，不能是键集**。
+- **★ 无变化（上游）**：vpipe HEAD 仍 **`bbfa4119`**、`pushed_at 2026-12-05T11:37:42Z`（**第 7 日静默**）、release **v0.1.110**（2026-11-01，**落后 37 天**）、open issue **14**（最新 `#59` 2026-11-16）、ModelScope `lightx2v/Minimax-h3-Turbo` **31 项 / 权重 26 / 75,804,462,395 B**（第 17 日零变化）、HF 官方 `MiniMaxAI/MiniMax-H3` `lastModified 2026-11-24` / **5,552,572 dl** / 6,927 like / **280 文件**。
+- **★ 新（sd.cpp）**：最新提交 **`682da3a5`**（2026-12-07T18:26:52Z）`feat: add CUDA INT8 attention and unify attention selection (#2547)`——**H3 面无关**（CUDA INT8 + 注意力选择统一），H3 相关 open PR 仍 `#2357`（latent upscaler，11-14）/ `#1862`（default cfg + `--vae-on-cpu` 崩溃，08-08）/ `#2530`（layer split 的 weight staging 释放，12-05）。
+
+### 本轮实验
+
+**无实验，仅知识同步。** 依据：① 全部增量**零下载可判**（两件 Range 头 ≈1.5 MB + 本机源码 `sed` 逐行）；② P156 需读 full 件 363 个 alpha 标量（分散在 3.78 GB 文件的前 300 KB–861 KB 区间，**Range 多段读即可，不必下载全量**），但**优先级低于 sync/release**，转入下轮；③ 本机无 CUDA 设备，#2547 不可本地复现。磁盘未写、权重目录 0 写入、0 帧解码。
+
+### 本轮踩的坑
+
+- **★★★ 坑①（新）「Range 读头读不到 header 之后的标量」**：safetensors 的 `data_offsets` 是**相对数据区（8 + header_len）**的偏移，且**张量按名排序后 A 先于 B 落盘**。取 300 KB 窗口时，full 件的 363 个 `.alpha` 标量（F32，位于数据区靠后）**一个都没落到窗口里**，`struct.unpack` 读到的「−0.003 / 0.0093」是**窗口外的旧字节**。⇒ **判「某个标量的值」前必须先算 `8 + header_len + data_offset` 与窗口长度的关系**；越界就记「未能实读」，不能把越界字节当数值（同 K540 的「没测 ≠ 测了没事」）。
+- **★★ 坑②（新）「同族件的 metadata 键名不统一」**：8 步件 `source` 在前、`rank` 在后；4 步件 `rank` 在前、`source` 在后。**JSON 键序不是语义**，任何「按位置取第 N 个键」的解析都会错。⇒ 一律 `json.loads` 后按名取。
+- **★ 坑③（旧坑复现）「本机 clone 落后」**：`repo/vpipe` 仍为 `d72c22f`（11-20），本轮的 `runtime-lora.cc:445-451` 对照是**本机既有实现**，不代表上游 HEAD `bbfa4119` 的现状（但两处 alpha 优先级在历轮未变）。
+
+### 下一步（第 69 轮之后）
+
+- **★★★ P156（新增，零下载，Range 多段 ≈10 min）**：**读 full 8 步件 363 个 `.alpha` 的实际值**（`data_offsets` 已知，逐段 Range 8 字节即可）⇒ 判定「full 档是否两源冲突（metadata 320 vs 逐模块 32@rank32 = 10×）」。这一条**直接决定 P44 选 full 还是 lite**。
+- **★★★ P44 前置② 定案**：`video_shift 6.0 → 12.0`、`audio_shift → 3.0`、Euler（K556）。**其余前置不变**：Kijai W4A8 件 10.96 GiB + Fusion `lite_r32` 665 MB，磁盘需 ≥25 GiB。
+- **P152**：本轮已部分回答（K556），剩余「Fusion 是否有 `hyperflow_*` 键」= 否（1089 键里 0 命中）。
+- **P155（本机 H3 提示词解析「台词 vs 描写」通道）**、**P154（pruned 件 `adaln_t_table` 读路径）**：不变。
+- **P147（AppleDouble 守卫，≈30 行）/ P150 / P151 / P148 / P141 / P145 / P143 / P146 / P144 / P153**：不变。
+- **优先级**：**P156（10 min，定 P44 选件）→ P44 前置定案 → P141（10 行）→ P147（30 行）→ P154 → P155 → P150 前置（装解码器）→ P145 阶段 1 → P149 阶段 0（护栏）→ P153 → P143 → P146 → P150 → P148 → P144 → P145 阶段 2 → P151**。
