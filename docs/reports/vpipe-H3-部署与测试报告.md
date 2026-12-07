@@ -9665,3 +9665,91 @@ vpipe：star 282 / open 14 / `pushed_at 11-26T23:20:21Z` / HEAD `41a694a2` / rel
 3. **「没测」必须与「测了没事」分开写**（坑②）：本轮工具链缺失，K539 只能登记为「结构上可能存在、本机未观测」⇒ P150，不立案为缺陷。
 4. **流程级教训**：自述完成 ≠ 轮次推进（坑④，第 N 次）。收尾两步（sync + release）是任务存在意义，本轮已补齐。
 5. **本轮无实验**。新增 **K539–K543（5 条）/ P150 / P151**。
+
+### 18.68 2026-12-08 00:30 —— 第 68 轮：★★★ sd.cpp `#2541` 把「OOM 换小形状重跑」正式合并进 **H3 DiT**（`alloc_status.h` 四态 + `0→max→/2→min→0` 阶梯 + **`min_rows` 下界** + `1/128` K/V 预缩放 + `token_tile_hint_` 缓存），并首次把「切分」分成**精确（DiT token）** 与 **不精确（VAE 像素 tile，K533）** 两轴 ＋ ★★★ **fl2va×ref2va 融合一夜扩成 2 仓 10 文件**，把差异**定量定位到 `adaln_proj` 张量族**（其余 cos ≥ 0.9997） ＋ ★★★ **K169 的「必须手改 shift 12」被本机 `FlowMap` 源码修正为「先读件头」** ＋ ★★ AXERA H3-Image 把**序列长度编译成 33 档 NPU 模型**、Latent Upscaler **双实现完整架构**（`clip_length: 17` 第四次独立出现）
+
+#### 18.68.1 检索范围
+
+- **GitHub REST**（`curl -sL`）：`tgo-app-dev/vpipe` repo / commits(5) / releases(3) / issues(open 14) / pulls(0)；`leejet/stable-diffusion.cpp` commits ×2（12+12 条覆盖 12-04…12-06）/ pulls(open 12) / **PR #2541 正文 + 26 文件 patch** / **PR #2537 正文 + 1 文件 patch** / `search/issues minimax h3 vae`（10 条，open 3）；ComfyUI `search/issues`（**返回体缺 `total_count` ⇒ 未能实读**）。
+- **`contents?ref=`**：`src/core/ggml_runner.cpp`（15,072 B / 402 行）与 `src/model/diffusion/minimax_h3.hpp`（1,681 行）@ `da1c031c`。
+- **ModelScope**：`lightx2v/Minimax-h3-Turbo` `repo/files`（31 项）与 `ms66` / `ms66b` / `ms67b` 三快照做 **(Name,Size) 全量 diff**。
+- **HF 镜像 `hf-mirror.com`**：`api/models` ×9（官方 H3、`Smite79/…-Longvideos`、`AXERA-TECH/…-Image-AX8860`、`taurusduan/…hybrid-models`、`taurusduan/…latent_Upscaler`、`taurusduan/…Turbo-Fusion`、`taurusduan/…Turbo-Lora-ComfyUI`、`xtanqn/…b25-49-r1024-r0`、`lightx2v/Minimax-H3-Turbo-Fusion`）+ `raw/README|config` ×6。
+- **本机源码逐行**：`metal-minimax-h3-transformer.h:600-645`（`FlowMap` 与 sampling contract 注释）、`metal-minimax-h3-transformer.cc:10144-10156`（`WiredPool::retry`）、`shared/wired-pool.cc:34-53`、`grep token_tile|tile_rows` 全树。
+- **未覆盖**：YouTube / Reddit（不可达）、掘金/知乎/B站（本轮按最小闭环未探活）、`sfumato-ai/tela`（匿名限流风险，本轮未取）。
+
+#### 18.68.2 新增知识
+
+| # | 一句话 |
+|---|---|
+| **K544** ★★★ | sd.cpp `#2541`（merged 12-06T16:46，`da1c031c`，26 文件）把 H3 **DiT token 切分**实装：`alloc_status.h` **四态**（仅 `DeviceAllocFailed` 重试）、阶梯 **`0→largest→/2→…→smallest→0`**（每步过 `supports_tile` + `ggml_backend_supports_op(ggml_set_rows)`）、**`min_rows = ⌈tokens/(full_tiles×256)⌉×256` 下界** + `max_rows = max(4096, min_rows)`、`max_tiles = (1.5×131072)/(80×layers)`、**`tiled_kv_scale = 1/128`**（保 K/V 在 FP16 范围）、`token_tile_hint_` **缓存成功档**；`#2537` 另把输入打包/`t_emb`/RoPE 抽成 prelude 段（+5/−1，无用户可见变化） |
+| **K545** ★★★ | **fl2va × ref2va 融合扩成 2 仓 10 文件、3 种方法**：`taurusduan/…hybrid-models`（int8，b30-49/b25-49/b20-49/b15-49，只换后 N 块的 `adaln_proj`）与 `xtanqn/…r1024-r0`（fp8，`r1024 = fl2va + rank1024(Δ)`、`r0 = fl2va + Δ` 全秩）；**逐张量结论：除 `adaln_proj` 外两检查点 cos ≥ 0.9997** |
+| **K546** ★★★ | 本机 `FlowMap`（`metal-minimax-h3-transformer.h:614-617`）**从件头自动取 `video_shift`/`audio_shift`**，`0 = unstated`（不覆盖而非 0），并在 `:640` 起承认 Pika 一族把 **sampling contract 写在旁置 `manifest.json`** ⇒ **K169「必须手改 6→12」应改为「先读件头」，待 P152 实读** |
+| **K547** ★★ | AXERA H3-Image（AX8860 NPU）把 **序列长度编译成 512…16896 共 33 档** DiT 块；规格 **≤16896 / 编辑 ≤20480 / 32 倍宽高 / patch 1×2×2 / DiT 50 层 hidden 5376 56×128 FFN 14336 / TE Qwen3-VL-32B 前 50 层 / ViT 27 层 / 图像 VAE 2D 24 层 24 ch 16× / 256 px 分块 / NVFP4 / 6 步 Euler 无 CFG / 常驻 30.8 GiB**；大图加速 4096² 155.1→**84.1 s** |
+| **K548** ★★ | Latent Upscaler **双实现全架构**：**3D `LatentResizer3D` 345,280,216 参数**（temporal = `Conv3d(5,1,1) groups=C` 逐通道，「local in T ⇒ **temporal chunking is exact**」，trilinear 只放大 H/W）；**2D `LatentResizer2D` 182,140,312 参数**（2D 卷积 + 共享 Conv1d，chunk 32 / ctx 48，**6 档锐度**）；两版 `config.json` 均确认 **24 ch / 16× / `clip_length: 17`** 并给出 24 组 `latents_mean/std` |
+| **K549** ★★ | `taurusduan/Minimax-H3-Turbo-Fusion` 是 **LightX2V 官方件的镜像**（官方 `lastModified 11-24T11:10` / 88,862 dl vs 镜像 162 dl），配方与 K169 逐字同；同作者另发 `Minimax-H3-Turbo-Lora-ComfyUI`（`fl2v_turbo_4step_768p_…avg_rank_28`） |
+| **K550** ★ | 上游第 6 日（HEAD `bbfa4119` / `pushed_at` 12-05 / release 36.6 天 / issue 14 / PR 0 / **star 287→289**）、ModelScope 第 16 日（三快照 diff 空）、HF 官方 15 日（280 文件 / 5,552,572 dl） |
+| **K551** ★★ | sd.cpp 的 H3 主线**从 VAE 转到 DiT 显存**（12-01 后 H3 VAE 提交 0；`#2357` 2D latent upscaler 自 11-15 未合）；open 的 H3 VAE issue 仅 3 条（`#2310` / `#2268` AMD Vulkan VAE 解码 **309 s** / `#1862`） |
+
+#### 18.68.3 印证与冲突
+
+- **★★★ 印证**：K525 的四件（四态 / 阶梯 / 256 对齐 / 图节点预算 / K/V 全序列 / `1/128`）**全部在 `da1c031c` 实读到**；唯一补充是 **`min_rows` 下界** ⇒ P149 必须同带下界。
+- **★★★ 分层**：**DiT token 切分精确**（K/V 完整、`ggml_set_rows` 回写）vs **VAE 像素 tile 不精确**（K533 的 RoPE 归一化，128 px 网格 2.64/2.86）⇒ 护栏「VAE decode tile 不得 < 256 px」不变。
+- **★★★ 修正**：K169 的「必须手改 shift 12」→「**先读件头**」（K546），P44 前置改写，待 P152 实读。
+- **★★ 印证**：`adaln_proj` 成为**三用途张量族**（K213 LoRA `diff_b` / K534 整张量覆盖 / K545 跨检查点移植）。
+- **★★ 印证**：`clip_length: 17` 第四次独立出现（K539 / K548）。
+- **★ 冲突/镜像**：「同名仓 ≠ 新发布」（K549，88,862 vs 162 dl）。
+- **★ 无变化**：K550；ComfyUI 检索**未能实读**（不写「无动作」）。
+
+#### 18.68.4 本轮实验
+
+**无实验，仅知识同步。** K544 需 CUDA `DeviceAllocFailed` 场景（本机 Metal 无此语义）；K545 需下载 2×~10 GB 做逐张量比对；K546 只差一次 Range 读头，已转 **P152** 下轮。**0 下载 / 0 生成 / 权重目录 0 写入 / 0 帧解码**。
+
+#### 18.68.5 技能包脚本修改
+
+**无**。本轮无脚本或技能包改动（`~/.workbuddy/skills/vpipe-*` 未写入）。
+
+#### 18.68.6 踩坑与结论
+
+- **坑①（新）** `raw.githubusercontent.com` 返回 `000` ⇒ 改 **`api.github.com/contents?ref=<sha>` + base64** 一次成功（可指定历史 sha，比 raw 更可控）。
+- **坑②（新）** 同名仓可**逐字同配方**（K549）⇒ 先比官方仓 `lastModified` + 下载量量级。
+- **坑③（旧变体）** star 变动会推高 `updated_at`（12-07T15:43），按 K301 只看 `pushed_at` + `commits[0].sha`。
+- **坑④（旧复现）** `search/issues` 缺 `total_count` ⇒ 记「未能实读」，不记「零结果」。
+- **结论**：本机 H3 的**显存缺口在 DiT 单序列**（无 token 切分维），sd.cpp 两周内把这一轴补齐且已合并 ⇒ **P149 从「思路」升为「可抄的 26 文件提交」**；同时 **P152** 是当前最便宜的未决项（一次读头即可关闭 P44 的悬案）。
+
+### 18.68+ 2026-12-08 00:48 —— 第 68 轮 attempt 2（watchdog 重启后）：★★★ **本机对「pi-H3 1.5 + SolH3DWDHead」整条路线零命中**，K534/K520 从「本机已有关注」降为「本机无此能力」并被拆成两个独立缺口；★★★ **「Q-Tiled attention」两处同值不同因**（MNN `Bq=256/64` 防驱动崩溃 vs 本机 `BQ 64/128` bit-identical 只改耗时），把 K544 的「切分三分层」坐实到三类
+
+> **运行事实**：attempt 1（00:30）检索至 00:43 并已写好 18.68，00:45:47 被 watchdog 判「240s 无 trace」终止，**报告已写但 sync 未跑**（无 `nightly-sync-r68.log`）。attempt 2（00:48 起）只记增量。检索 00:48–01:05，**0 下载 / 0 生成 / 权重目录 0 写入 / 0 帧解码**。
+
+#### 18.68+.1 检索范围
+
+GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、ComfyUI search→422）、HF 镜像（`/api/models/MiniMaxAI/MiniMax-H3`、`?search=MiniMax-H3&sort=lastModified` 40 条、两仓 README + 文件清单）、ModelScope `repo/files`（与 `ms67b` 全量 diff 为空）、**本机源码 `repo/vpipe` 全树 grep**（`SolH3|DWD|dwd_refiner|DeltaWeight|pi_h3|pi-H3`、`adaln_t_table|t_table`）+ `metal-minimax-h3-transformer.cc:7135-7200` 逐行。
+
+#### 18.68+.2 新增知识（K552–K555）
+
+- **K552 ★★★** 本机对 `pi-H3 1.5 + SolH3DWDHead` **零命中**（全树 grep = 0）。K534 的「DWD 覆盖 20 张量」= **别人家 adapter 的权重改法**，K520 的「Sol-H3 head 读 8 层」= **别人家的 head**；本机**两者都无实装**。⇒ 拆成两个独立缺口：**① 步数蒸馏 adapter 可换槽吃进；② decoder-free pixel refiner 需新 stage + 显存声明，本机无对应 stage。**
+- **K553 ★★** `common/adaln_t_table.bin` 在 MNN 导出里是**全设备必备 5 文件之一** ⇒ 物证坐实 K540 的「pruned 件把 timestep 离散成表」。本机 `adaln_t_table` grep **= 0** ⇒ 需确认本机 pruned 件是**自算表**（K506 `curve_grid`）还是**缺读路径**（转 P154）。
+- **K554 ★★★** 「Q-Tiled attention」两处同值不同因：MNN `Bq=256/64` 是**防 Adreno `CL_INVALID_BUFFER_SIZE`（不分块即崩）**；本机 `tune_attn_tile_` 只 64/128 两档且注释「**the tiles are bit-identical, so the choice moves the time alone**」⇒ **本机改耗时、MNN 改能否运行**，不能互相冒充。
+- **K555 ★★** `Smite79/MiniMax-H3-Longvideos`（ComfyUI 节点，GPL-3.0）列出长视频拼接的**六个 H3 工程缺陷**：结尾**闪回参考图** / 跨镜**颜色漂移** / **台词与描写混入**（须用 dialogue 格式） / Whisper **逐镜验收 + 局部重做** / **HDemucs 只抽人声**去 babble / 每镜喂参考图做角色一致性；接缝 = **以上一镜末帧为起点**。**本机单次生成不暴露**这些，但 ①③ **对本机有价值，标「待复现」**。
+
+#### 18.68+.3 印证与冲突
+
+- **★★★ 印证 + 细化（K554 × K544 × K533）**：切分分**三类三种后果**——**DiT token tile**（改显存，结果精确）/ **attention query tile**（本机改耗时、MNN 改能否运行，结果精确）/ **VAE 像素 tile**（改结果）。凡见 tile 必问：**切哪维 / 改显存还是耗时还是正确性 / 是否 bit-identical**。
+- **★★ 印证（K553 × K540）**：`adaln_t_table.bin` 的必备地位直接坐实「pruned 件离散化 timestep」。
+- **★★ 修正（K552）**：K534 / K520 此前被默认为「本机已有/需关注」，本轮**实读零命中** ⇒ 修正为 **「本机无此能力」**并把「DWD 路线」拆成 **adapter vs refiner** 两个缺口。
+- **★ 无变化**：vpipe `bbfa4119` / `pushed_at 12-05` / **v0.1.110** / issue 14 / **star 289** / 43,318 KB；ModelScope **31 项 / 权重 26 / 75,804,462,395 B**（同 `ms67b`）；HF 官方 280 文件 / **5,552,572 dl** / 6,927 like / `lastModified 2026-11-24`；sd.cpp 最新 `da1c031c`、H3 open PR 仍 `#2357` / `#1862`。
+- **★ 未能实读**：ComfyUI `search/issues` **HTTP 422** ⇒ 记「未能实读」，不写「无动作」。
+
+#### 18.68+.4 本轮实验
+
+**无实验，仅知识同步。** 全部增量零下载可判（本机全树 grep / `sed` 逐行 / 两仓 README 与文件清单 / ModelScope 文件表 / HF 镜像 API）。K552 的「本机无 DWD」是**静态 grep 结论**，非运行验证 ⇒ **不外推为「本机跑该件会失败」**，只陈述「无对应 stage」。
+
+#### 18.68+.5 技能包脚本修改
+
+写入 `vpipe-model-prepare/references/h3-ecosystem-map.md` 的「第 68 轮（attempt 2）」小节（K552–K555 四条 + 切分三分层表）；写入 `vpipe-model-prepare/references/ecosystem-tracking.md` 的本轮快照。**无脚本改动。**
+
+#### 18.68+.6 踩坑与结论
+
+- **坑①（新，流程级，最重要）** attempt 1 **写了报告却没 sync**，因 watchdog 240s 无 trace 被误杀。⇒ **报告写完立即 sync**；**长 `>>` 写入本身可能触发静默阈值**，改**分段小写入**。
+- **坑②（新）** `api.github.com/search/issues` 本轮返回 **422**（attempt 1 是缺 `total_count`），两者都是「检索失败」 ⇒ 都记「未能实读」。
+- **坑③（旧复现）** HF 官方直连返回非 JSON ⇒ 改 `hf-mirror.com` 一次成功。
+- **结论**：本轮最有价值的一条不是「找到新模型」，而是**把本机的能力边界钉清**——**pi-H3 的 2 步 adapter 能吃，DWD 的 decoder-free refiner 吃不了**；且 **attention tile 本机早有（64/128 自动调优 + 缓存），社区所谓 Q-Tiled 是另一维（防崩，非提速）**。下一步最便宜的是 **P152 读 Fusion 件头（关 P44）** 与 **P154 核 pruned 件的 `adaln_t_table` 读路径**。
