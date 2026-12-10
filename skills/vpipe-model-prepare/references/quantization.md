@@ -1004,3 +1004,24 @@ comfy-checkpoint.cc:234  resolve_component()  // 命中即跳过；但「显式�
 ⇒ **越界必须 fail，不得补零/静默截断**。与本机 P141（空候选必须报错）同一原则：**宁可起不来，不要跑出静默错误的结果**。
 
 来源：vpipe commit `493bea89` diff（2026-12-02）+ `bbfa4119` diff（2026-12-05）。
+
+## int8 的第四种来源：HF 自述型（2026-12-11 第 72 轮收尾槽，K581）
+
+除 ComfyUI 的 `int8_tensorwise`（`<layer>.comfy_quant` 记录）、`_quantization_metadata` 头记录、torchao 的 `_weight_qdata` 之外，HF 上还出现一种**只有自述元数据的 int8**：
+
+- 例：`Janishar/MiniMax-H3-Image-int8`（基座 `MiniMaxAI/MiniMax-H3-Image`）。
+- header：`__metadata__ = {format:"pt", helm_int8:"1", quantizer:"torch-bf16scale"}`。
+- 每个量化线性层：`X.weight` **dtype `I8` shape `[out,in]`**，`X.weight_scale` **F32 `[out]`**（per-row absmax/127，scale 舍入到 bf16）；其余张量原样（`time_embedder.linear_1/2` 仍 F32）。
+- README 明写「**These are not drop-in files for diffusers or ComfyUI: a loader has to read `X.weight_scale`**」。
+
+**本机行为（按名拒绝，且响亮）**：
+1. `fp8::declared_format_()` 只有两个入口 —— `<layer>.comfy_quant`、`__metadata__["_quantization_metadata"]`；本件两者皆无。
+2. `fp8::format_of("I8")` 返回 `Format::kNone`（`fp8.h` 注释：「kNone for any other dtype (I8 among them)」）。
+3. `resolve()` 里 `layer + ".weight_scale"` 命中 ⇒ `scale` 非空，而 `f == kNone` ⇒ 落入 `fp8-layout.cc` 的
+   `'X.weight' is I8 with a scale ('X.weight_scale') beside it -- not an FP8 encoding this build reads`。
+4. H3 装载路径 `metal-minimax-h3-transformer.cc` 对 `scan()` 失败 `return nullptr` + `sess->warn` ⇒ **加载失败而不是静默错**。
+
+⇒ **判据**：int8 件能不能读，取决于**有没有记录**，不取决于 `dtype == I8`。带 `comfy_quant` 的 ComfyUI 件本机走 `df == Format::kI8` 分支（`per_row` 由 `n == rows && col` 判定，`convrot` 需 4 的幂且整除列数）；只有自述元数据的 HF 件一律拒绝。
+⇒ 若需兼容，最小改动是给 `declared_format_()` 加「`__metadata__.quantizer` 含 int8 且每层 scale 形状 `[out]` ⇒ 视作 `int8_tensorwise`」的**回退推断**；风险是自述不可信，故**先登记、不实现**。
+
+来源：HF `Janishar/MiniMax-H3-Image-int8` README + 分片 1 header（2026-12-10）；本机 `generative-models/shared/fp8.{h}` / `fp8-layout.{h,cc}`（2026-11-20 clone `d72c22f`）。

@@ -1410,3 +1410,53 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
 - **★ sd.cpp 三件捆绑的实测体积**（K568）：`Mobius…/MiniMax-H3-Uncensored-Q4_K_M` —— DiT `fl2va_pruned-Q4_K_M.gguf` **11,420,663,904 B（10.63 GiB）** + `Sakura…TextEncoder-Q4_K_M-14.05GiB.gguf` **15,084,123,104 B（14.05 GiB，必须 CPU 侧）** + video VAE fp16 / audio VAE fp32；README 命令 `--backend te=cpu --diffusion-fa --video-frames 25 --steps 4 --cfg-scale 1.0`。
 - **★ 通道坑（K569）**：`comfyanonymous/ComfyUI` 仓已迁移 —— `api.github.com/search/issues?q=repo:comfyanonymous/ComfyUI…` 返回 **422**，`/repos/comfyanonymous/ComfyUI/issues` 返回 **301 Moved Permanently**；须用 `api.github.com/repositories/589831718/...` 或 `curl -L`。**422 与 301 都是「查不了」，不是「没有新 issue」。**
 - **★ 上游状态（12-08T06:30 实读）**：HEAD `bbfa4119`（12-05T02:43:31Z）、`pushed_at` 12-05T11:37:42Z（**第 9 日**）、release **v0.1.110**（**38 天**）、open issue **14**（`#59` 2026-11-16）、star **289**。ModelScope `lightx2v/Minimax-h3-Turbo` 第 **19** 日 `(Name,Size)` 全量 diff **为空**（31 项 / 26 权重 / 75,804,434,714 B；总 75,804,462,395 B）。HF 官方 280 文件 / **5,552,572 dl** / 6,947 like / `lastModified 11-24T04:56`。sd.cpp 仍 `682da3a5`。ComfyUI H3 相关提交仍 3 条（`6905872`/`4fecde5`/`a8c86af`，同 K532）。
+
+### 第 72 轮（2026-12-11 00:30）—— 上游两级提交 + v0.1.130；参考×锚帧不再互斥；DWD UltraFrame 绕过 VAE；`ane_int8` 才进 release
+
+**来源**：GitHub REST `tgo-app-dev/vpipe`（commits / releases / `git/refs/tags` / `contents?ref=`）；`docs/MINIMAX-H3.md` 三版（`41a694a2` 271,340 B / `395c86f5` 280,853 B / `4dcea1d6` 294,606 B）两段 diff；`plugin/plugin-abi.h` 两版（16,770 → 20,849 B）；`metal-minimax-h3-transformer.cc` 四版（v0.1.110 514,716 / 41a 713,530 / 395 725,457 / 4dce 743,590 B）；`generate-video-stage.cc` 两版（272,257 → 406,258）；HF `Relic-Studios/DWD-UltraFrame` README + `x-linked-size`；ModelScope / hf-mirror API。
+
+- **★★★ 判「release 里有没有某能力」必须 tag→commit，不能读 `published_at`**（K570）。`v0.1.130` 发布于 **12-10T09:35Z**、target 写 `main`，但 `git/refs/tags/v0.1.130` 解出的 commit 是 **`395c86f5`（12-07）**；12-10 的 **`4dcea1d6`**（DWD UltraFrame / Vidu S3 / Ideogram 4.6，151 文件 **+48,519/−635**）**不在其中**。⇒ 同一版本号下**有两档能力**；引用能力必须注 commit。
+- **★★★ 「布局里没有槽位」= 不能**原地**支持，不是不能支持**（K571）。`keyframes_with_references`（feature `minimax-h3-keyframes-with-references/1`，默认 **off**）让带 references 的请求同时吃 ports 5/6 锚帧与 12/13 guide，布局 `[text | reference blocks | anchors | guide video | guide audio | target audio | target video]`——**做法是把锚帧行插在参考块之后**，不是复用槽位。旧文档三处（`:918` 引用块、`:1493`、`:1893`）的「mutually exclusive / no slot」全部改成「by default」。
+  - **判约束是否仍成立要 grep 全部出现处**；只看主节会留下旧结论。
+- **★★★ 新布局的定量边界按槽位分别给**（K572，M5 Max，FL2VA 640×352@4步 Turbo / Ref2VA 832×480@HyperFlow，三 seed）：
+  | 槽位 | 结果 | 对照 |
+  |---|---|---|
+  | 末帧（FL2VA + 2 图参考） | 末帧对图 **28.0 dB**，两主体都在 | — |
+  | guide 接续（Ref2VA，22 帧 / 7 latents / 37 audio latents） | 接缝 **25–26 dB**、光流 **0.2–0.3 px**、画幅 **1.000** | 「尾部当 reference video」：23–24 dB / 0.7–0.9 px / 画幅偏大 **1–1.7%** / **多 15% 时间**；单镜自身台阶 29.6 dB / 0.13 px |
+  | 只有首帧（FL2VA + 参考） | 首帧对图 **12 dB** ⇒ **保主体不保场景** | 无参考时 **30 dB** |
+  - 上游建议：**先只用图做开场镜，再用参考接续**。⇒ **不可把末帧的 28 dB 推广到首帧**；登记 P158（优先级 guide > 末帧 > 首帧）。
+- **★★ `minimax-h3-parts/1`：三键「设了就绝不回退」**（K573）。`text_encoder_dir` / `video_vae_dir` / `audio_vae_dir`，可放 `diffusion-conditioner`、`video-ref-encoder`、`vae-encode`、`vae-decode`、`audio-vae-encode`、`audio-vae-decode`、`generate-video`；`train-lora` **收而不读**。**root 副本不加载、也不计入内存计划**（「claims the part once, where it is」）；**找不到 ⇒ 加载期硬失败并点名键与路径，绝不回退 root**。`text_encoder_dir` **优先于** `encoder_dir`。P-H3-Image 三键全不读；MiniMax-H3-Image 只读 text（自有单帧 VAE、无音频）；VAE 属别族时 `video_vae_dir` 被忽略且**只在 debug 日志说**。
+  - Comfy-Org 单文件作 root 的偏方：`-tokenizer` 件落到 `MiniMax-H3/FL2VA/tokenizer/` + `processor/`，再手写两个几 KB 的 `model_index.json`（`"_minimax_h3": {"partition": "fl2va"}`）与 `transformer/config.json`，其余四件用 `dit_dir` + 三键各指一个单文件。
+  - **与 P141「剔除规则 ≠ 能力边界」同向：找不到必须响亮。**
+- **★★ `audio_sigmas`：音频第一次有独立网格**（K574）。点数**必须等于**视频 schedule 的点数（第 i 步配第 i 步；不符即拒绝并**点明是谁定下了视频网格**：adapter 采样契约 / flow map 网格 / `steps`）；**每表必须恰好落到 0**（缺 0 是拒绝，不是补全——「在 ComfyUI 里那就是部分去噪」）；**起点不得低于 1**（clip 从噪声起）。`scheduler-select` 接 `scheduler` 口可自带 `sigmas`（任意 type 含 `simple`），**优先级：scheduler-select > model config > 模型默认**。feature **`sigmas-as-run/1`**。
+  - **本机 `audio_sigmas` 只有输出**：`minimax-h3-denoise.cc:992` `req.report->audio_sigmas = sa.sigmas();`、`.h:121` 成员，**无 config 入口** ⇒ 登记 P159。
+- **★★★ DWD UltraFrame：pixel head 直出，VAE 解码器全程不加载**（K575）。`Relic-Studios/DWD-UltraFrame`，**AGPL-3.0 / 2.55 GiB / 524 张量**（`x-linked-size` 2,736,748,824 B），`created 12-06T21:17Z`。
+  - **二段采样**：draft（低分辨率、网格前几步）→ **LMS latent-upscale**（`Alissonerdx/Minimax-H3-ComfyUI-lms-upscaler` 0.7 GB，读法与 Open-H3-Regenerate-2K 同网络、默认 `normalization: release`）→ refine（余下步数，音轨跟着并**重新去噪**）。
+  - **released recipe**：768×1344 → **1440×2560**、**124 帧 / 24 fps**。**`two_stage_mode`**：`fast`(2+1，默认) / `cinema`(3+1) / `draft`(1+1)，**步数与网格由 mode 定，`generate-video.steps` 不读**。
+  - **draft 与 refine 是同一种 stage，靠 `init_latent` 是否接线区分**；refine 从 `init_audio_latent` 取音轨重加噪。**shift 视频 12 / 音频 6**（**不是 3**），Euler 全程。
+  - **必须配 pruned Ref2VA int8 ConvRot base（21 GB）或 bf16（40 GB）**；`match`/`max` 两套参考缩放（draft 缩到 draft 面积、refine 只降不升到 2048 短边）。
+  - ★ **K552「本机 DWD 路线零命中」由此获最强实证**：`two_stage_mode` / `init_latent` / `init_audio_latent` / `SolH3DWDHead` 在本机 clone **全 0**。
+- **★★ UltraFrame 件三条「按名拒绝」规则**（K576）：件内用 **pruned DiT 自己的（ComfyUI）张量名** —— 46 块 out/fc 的 **rank-64 LoRA** + 整张量覆盖（每块 pruned AdaLN、**blocks 46–49 的投影以 int8 ConvRot 存**、output AdaLN / norm / heads）+ pixel head。① **混用 diffusers 拼写 ⇒ 按名拒绝**；② **LoRA 因子存 int8 或 NVFP4 ⇒ 按名拒绝**；③ `lora_scale` 非 0 时覆盖整份生效、LoRA 按强度 ⇒ **保持 1.0**。
+  - ⇒ 与 K564「本机选 diffusers 件规避 comfyui 件」**是同一判据的两种落点**：本机靠**选件**，上游靠**拒绝**。
+- **★★★ `ane_int8` 是版本落差，不是 bug**（K577，issue `#60` 定案）。日志原文 `"block 0 stores its feed-forward as int8 / W4A8, so it (and any like it) keeps the GPU feed-forward"` 在 **`v0.1.110` 的 `metal-minimax-h3-transformer.cc:8246-8253` 逐字存在**，同版 lambda 首行 `|| l.f8 == kI8 || l.f8 == kW4A8 → return false`。`4dcea1d6` 的 `ane_stageable_()` 改为：`kI8`/`kW4A8` 只要 `f8_scale` 非空（`f8_rot≠0` 还需 `convrot_group_ok`）即放行，W4A8 另需 `f8_qgroup>0 && !f8_srel.empty()`。同版 `generate-video-stage.cc` 的 **`ane_int8` 计数 0 → 14**。
+  - 实数（M4 Pro，两真块 9382 行）：`ane_ffn` 1.26× / rel-L2 0.0034；`+ane_int8` 1.36× / 0.0045；`+ane_qkv+ane_int8` **1.65× / 0.0048**；`token_plain` 1.67× / **0.0081**（误差翻倍、速度几乎不涨）。**需 macOS 26**。
+- **★ 同期 sd.cpp / LightX2V**（K578）：sd.cpp **#2558** `--attn-type diffusion=sol`（BF16 块摘要路由 + 选中块复用 INT8 attention + **总是为 token 级注意力选 H3 的 conditioning KV 前缀** + 超显存回退 tiled FA）、**#2559** LoRA 模式改名 **`merge` / `forward`**（`immediately`/`at_runtime` 降为废弃别名）——**这正是 K564「published fusion vs 本机自建 fusion」的另一套命名**。LightX2V **#1795**（sp DiT + VAE 输出流式）、**#1792**（causal 版 VAE 解码与 DiT KV 更新重叠）。ComfyUI 12-09~12-10 八条**全 H3 无关**。
+- **★ 快照（12-11T01:00Z 实读）**：ModelScope **31 项 / 26 权重 / 75,804,462,395 B**（比上轮 75,804,434,714 B **+27,681 B**；**上轮快照文件不存在，故拒判「零变化」**）。HF 官方 280 文件 / **5,545,429 dl** / **7,091 like** / `lastModified 2026-11-24T04:56`。vpipe star **292** / open issue **15**。
+- **★ 通道坑**：GitHub API 中途 **403 rate limit**，`{"message": "API rate limit exceeded..."}` 被 `python3 -c` 当 list 切 ⇒ `unhashable type: 'slice'`。**解析异常 ≠ 数据为空**（与 K569「422 ≠ 没有」同族）。⇒ 先判 `isinstance(d, list)` 或打印 `d.get('message')`。
+
+### 2026-12-11 第 72 轮收尾槽（K580–K586）
+
+- **★★★ K580 `issue #60` 已由提问者本人关闭**（2026-12-10T17:27Z，「This is resolved in latest release 27」）。⇒ 00:30 槽「`ane_int8` 是版本落差」判定获实测确认；**`open_issues_count` 会降（15→14）**，不要假设 issue 只增。
+- **★★★ K581 「无 comfy_quant 记录的 int8 件」在本机按名拒绝**（新门槛维度）：
+  - 件：`Janishar/MiniMax-H3-Image-int8`（12 分片，基座 `MiniMaxAI/MiniMax-H3-Image`，33 GB vs bf16 66 GB）。header 实读 `__metadata__={helm_int8:"1", quantizer:"torch-bf16scale"}`，每层 `X.weight` **I8 [out,in]** + `X.weight_scale` **F32 [out]**（per-row absmax/127、scale 舍入 bf16）；I8 权重 32 / BF16 19 / F32 2，`time_embedder.linear_1/2` 仍 F32。
+  - 本机链路：`declared_format_()` 只认 `<layer>.comfy_quant` 与 `__metadata__["_quantization_metadata"]`；`format_of("I8")` = **kNone**（`fp8.h:78-83` 注释原文「kNone for any other dtype (I8 among them)」）；`weight_scale` 存在 ⇒ 命中 `fp8-layout.cc:415-420`「is I8 with a scale beside it — not an FP8 encoding this build reads」⇒ `scan()` false ⇒ H3 装载 `return nullptr` + warn（**响亮失败**）。
+  - **判据（写死）**：判「本机能不能读某 int8 件」第一步 = 打开 header 找 **`comfy_quant` 张量 / `_quantization_metadata`**；`dtype == I8` 与 README 公式**都不是判据**。
+  - 若要兼容，最小改动是在 `declared_format_()` 加「`__metadata__.quantizer` 含 int8 且每层 scale 形状 `[out]` ⇒ `int8_tensorwise`」的回退推断——**自述可信度低，不建议直接做**。
+- **★★ K582 仓在 ≠ 件在**：同作者 `Janishar/MiniMax-H3-int8` 同时刻创建但 `siblings` 只有 `.gitattributes`。⇒ 数 `.safetensors`。
+- **★★ K583 ReFrame 修补 LoRA 能绑不能用**：`VoidEclipseAI/MiniMax-H3-ReFrame-VideoInpainting-LoRA` / `ReFrameVideo-H3-LoRA-v1.safetensors`，**596,446,800 B（`x-linked-size`）** / 600 张量；键名 kohya 扁平拼写 `lora_unet_blocks_{0..49}_attn_{qkv,out}_proj` + `mlp_fc{1,2}`（50×4 = 200）；down `[32,K]` / up `[N,32]` / alpha F32 标量，**8/8 实读 alpha = 32.0，rank 全 32 ⇒ mul ≡ 1.0**。本机 `runtime-lora.cc:113-125` 的 `kKohyaPrefix`/`kohya_name()` 注释例子与这些键**逐字相同** ⇒ 可绑定。但本机 `grep -rln inpaint repo/vpipe` = **0**（无 denoise mask / mask latent 入参）⇒ 训练侧依赖 ComfyUI inpaint 节点 ⇒ 出不了片。登记 P161（只验绑定）。
+- **★★ K584 LightX2V #1797 `text_encoder_resident_blocks` = 等距索引**：`uniform_resident_indices(num_layers, n)`，须 `block_offload` 开启（否则 `ValueError`），删「Qwen3-VL 至少两层」约束，`close()` 增 `unload_text_encoder()`。本机 = 前缀连续 pinned（`pinned_layers()` / `stream_pin_count`）+ 按字节预约（`set_residency_reserve` / `set_residency_schedule`）⇒ **同一诉求三种切法，不登记缺口**。
+- **★ K585 sd.cpp #2577 的「add」= modified**：166 文件 +2,992/−498，12 个 H3 `.dgl` **全是 `modified`**，只加 `# @input/@output` 标注 + 编号 `%05d.avi` + `video::save` 返回路径；采样结构零改动。⇒ **判上游新增必须读 `files[].status`**。
+- **★ K586 快照（本轮有旧快照，可判）**：ModelScope 31 项 / 26 权重 / 75,804,462,395 B，`(Name,Size)` 全量 diff = **0**；HF 280 文件 / 5,545,429 dl / 7,097 like；vpipe `4dcea1d6` / open 14 / tag `395c86f5`；sd.cpp `9e2415c1`；ComfyUI 6 条全 H3 无关。
+- **★ 通道坑（复现）**：HF 镜像 HEAD 的 `content-length` 是 308 跳转体（1088 B），真实件大小在 **`x-linked-size`**。GitHub `pulls?state=all` 若返回空 list 是真空（本轮），返回 `{"message":...}` 才是限流。
+
+来源：GitHub REST（commits/releases/refs/issues/files）；HF 镜像 `api/models` + `resolve` Range；ModelScope `repo/files`；本机 `fp8.h` / `fp8-layout.{h,cc}` / `runtime-lora.cc` / `minimax-h3-transformer.cc:5702` / `text-encoder.h`。

@@ -20,10 +20,12 @@
 
 ---
 
-## 状态看板（2026-12-08 06:30 更新）
+## 状态看板（2026-12-11 02:30 更新）
 
 | 轮次 | 状态 | 摘要 |
 |---|---|---|
+| **第 72 轮 · 2026-12-11 02:30 夜间知识同步（收尾槽）（★★★ **issue `#60` 由提问者本人 12-10T17:27Z 关闭并确认「resolved in latest release 27」** ⇒ 00:30 槽的「版本落差」判定被实测确认，`open_issues_count` 回到 **14**（K580）；★★★ **HF 首个「无 `comfy_quant` 记录的 int8 H3 件」**：`Janishar/MiniMax-H3-Image-int8`（12 分片 / 33 GB）header 实读 `__metadata__={helm_int8:"1", quantizer:"torch-bf16scale"}` + 每层 `X.weight` **I8 [out,in]** / `X.weight_scale` **F32 [out]**（per-row absmax/127），**I8 权重 32 / BF16 19 / F32 2**，`time_embedder.linear_1/2` 仍 F32；本机 `scan()` 只认 `<layer>.comfy_quant` 与 `_quantization_metadata` ⇒ `format_of("I8")` = **kNone** ⇒ 命中「I8 with a scale beside it」**按名拒绝**（K581）——**门槛是「记录在哪」不是「dtype 是 I8」**；★★ 同族空壳仓 `Janishar/MiniMax-H3-int8` `siblings` 只有 `.gitattributes` ⇒ **仓在 ≠ 件在**（K582）；★★ **ReFrame 视频修补 LoRA**（`VoidEclipseAI/…-VideoInpainting-LoRA`，**596,446,800 B / 600 张量**）键名 **kohya 扁平拼写** `lora_unet_blocks_N_attn_{qkv,out}_proj` + `mlp_fc{1,2}`，**50 块 × 4 模块 = 200 全 rank-32、alpha 实读 8/8 = 32.0 ⇒ mul≡1.0**，本机 `kohya_name()` 逐字认这个拼写 ⇒ **可绑定**，但本机 `grep inpaint` = 0 ⇒ 「能绑不能用」（K583，登记 P161）；★★ LightX2V #1797 加 `text_encoder_resident_blocks`（**等距索引**、须开 block_offload、删「至少两层」约束、close 时 unload），本机只有「前缀连续 pinned + 按字节预约」⇒ **同一诉求不同切法，不登记缺口**（K584）；★ sd.cpp #2577 的 12 个 H3 `.dgl` 模板**全是 `modified`**（只加 `@input/@output` 标注与编号输出，采样结构零改动）⇒ **commit message 的「add」不等于「新增件」**（K585）；★ 快照 **ModelScope 31 项 / 26 权重 / 75,804,462,395 B，`(Name,Size)` 全量 diff = 0，本轮可判零变化**；HF 5,545,429 dl / 7,097 like / 280 文件；vpipe `4dcea1d6` 未再前进 / star 292 / open 14 / release v0.1.130；sd.cpp `9e2415c1`（K586））** | ✅ 完成 | attempt 1 于 02:45:23 被 watchdog 判 240s 无 trace 杀掉，本会话 attempt 2（02:47:55 起）；检索 02:48–03:00（12 min），**0 权重下载 / 0 生成**（2 个件头 79 KB + 8×4 B alpha + 源码/JSON）。**核心判决**：① **量化件的门槛在「记录层」**——`metadata.quantizer` 写得再全也不进本机 `scan()`，只有 `comfy_quant` / `_quantization_metadata` 算数；② **`open_issues_count` 会降**（issue 被提问者自己关闭），「issue 只增不减」的假设作废；③ **commit message 的动词不可信**，`files[].status` 才是新增/修改的判据；④ **仓库存在 ≠ 文件存在**。**未跑实验**。新增 **K580–K586（7 条）/ P161**，`#60` 关闭。详见报告 **18.72b** |
+| **第 72 轮 · 2026-12-11 00:30 夜间知识同步（★★★ **上游「静默」作废：3 天内两条大提交 + release v0.1.130 已发**——`pushed_at` 由 12-05T11:37 前进到 **12-10T10:49Z**，HEAD `bbfa4119`→`395c86f5`（12-07）→**`4dcea1d6`（12-10）**，release 由 v0.1.110 跳到 **v0.1.130**（12-10T09:35Z）⇒ 上一轮「第 9 日静默 / 落后 38 天」当日失效（K570）；★★★ **`keyframes_with_references` 打破本仓自己的「参考与锚帧互斥」铁律**——新键默认 off，`[text\|reference blocks\|anchors\|guide video\|guide audio\|target audio\|target video]`，旧文档两处「no slot / mutually exclusive」全改成「by default」⇒ **「布局里没有 X」只等于「不能原地支持 X」**（K571）；★★★ 该布局**两个分区都没训过**，上游给三级实测：**末帧 28.0 dB 成立 / guide 接缝 25–26 dB（比「尾部当参考视频」好 2 dB、画幅 1.000、省 15% 时间）/ 只有首帧时 12 dB（无参考 30 dB）= 保主体不保场景**（K572）；★★ **`minimax-h3-parts/1`** 三键 `text_encoder_dir`/`video_vae_dir`/`audio_vae_dir`：设了绝不回退 root、找不到**加载期硬失败**、`text_encoder_dir` 优先于 `encoder_dir`（K573）；★★ **`audio_sigmas` 让音频第一次有独立网格**：点数须与视频相同、必须恰好落到 0、起点不得低于 1，优先级 `scheduler-select` > model config > 模型默认，feature `sigmas-as-run/1`；本机只有输出侧 `StepReport`、**无输入入口**（K574）；★★★ **DWD UltraFrame**（2.55 GiB / 524 张量）refine 用 pixel head 直出、**VAE 解码器全程不加载**，二段 draft→LMS→refine，`two_stage_mode` fast(2+1)/cinema(3+1)/draft(1+1)，**shift 12/6**（音频不是 3）（K575）；★★ 同件「混拼写/因子存 int8 或 NVFP4」**按名拒绝**、`lora_scale` 必须 1.0（K576）；★★★ **`#60` 有确定答案：版本落差**——`ane_int8` 在 v0.1.110 的 `generate-video-stage.cc` **计数 0**、`ane_stageable_()` 硬拒 `kI8`/`kW4A8`（日志原文逐字命中），`4dcea1d6` 已放行 ⇒ 升级到 ≥v0.1.130 才有 `ane_int8`（M4 Pro 1.65×@rel-L2 0.0048）（K577）；★ sd.cpp #2558 Sol-Attn+INT8 / #2559 LoRA 改名 `merge`/`forward`（K578）；★ ModelScope 31 项 / 75,804,462,395 B（**比上轮 +27,681 B，无旧快照故拒判零变化**）；HF 5,545,429 dl / 7,091 like / 280 文件（`lastModified 11-24` 不变）（K579））** | ✅ 完成 | attempt 1 于 00:45:31 **被 watchdog 判 240s 无 trace 杀掉**，本会话为 attempt 2（00:48 起）；检索 00:48–01:05（17 min），**0 权重下载 / 0 生成 / 0 帧解码**（只读 ≈2.9 MB 文本）。**核心判决**：① **release 的 `published_at` ≠ 它包含哪些提交**（`v0.1.130` tag 指 `395c86f5`，不含 12-10 的 `4dcea1d6`）⇒ 引能力必注 commit；② **「布局没槽位」是「不能原地支持」，不是「不能支持」**——参考块后插锚帧行即可；③ **同一个「音频 shift」不存在全局正确值**（Fusion 3 / UltraFrame 6，跟 adapter release 走）；④ **`issue #60` 是版本落差不是 bug**，且**日志原文可逐字定位到源码行**。**未跑实验**。新增 **K570–K579（10 条）/ P158 / P159**，P44 仍未跑。详见报告 **18.72** |
 | **第 71 轮 · 2026-12-08 06:30 夜间知识同步（★★★ **P157 结案：本机对 comfyui 件「不需要任何名字重映射」**——`runtime-lora.cc:95` 的 `kPrefixes = {"", "diffusion_model.", "transformer."}` 是**逐前缀剥离后按模型自身模块名查找**，`diffusion_model.blocks.0.attn.qkv_proj` 剥前缀即逐字命中 plain 分支；`remap_ai_toolkit_module` 只服务 diffusers 分解件、不覆盖也不需要覆盖 `qkv_proj/out_proj/fc1/fc2`（K563）；★★★ **P44 选件修正（K561 → K564）**：本机源码 `metal-minimax-h3-transformer.cc:4735-4756` 明写 comfyui 件是「**published** fusion，只为一个 qkv column grouping 构建，在另一家 publisher 权重上**静默错**」，diffusers 原件在**本机自建 fusion** 下「两个 publisher 的权重都能跑」且 1.38 GB < 1.96 GB、banded 后零从不构建 ⇒ **选件改为 `_lite_r32`（665 MB）**；★★ **`qkv_proj` alpha 96.0 与 rank 96 同步 ×3**，metadata `output_alpha_counts {"32.0":207,"96.0":52}` 与实读逐项相等 ⇒ `mul` 仍 1.0（K565）；★★ **FP32 保真白名单首次获社区独立印证**（LightX2V #1783：`proj_in`/`audio_proj_in`/`time_embedder.linear_1,2`/`proj_out`/`audio_proj_out` 六件 **Default-ForceFp32**），本机同六件走 host f32 但**无 `ForceFp32` 宏**（K566）；★ #1783 另带 `cpu_offload_block_contiguous`（多卡 Ulysses 须关）与 8 卡 `seq_p_size`（K567）；★ HF 出现 sd.cpp 三件捆绑，DiT **10.63 GiB** / TE **14.05 GiB** 必须 CPU 侧（K568）；★ **ComfyUI 仓已迁移：`search/issues?q=repo:` 直接 422、`/repos/.../issues` 301，须用 `repositories/589831718`**（K569）；★ 上游 **第 9 日静默**（`bbfa4119`、release=38 天、issue 14、star 289）；ModelScope **第 19 日零变化**（diff=0）；HF 5,552,572 dl / 280 文件不变；sd.cpp 仍 `682da3a5`）** | ✅ 完成 | 检索 06:30–06:45（15 min），**0 权重全量下载**（1 个件头 91,696 B + 8 个 alpha 标量 32 B）。**核心判决**：① 判「要不要写重映射」要看**本机绑定分支**，不看社区元数据自述；② 同一族两件走两条绑定路径（diffusers 本机 fuse vs plain B 原样），**分叉点是第一个 attention 模块名**；③ fused qkv 的 alpha 必须**连 rank 一起读**，单读会反 ×3；④ 仓改名后 search API 的 repo 限定失效，422 ≠ 没有 issue。**未跑实验**。新增 **K563–K569**，P157 关闭，P44 选件定案为 diffusers 原版 `_lite_r32`。详见报告 **18.71** |
 | **第 70 轮 · 2026-12-08 04:30 夜间知识同步（★★★ **P156 结案：full 8 步件 363 个逐模块 `.alpha` 是 BF16 随机噪声**（≈[−0.020,+0.018]，不是 320）⇒ K558 的「10× 冲突」怀疑**方向错误**，真实差是 `alpha/rank ≈ 3e-5~4e-4` vs metadata `320/320=1` = **10⁴ 量级**，**raw full 件喂本机 = 空转**（K560）；★★★ **`*_comfyui` 镜像是「两套 alpha 约定的规范化器」**——metadata 自述 `alpha_policy: per-module alpha tensors take precedence over CLI default`，259 个 F32 `.alpha` 与 rank **逐一相等**（320×156/960×52/32×51；lite 32×207/96×52）⇒ 任何口径都得 mul=1.0，**P44 选件定案为 comfyui 镜像件**（K561）；★★ **同一 `diffusion_model.*` 前缀在 4 个仓指向 3 个不同 Transformer**，Larryvrh 仓 `pushed_at=2026-08-14` 全程无 12 月动作 ⇒ 二手 watch 帖的「v1.2.3 新条目」是缓存分支状态（K562）；★ LightX2V #1791 4D `[B,F,1,C]` scale/shift 广播越界——与本机无关，但属 AdaLN 调制同族常驻坑；★ 上游 **第 8 日静默**（`bbfa4119`、release=37 天、issue 14）；ModelScope **第 18 日零变化**（diff=0）；HF 5,552,572 dl / 280 文件不变；sd.cpp 仍 `682da3a5`）** | ✅ 完成 | 检索 04:30–05:00（30 min），**0 权重全量下载**（8 件 Range 头 + 312 段 alpha Range）。**核心判决**：① 判「两源冲突」必须**两源都实读**；② 两套 alpha 约定用「镜像件规范化」比在 raw 件上赌 metadata 安全；③ 判仓是否有动作看 `pushed_at`，不看 commit author date。**未跑实验**。新增 **K560–K562**，P156 结案，登记 **P157**。详见报告 **18.70** |
 | **第 69 轮 · 2026-12-08 02:30 夜间知识同步（★★★ **Turbo Fusion 件头实读：`video_shift`/`audio_shift`/步数/sigma 根本不在件里**——1089 键里 0 命中，只在 README ⇒ **P44 前置② 定案为「手改」**，K546 的「读件头自动跟随」作废、K169 的「必须手改 shift 12」恢复（K556）；★★★ **Fusion 是纯 LoRA 件**：1089 = 363 模块 ×（A,B,alpha），50×`transformer_blocks.{i}` + `token_refiner` 36 + `norm_out` 3，**非 LoRA 张量 = 0**；`adaln_proj.linear` 以 **rank-32 A/B 对**出现 ⇒ 与 K534「DWD 整张量覆盖」、K213「`diff_b` 只写 bias 半区」构成**同一 AdaLN 名的三种改法**（K557）；★★ **alpha 语义按档分开判**：lite_r32 **363 个 alpha 全 32.0、rank 全 32 ⇒ mul≡1.0**（加固 K212）；full 8 步 **全 BF16 / metadata `alpha=320` / A 因子 rank 320(311) + 32(52) 两档**，逐模块 `.alpha` 落在 300 KB 读窗外**未能实读** ⇒ full 档是否 10× 冲突待 P156（K558）；★ **4/8 步 lite 两件键集与 shape/dtype 零差异、前 60 个 alpha 值全等、offset 对齐，仅 metadata source/recipe/谱能量（0.98409 vs 0.97796）不同** ⇒「同构 ≠ 同件」再添一例（K559）；★ 上游 **第 7 日静默**（`bbfa4119` / `pushed_at 12-05T11:37` / **release v0.1.110 = 37 天** / issue 14）；★ ModelScope **第 17 日零变化**（31 项 / 权重 26 / 75,804,462,395 B）；★ HF 官方 `lastModified 11-24` / **5,552,572 dl** / 280 文件；★ sd.cpp 新提交 **`682da3a5`**（12-07T18:26，CUDA INT8 attention + 统一注意力选择 #2547）**H3 面无关**）** | ✅ 完成 | 检索 02:30–02:47（17 min），**0 权重下载**（两件 Range 头 ≈1.5 MB）。**核心判决**：①「先读件头再决定」必须先确认**字段真的存在**；② 判 AdaLN 改法看**张量形态**（二维整张量 / 低秩因子 / `diff_b`）；③ alpha 语义**不能跨 full/lite 档平移**。**未跑实验**。新增 **K556–K559**，登记 **P156**。详见报告 **18.69** |
@@ -93,6 +95,20 @@
 | **第 9 轮 · 2026-11-19 20:55 夜间知识同步** | ✅ **完成（SLA 生态发现 + vpipe 适配缺口确认 + 上游静默期确认）** | 检索 8 源。**增量**：① 发现 SLA (Sparse-Linear Attention) 4步 768p 路线；② 确认 vpipe 暂无 SLA 算子；③ SiliconFlow API 确认忽略 negative_prompt。**实验**：无。详见报告第 **18.9** 节 |
 | **第 8 轮 · 2026-11-18 23:50 夜间知识同步** | ✅ **完成（vpipe 支持 DiT 分布式运行 + H3 索引修复 + PDD 规约固化）** | 检索 5 源。**增量**：① vpipe 支持多 Mac 拆分 DiT 推理；② 修复 150k+ 行长序列索引溢出；③ PDD 采样器必须固定 euler/CFG 1.0；④ lightx2v 768p 官方 shift 修正为 6.0/3.0。**实验**：无。详见报告第 **18.8** 节 |
 | **第 6 轮 · 2026-11-18 12:56 夜间知识同步（P22 判决，原误标为第 8 轮 23:50，2026-11-27 校正）** | ✅ **完成（★★★ P22 判决：FlashVSR 原生 Metal 4× 超分真机跑通 + 「它是细节生成器，不是保真放大器」）** | 检索 **18 类源**（GitHub API × 5：commits/releases/**issues+PR**/**branches**/**owner 全部仓库** + ModelScope API × 2 + **本地源码 × 5**：`flashvsr-model-config-stage.cc` / `flashvsr-src-encoder-stage.cc` / `flashvsr-family.h` / `model-registry.cc` / `flashvsr-src-encoder` + 上游官方文档 × 2（`platform.minimax.io` 模型页 + self-host 指南）+ SiliconFlow 公告 + 社区 × 10）。**上游仍零增量**（HEAD `4dc36b7` / release v0.1.110 / 31 issue / **0 PR** / **1 branch** / #55 开放 30 天 0 评论）；ModelScope `lightx2v/Minimax-h3-Turbo` 仍 31 文件 / 26 safetensors。**★ 四个关键增量**：① **★ P22 判决（见下）**；② **★ MiniMax H3 Max = fal.ai 托管、权重未开源**（官方模型页 + 3 源印证）→ 「生态有」但只有托管形态；③ **★ SiliconFlow 2026-11-10 上线 MiniMax-H3 官方 API**（`duration` 5–15 s / `resolution` 480p|768p / `images` 用 `role`），且 **`negative_prompt` / `image_size` 传入不报错但被忽略** → **跨生态印证「静默失效」是通病，不是 vpipe 专利**；④ **★ 官方 self-host 指南明写 H3 部署基线「excludes H3-Context-IR and the complete 2K Workflow」** → **第 1 轮「2K 未开源」是官方口径，不是本实验室的悲观**。**实验（P22 · FlashVSR v1.1，25 帧 / 1280×768 / 45.5 s）**：**★ 本实验室第一次真机跑通上游自带原生 Metal 视频超分**（拖了 3 轮，本轮磁盘回升到 32 GiB 才解锁）。**★ 三条量化判决**：**① 它确实生成了插值给不出的细节**（纹理量 13.00 → 163.80 = **12.6×** / +1160%，且纹理/噪点比 153.7 **高于**真值 144.3 → 是结构化毛发纹理不是噪点）；**② 但它不是「还原」而是「编造」**（对原始 768p 的 SSIM **比纯插值低 0.0506**、PSNR **低 4.05 dB**；真值纹理量的 **1.76×** 就是编造量）；**③ 代价是时序不稳**（frame diff **+37.4%**，HF jitter 0.3066→0.3410，**比真值本身还高 6.1%**）。**★ 复现性判决**：`framemd5` **不同**（不逐位相同）但**指标漂移 ≈ 0**（+0.02%/0.00%/+0.01%/−0.00%）—— 原因：**flashvsr 家族的 sampler/scheduler/negative 全部惰性** → **`autotune` 无可调对象、日志无回显** → **修订第 3 轮 11.1 的适用范围**。**★ LFM3-VL 复核**：Q1场景 ✅ / Q2 纹理粗判 **❌ 说反了**（已知缺陷 ② 再现）/ Q3 1:1 判读 ✅ **正确指出「原图里没有的、像 AI 编造的纹理」** / Q4 运动漏检。详见报告第 **18.6** 节 |
+
+### 待验证登记（第 72 轮收尾槽 · 2026-12-11 02:30 更新）
+
+| 任务 | 优先级 | 前置 | 说明 |
+|---|---|---|---|
+| **P161 ★★ ReFrame 修补 LoRA 只跑绑定（新，零生成 ≈15 min）** | 低（先证「可绑定」，不求出片） | 596 MB `ReFrameVideo-H3-LoRA-v1.safetensors`；磁盘 ≥15 GiB（当前 49 GiB，紧） | **K583**：kohya 扁平拼写 `lora_unet_blocks_{0..49}_attn_{qkv,out}_proj` + `mlp_fc{1,2}`，200 模块全 **rank 32 / alpha 32.0 ⇒ mul≡1.0**（8/8 实读）。**判据**：日志 `bound N modules` 应为 200（≤200 即列出未命中项）；本机 `grep -rln inpaint repo/vpipe` = **0** ⇒ **不跑出片、不建 pipeline**，只验绑定 |
+
+### 待验证登记（第 72 轮 · 2026-12-11 00:30 更新）
+
+| 任务 | 优先级 | 前置 | 说明 |
+|---|---|---|---|
+| **P158 ★★★ `keyframes_with_references` 三入口复现（新，需选件 + 磁盘）** | **高（本机整条能力缺失，非参数缺口）** | 本机 `grep keyframes_with_references` = **0**；需 ref2va pipeline + 一张参考图 + 一段 22 帧 guide（guide 需先有上一段 clip） | **K571/K572**：新键默认 off，feature `minimax-h3-keyframes-with-references/1`，布局 `[text\|reference blocks\|anchors\|guide video\|guide audio\|target audio\|target video]`。上游三级实测（M5 Max）：**末帧 28.0 dB 成立 / guide 接缝 25–26 dB、光流 0.2–0.3 px、画幅 1.000、比「尾部当参考视频」省 15% / 只有首帧时 12 dB（无参考 30 dB）**。**判据**：按槽位分别出数，**不可把末帧结论推广到首帧** |
+| **P159 ★★ 本机 `audio_sigmas` 输入缺失对账（新，零下载 ≈10 min）** | 中（`audio_sigmas` 只能报不能设） | 无（读本机 `minimax-h3-model-config-stage.cc` 键表 + `minimax-h3-denoise.h/.cc`） | **K574**：本机 `audio_sigmas` 仅 `StepReport`（`denoise.cc:992` 赋值、`.h:121` 成员），**无 config 入口**；上游新键要求「点数 == 视频点数、必须以 0 结尾、起点不得低于 1」，优先级 `scheduler-select` > model config > 模型默认，feature `sigmas-as-run/1`。**判据**：数出本机缺的入口点数量（预计 3 处：键表 / config 结构 / denoise 入参） |
+| **P160 ★★ `minimax-h3-parts/1` 三键的「不回退」语义对齐（新，零下载 ≈15 min）** | 中（P141 同族设计原则） | 无 | **K573**：`text_encoder_dir`/`video_vae_dir`/`audio_vae_dir` 设了非空 ⇒ **只用那里**，root 副本不加载不计入；找不到 ⇒ **加载期硬失败并点名键与路径**；`text_encoder_dir` 优先于 `encoder_dir`；P-H3-Image 三键全不读、MiniMax-H3-Image 只读 text。**判据**：本机 `grep text_encoder_dir` = 0，需评估「硬失败 vs 回退」哪一种更符合本机 P141 的「找不到必须响亮」 |
 
 ### 待验证登记（第 61 轮 · 2026-12-04 06:30 更新）
 
@@ -1563,6 +1579,53 @@
 | **K86** | ★★ **i8_gemm 的 I/O 隐身效应**：M5 上投影层加速 1.46x，但端到端不显示（55s vs 56s），因 33GB 权重流播受限于磁盘/内存吞吐。 | `vpipe-sensenova-u1.5` | 2026-11-20 | ✅ **印证 §18.14**：纯算力优化在 24GB 机器上的边际收益有限。 |
 | **K87** | ★★ **Ming-Image 透明通道契约**：该插件通过 prompt 固定前缀（如 `RGBA, 4-channel`）触发 VAE 4 通道逻辑。 | `vpipe-ming-image` | 2026-11-20 | **新增能力**：为实验室开启「设计类/透明背景」生成路径。 |
 | **K88** | ★ **Issue #55 零回复确认**：开放 32 天，依然无官方人员介入。 | GitHub Issues | 2026-11-20 | ✅ **确认**：实验室自建的 σ 网格公式与 `dmd` 判决是目前唯一的定量依据。 |
+
+## 每日知识增量（2026-12-11 02:30 · 第 72 轮收尾槽）
+
+> 本节由夜间自动任务累积写入（**只追加**）。完整版见 `vpipe-daily-knowledge.md` 第 72 轮（02:30 段）；主报告对应第 **18.72b.1–18.72b.6** 节。检索 02:48–03:00（约 12 min）。**0 权重全量下载 / 0 生成 / 权重目录 0 写入**（2 个 safetensors 头 79 KB + 8 个 4 B alpha 切片 + 源码/JSON 阅读）。
+
+### 本轮三条主线
+
+1. **`issue #60` 由提问者自己关闭**（12-10T17:27Z，「resolved in latest release 27」）⇒ 00:30 槽的「版本落差」判定被实测确认，**open_issues 回到 14**（K580）。
+2. **「无记录的 int8 件」成为新门槛维度**：`Janishar/MiniMax-H3-Image-int8` 的 `__metadata__` 与 README 都把编码写得很全，但本机 `scan()` 只认 `comfy_quant` / `_quantization_metadata` ⇒ `format_of("I8")=kNone` ⇒ **按名拒绝**（K581）。
+3. **ReFrame 修补 LoRA 是「能绑不能用」的典型**：kohya 拼写 200 模块 × rank-32 × alpha 32.0 全对，本机 `inpaint` 零命中（K583 → P161）。
+
+### 逐条新增知识
+
+| # | 知识 | 来源 | 日期 | 对既有结论的影响 |
+|---|---|---|---|---|
+| **K580** | ★★★ `#60` 被提问者本人关闭（「resolved in latest release 27」），open_issues 15→**14** | `issues?state=all` + `/comments` | 2026-12-11 | 「版本落差」判定获确认；**「issue 只增不减」假设作废** |
+| **K581** | ★★★ 无 `comfy_quant` 记录的 I8 件（helm_int8 / torch-bf16scale / 每层 per-row F32 scale）在本机 `scan()` 按名拒绝 | HF header 实读 + 本机 `fp8-layout.cc:315/415` | 2026-12-10 | **门槛 = 记录层，不是 dtype**；判件第一步查 `comfy_quant` |
+| **K582** | ★★ 同作者 `MiniMax-H3-int8` 只有 `.gitattributes` ⇒ **仓在 ≠ 件在** | `siblings` | 2026-12-10 | 数 `.safetensors` 而非数仓 |
+| **K583** | ★★ ReFrame LoRA：596 MB / 600 张量 / 50 块 × 4 模块 / rank 32 / alpha 32.0 ⇒ mul≡1.0；kohya 拼写本机认 | header + 8 alpha 切片 | 2026-12-10 | **能绑 ≠ 能用**（本机无 inpaint）；登记 P161 |
+| **K584** | ★★ LightX2V #1797 `text_encoder_resident_blocks` = **等距索引**；本机是「前缀连续 pinned + 按字节预约」 | PR diff | 2026-12-10 | 同诉求不同切法，不登记缺口 |
+| **K585** | ★ sd.cpp #2577 的 12 个 H3 `.dgl` **全 modified**（只加 `@input/@output` 标注） | `files[].status` | 2026-12-10 | **commit message 动词不可信** |
+| **K586** | ★ 快照：ModelScope diff=**0**（可判零变化）；HF 5,545,429 dl / 7,097 like；vpipe `4dcea1d6` 未前进 / open 14 | 三处 API | 2026-12-11 | 72→73 有可 diff 基线 |
+
+## 每日知识增量（2026-12-11 00:30 · 第 72 轮）
+
+> 本节由夜间自动任务累积写入（**只追加**）。完整版见 `vpipe-daily-knowledge.md` 第 72 轮；主报告对应第 **18.72.1–18.72.6** 节。检索 00:48–01:05（约 17 min）。**0 权重全量下载 / 0 生成 / 权重目录 0 写入**（只读 ≈2.9 MB 文本：3 份 H3 文档 + 4 份 `transformer.cc` + 3 版 `generate-video-stage.cc` + 2 版 `plugin-abi.h` + DWD README）。
+
+### 本轮三条主线
+
+1. **「上游静默」当日作废**：`pushed_at` 12-05→**12-10**，HEAD 两级跳（`395c86f5` 12-07 → **`4dcea1d6` 12-10**），release v0.1.110 → **v0.1.130**。但 **v0.1.130 的 tag 指向 `395c86f5`，不含 12-10 那级**（K570）。
+2. **三条能力缺口暴露在本机**：`keyframes_with_references`（参考与锚帧不再互斥）、`minimax-h3-parts/1`（分件目录）、`audio_sigmas`（音频独立网格）——本机 grep 全 0（K571/K573/K574）。
+3. **issue `#60` 有确定答案**：`ane_int8` 在 v0.1.110 不存在、且 `ane_stageable_()` 硬拒 `kI8`/`kW4A8`，日志原文可逐字定位到源码行 ⇒ **版本落差，不是 bug**（K577）。
+
+### 逐条新增知识
+
+| # | 知识 | 来源 | 日期 | 对既有结论的影响 |
+|---|---|---|---|---|
+| **K570** | ★★★ 上游两级提交 + release v0.1.130；**tag 指 `395c86f5`，不含 12-10** | GitHub commits/releases/refs | 2026-12-11 | 「上游静默」「release 落后 38 天」作废；引能力必注 commit |
+| **K571** | ★★★ `keyframes_with_references` 打破「参考×锚帧互斥」；布局改为参考块后插锚帧行 | `docs/MINIMAX-H3.md` diff | 2026-12-07 | **「没槽位」= 不能原地支持，不是不能支持** |
+| **K572** | ★★★ 该布局两分区都没训过：末帧 28.0 dB / guide 25–26 dB / 首帧仅 12 dB | 同上新节 | 2026-12-07 | 按槽位分别定量，**不可外推**；登记 P158 |
+| **K573** | ★★ `minimax-h3-parts/1` 三键：设了就只用那里、找不到加载期硬失败 | diff + `plugin-abi.h` | 2026-12-07 | 与 P141「找不到必须响亮」同向；P160 |
+| **K574** | ★★ `audio_sigmas` 音频独立网格：同点数、必落 0、起点≥1；feature `sigmas-as-run/1` | diff + `sigmas-as-run.h` | 2026-12-07 | 本机只有输出无输入；P159 |
+| **K575** | ★★★ DWD UltraFrame 2.55 GiB/524 张量，refine 用 pixel head 直出、**VAE 不加载**；fast/cinema/draft = 2+1/3+1/1+1；**shift 12/6** | HF README + 文档新节 | 2026-12-10 | DWD 整条链上游已做完；**音频 shift 无全局值** |
+| **K576** | ★★ 混拼写 / 因子存 int8 或 NVFP4 ⇒ **按名拒绝**；`lora_scale` 必 1.0 | 同上 | 2026-12-10 | 加固 P44 选件纪律 |
+| **K577** | ★★★ `#60` = 版本落差：`ane_int8` 在 v0.1.110 计数 0、`ane_stageable_()` 硬拒 `kI8`/`kW4A8`（日志逐字命中），`4dcea1d6` 已放行；M4 Pro 1.65×@0.0048 | 两版源码 + 文档 | 2026-12-11 | issue 可答；升级到 ≥v0.1.130 |
+| **K578** | ★ sd.cpp #2558 Sol-Attn+INT8、#2559 LoRA 改名 `merge`/`forward` | PR | 2026-12-09 | 术语对照（published vs forward） |
+| **K579** | ★ ModelScope 31 项 / **75,804,462,395 B**（比上轮 +27,681 B，无旧快照故拒判零变化）；HF 5,545,429 dl / 7,091 like | API | 2026-12-11 | 快照纪律正向收益 |
 
 ## 每日知识增量（2026-12-08 04:30 · 第 70 轮）
 
