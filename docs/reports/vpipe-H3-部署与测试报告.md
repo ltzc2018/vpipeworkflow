@@ -10027,3 +10027,70 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **★★ 坑③「sync 日志存在 ≠ sync 成功」**（复现）：00:30 槽的 `logs/nightly-sync-r72.log` 只有 122 B，止于 `git pull --ff-only ...`，**没有 commit/push 行**；而 runner 的判定是 `sync_log=有`。⇒ 「日志文件存在」只是必要条件；**必须看到 `push` 或 `HEAD` 行才算完成**。这是 `feedback_round-state-authority` 的又一次命中（自述闭环 ≠ state 推进）。
 - **★ 坑④「`content-length` 不是件大小」**：HF 镜像 HEAD 返回 `content-length: 1088`（308 跳转体），真实大小在 **`x-linked-size`**（596,446,800）。⇒ 判件大小只认 `x-linked-size`，或 `resolve` 的 `Range` 读 `content-range`。
 - **结论**：本槽最大收获是**给「int8 能不能读」补上了缺失的一维——记录层**。此前 K403/K577 已把「能力判定要从外到内、先看外层记录」讲清楚，本轮把它推到量化件：**同一个 `dtype == I8`，带 `comfy_quant` 就进 `resolve` 的 kI8 分支，不带就落到「I8 with a scale — not an encoding this build reads」**。第二个收获是**「上游动作」的判定要读 `files[].status`**——同一份 PR 里「add」与「modified」可以指同一件事。
+
+---
+
+### 18.73 2026-12-11 04:30 —— 第 73 轮：★★★ **上游把 DWD UltraFrame 做成「两级接线」**（K552 的「本机缺」仍是事实、但「上游没人做」被推翻）；★★★ 件头 524 张量**零 alpha** ⇒ `lora_scale`=1.0 是「默认值」不是「约定」；★★ `reference_image_upscale` 把参考图短边变成可配语义
+
+#### 18.73.1 检索范围
+
+| 源 | 方式 | 结果 |
+|---|---|---|
+| `tgo-app-dev/vpipe` | REST `commits?per_page=8` / `releases?per_page=5` / `git/refs/tags/v0.1.130` / `issues?state=open&per_page=100` / `commits/4dcea1d6`（151 文件 +48,519/−635） | HEAD **`4dcea1d6`**（12-10T10:03，`pushed_at` 12-10T10:49Z）；star 293；open issue **14** / open PR **0**；release 仍 v0.1.130 → tag 解出 **`395c86f5`**（12-07，**不含 12-10 提交**） |
+| 文档 `docs/MINIMAX-H3.md` | `contents?ref=395c86f5`（278,909 B）与 `?ref=4dcea1d6`（294,606 B）全文，新节 13,167 B | **`two_stage_mode` / `UltraFrame` / `init_audio_latent` / `schedule_step0` / `refine_audio` / `dense_blocks` 在两版中：旧版全 0、新版全 >0** ⇒ 本节是 12-10 新增，不是旧词复用 |
+| HF `Relic-Studios/DWD-UltraFrame` | 镜像 `api/models`（29 文件）+ `README.md`（19,403 B）+ `resolve` **Range 0-200000**（header 56,560 B）+ **72 B `comfy_quant`** | AGPL-3.0 / 2.55 GiB / 524 张量 / lastModified 12-08T18:26Z |
+| HF `Comfy-Org/MiniMax-H3` | 镜像 `api/models` | 41 文件，含 `ref2va`/`fl2va` × `pruned`/非 × `bf16`/`fp8_scaled`/`int8_convrot`/`w6a8` **8 个基座件** |
+| HF `MiniMaxAI/MiniMax-H3` | 镜像 `api/models` | 280 文件 / 5,545,429 dl / **7,107 like**（+10） |
+| ModelScope `lightx2v/Minimax-h3-Turbo` | `repo/files?Revision=master` | 31 项 / 75,804,462,395 B；与 02:30 槽快照 `(Name,Size)` **全量 diff = 0** |
+| sd.cpp | `commits?per_page=8` + `commits/5c530561` | 最新 `9e2415c1`（12-10T18:46）；**#2558** Sol-Attn+INT8、#2559 LoRA 改名 `merge`/`forward` |
+| ComfyUI / LightX2V | commits API | ComfyUI 12-10 六条**全 H3 无关**；LightX2V 12-10 五条**H3 仅 #1797**（02:30 槽已记） |
+| 本机 | `repo/vpipe`（`d72c22f`，11-20）grep + `vpipe --version` | 二进制 `0.1 (9db5dd7*)`（**11-01**，比 clone 还旧）；`two_stage_mode`/`ultraframe_contract`/`init_audio_latent`/`dwd_pixel_refiner`/`reference_image_upscale`/`VPIPE_H3_FVAE_BIAS_PASS` **全 = 0** |
+
+**不可达**：`huggingface.co` 直连本轮全程 **000**（无一次成功），全部改走 `hf-mirror.com`；YouTube / Reddit 未试。
+
+#### 18.73.2 新增知识
+
+| # | 知识 | 级别 |
+|---|---|---|
+| **K587** | **上游已把 DWD UltraFrame 做成两级接线**：`two_stage_mode`（`fast` 2+1 / `cinema` 3+1 / `draft` 1+1，**步数与网格由 mode 决定，`generate-video.steps` 不读**）；两张同型 `generate-video` **靠 `init_latent` 有无接线区分草稿/精修**，音轨走 `init_audio_latent`（iport 14）；`DenoiseRequest` 新增 `refine_audio`（音轨按 `refine_sigmas` 映射**步进**而非 hold，对应 `SamplingContract::split`）与 `schedule_step0`/`schedule_steps`（两段按**一条调度**编号，否则 `sol_dense_steps:1` 会落在精修的唯一步上而不是草稿第一步）；`ultraframe_grid` 用 `torch.linspace(max, max*fss/(N-1+fss), N)` 在 float32 上复算 ATen；适配器靠件头 **`pih3_perfected` + DX `policy_config`** 识别（manifest 不声明）；另有 **1,805 行**单元测试 `tests/unit-tests/dwd-ultraframe.cc` | ★★★ |
+| **K588** | **件头 524 张量零 alpha**：LoRA 因子 `blocks.N.{attn.out_proj,mlp.fc1,mlp.fc2}.lora_{A,B}.weight` × **46 块 × 3 模块 = 276**（无 alpha）；`blocks.0..49.adaln_proj.linear.{weight,bias}` = 102（AdaLN 覆盖）；`blocks.46..49` 各 **I8 投影 + F32 `weight_scale` + U8 `comfy_quant` 72 B** = 12+12+12；`final_layer` 5、`dwd_norm_out` 2、`dwd_pixel_refiner` 105（8×2048 宽 block、`feature_expand` 5376→8192、`register_tokens [1,4,2048]`、`proj_out` 3072、`first_frame_proj_out` 768）。**全 F16，唯一 I8 是 46–49 块投影**。`comfy_quant` 实读 `{"format":"int8_tensorwise","convrot":true,"convrot_groupsize":256}` | ★★★ |
+| **K589** | **`reference_image_upscale`（H3 参考图短边两种语义）**：`resolve_reference_image_size()` / `normalize_image_reference()` 末参 `bool upscale = true`；**false ⇒ 短边是「上限」**，不足则保持原尺寸（按 `multiple` 取整）= ComfyUI `MiniMaxH3ReferenceToVideo` 的 `min(1, 2048/short_edge)`；顺手给参考编码器加 perf-flops 三段计数（vision / video_vae / audio_vae 取 before/after `flushed()`） | ★★ |
+| **K590** | **fast-VAE 的 bias 合进 MMA epilogue（数值修正）**：新增 `dense_gemm_mma_t_n128_bias_f16` / `_n128x256_bias_f16`；原路是「乘完先把积舍入到 bf16、再单独一趟加 bias」，新路一次舍入；`VPIPE_H3_FVAE_BIAS_PASS=1` 是 A/B 开关。**量化：DWD head 的 bf16-vs-fp32 距离 1.39×（steel 0.98–1.05×）** ⇒ 这是 pixel head 特有（误差不过 VAE） | ★★ |
+| **K591** | **sd.cpp 的 Sol-Attn 是同名不同核**：`--attn-type diffusion=sol` / DGL `attn_type="sol"`；CUDA 需 patch 的 GGML + 12.0+ + SM≥8.0；**「Selected blocks, including the packed conditioning prefix, use token-level INT8 attention」**、**「Output can differ from FlashAttention with the same seed」**、显存不足回退 **tiled FlashAttention**。CUDA 侧 `sol_attention.cu` +132 −89；本机是 Metal 侧 `sage_quant.metal` +128 + 自家 routing | ★★ |
+| **K592** | **快照**：vpipe `4dcea1d6` 无新提交 / star 293 / open issue 14 / open PR 0 / v0.1.130→`395c86f5`；ModelScope 31 项 75,804,462,395 B **diff=0**；HF 官方 5,545,429 dl / 7,107 like；sd.cpp `9e2415c1`；ComfyUI 六条 H3 无关 | ★ |
+| **K593** | **文档里的 repo-id ≠ 真仓（通路坑）**：`Comfy-Org/MiniMax-H3-Ref2VA-pruned-int8-convrot` 是**简写**，真身在 `Comfy-Org/MiniMax-H3` 的 `diffusion_models/` 下；`Alissonerdx/Minimax-H3-ComfyUI-lms-upscaler` 镜像 **401 `Invalid username or password`**（私有/已删），README 与 tree 均不可读 ⇒ 「伴生件在不在」必须回落到 `siblings` 文件表 | ★ |
+
+#### 18.73.3 印证与冲突
+
+**印证**
+
+1. **K575 → K587**：02:30（实为 00:30）槽从 README + 文档新节判「上游已做完」，本轮读到源码层接线细节（`schedule_step0` 的动机、`refine_audio` 与 `split` 的关系、`ultraframe_grid` 的 float32 linspace、靠件头 `pih3_perfected` 识别契约）⇒ 判读**升级为「实现路径明确」**。
+2. **K571 × K589**：`keyframes_with_references`（12-07）让「参考 × 锚帧」共存，`reference_image_upscale`（12-10）让「参考图不放大」可选 —— **两次都是把隐含常量变成可配项，且都对齐 ComfyUI 节点行为**。⇒ 解释「本机 vs ComfyUI 出图差异」的变量 4 天内多了两个（同 K572 的「按槽位分别定量」同族）。
+3. **K212/K558/K565 alpha 判据 × K588**：此前只有两种态 —— `*_comfyui` 镜像（alpha ≡ rank）与 raw full 件（alpha 随机噪声）。本轮出现**第三种：完全没有 alpha**。⇒ 本机 `alpha/rank` 路径在本轮只用到「**缺键 ⇒ 1.0**」这一条分支。
+
+**冲突**
+
+1. **★★★ 与 K552 方向相反（须并记）**：第 68 轮判「本机对 pi-H3 1.5 + SolH3DWDHead 整条路线**零命中**，拆成两个独立缺口」。本轮：**上游 12-10 把两项都补上了**（`ultraframe_contract_of` / `ultraframe_grid` / `two_stage_sigmas` / `contract_clip_steps` 全套 + 4 张图 + 1,805 行测试）。**K552 对「本机」仍成立**（clone `d72c22f` 全 0），但「这条路线上游没人做」作废。⇒ 口径统一为「**本机缺，上游有**」，登记 P162。
+2. **★ 无实质冲突**：K588 不推翻 K212/K558/K565（判据仍有效，只是本件无标量可读）；K576「`lora_scale` 必 1.0」被**改写机制**而非推翻（1.0 是缺键默认值，不是件在要求的约定）；K591 是 K578 的展开。
+
+#### 18.73.4 本轮实验
+
+**无实验，仅知识同步。** 三条硬约束：
+
+1. **不可运行**：DWD UltraFrame 需要 `two_stage_mode` + `init_latent` 两段语义 + pixel-head 的 `vae-decode` 分支，本机 clone `d72c22f` 三条全 0；
+2. **件体量**：2.55 GiB adapter + **21 GB** int8 基座 + 0.7 GB upscaler（且 upscaler 仓当前 401 不可达）；磁盘 49 GiB 可用虽过 15 GiB 门槛，但下载后余量不足 28 GiB；
+3. **时间**：文档实测 M5 Ultra「加速后 2 m 11 s / 条（2K × 124f）」，未计加载与首次 kernel 编译；检索已用 24 min，剩余预算不足以安全跑。
+
+#### 18.73.5 技能包脚本修改
+
+- `skills/vpipe-model-prepare/references/h3-ecosystem-map.md` **追加 K587–K593 七条**（含 DWD UltraFrame 的两级接线、零 alpha 件头结构、`reference_image_upscale` 双语义、fast-VAE epilogue、sd.cpp Sol-Attn 同名不同核、repo-id 简写坑）；**副本同步到** `~/.workbuddy/skills/vpipe-model-prepare/references/`，写入后双向校验字节数相等。
+- 无脚本改动（本轮零实验）。
+
+#### 18.73.6 踩坑与结论
+
+- **★ 坑①「本机二进制比本机源码 clone 更旧」**：`vpipe --version` 报 `0.1 (9db5dd7*)` = **11-01**，而 `repo/vpipe` 是 **`d72c22f`（11-20）**。「本机版本」有两个时间点，判能力必须分开说（本轮两条都是 0，故结论不受影响，但若哪天只 grep 源码就会误判）。
+- **★ 坑②「文档里的 repo-id 是简写」**：`Comfy-Org/MiniMax-H3-Ref2VA-pruned-int8-convrot` 直接 `api/models` 会 `Repository not found`；真身是 `Comfy-Org/MiniMax-H3` 内的 `diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors`。⇒ 判「伴生件在不在」**先取 `siblings` 再核文件名**（K582「仓在≠件在」的补集：**件在但仓名不对**）。
+- **★ 坑③「镜像对私有/已删仓回 401 而不是 404」**：`Alissonerdx/Minimax-H3-ComfyUI-lms-upscaler` → `401 Invalid username or password`。⇒ 401 不等于「需要鉴权」，也可能是仓不存在。
+- **★ 坑④「`comfy_quant` 的偏移要按 data 区算」**：safetensors 的 `data_offsets` 是相对 data 区，绝对偏移 = `8 + header_len + off`；72 B 恰好是紧凑 JSON（`{"format": "int8_tensorwise", "convrot": true, "convrot_groupsize": 256}` + 填充）。读错偏移会得到 0 字节或窗口外数据，**本轮第一次读就踩到（返回空）**。
+- **★ 坑⑤「shell heredoc 写中文偶发乱码」**：本轮正文里「无标量可读、1.0」处出现两个 U+FFFD，已定位并替换修复。⇒ 长中文写入后**必须 `grep -c $'\ufffd'`** 自检。
+- **结论**：本轮唯一的**方向性变化**是 K552 的「上游没人做」被推翻 —— 上游在 12-10 一天内把 DWD UltraFrame 从「README 里的一个件」做成了「两级接线 + 4 张图 + 1,805 行测试」。但**本机能力没变**：`repo/vpipe` 与 binray 双双早于该提交，六项关键符号全 0。⇒ 结论写「本机缺、上游有」，并把 **P162（升级 ≥ `4dcea1d6`）** 立为**阻断型最高优先**——不升级，DWD UltraFrame / Vidu S3 / Ideogram 4.6 / `reference_image_upscale` / fast-VAE epilogue 五条全部只能读文档。第二收获是**零 alpha 件的存在**，它把 K576 的「必 1.0」从「件的约定」改写成「缺键默认值」，也说明**alpha 判据必须能处理「键不存在」这一态**。

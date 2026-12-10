@@ -1460,3 +1460,24 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
 - **★ 通道坑（复现）**：HF 镜像 HEAD 的 `content-length` 是 308 跳转体（1088 B），真实件大小在 **`x-linked-size`**。GitHub `pulls?state=all` 若返回空 list 是真空（本轮），返回 `{"message":...}` 才是限流。
 
 来源：GitHub REST（commits/releases/refs/issues/files）；HF 镜像 `api/models` + `resolve` Range；ModelScope `repo/files`；本机 `fp8.h` / `fp8-layout.{h,cc}` / `runtime-lora.cc` / `minimax-h3-transformer.cc:5702` / `text-encoder.h`。
+
+### 第 73 轮（2026-12-11 04:30）—— DWD UltraFrame 两级接线 / 零 alpha 件 / 参考图短边可配
+
+- **★★★ K587 DWD UltraFrame 在本机源码层的完整接线（`4dcea1d6`）**：
+  - model config：`"lora": "Relic-Studios/DWD-UltraFrame"`, `"lora_scale": 1.0`, **`"two_stage_mode": "fast"`**（`fast` 2+1 / `cinema` 3+1 / `draft` 1+1）。**步数与网格由 mode 决定，`generate-video.steps` 不读**。网格是 pi-Flow 的（`max_raw_t` 0.96、`final_step_size_scale` 0.45 / 0.70 / 0.85），video shift 12 / audio shift 6，Euler。
+  - 图结构：**两张同型 `generate-video` 串联**，**靠 `init_latent` 有无接线区分**——未接 = 草稿（跑网格前 `split` 步、末步跳 0，**不写 decode**）；接了 = 精修（把上采样后的草稿 re-noise 到自己的首个 sigma，跑剩下的步）。音频 `audio_latent` 走 **iport 14 `init_audio_latent`** 进精修；未接则持一段编码静音。
+  - `DenoiseRequest` 新增三键：**`refine_audio`**（音轨按 `refine_sigmas` 映射**步进**而非 hold，对应 `SamplingContract::split`；调用方负责把草稿音轨 re-noise 到 `(1-s_a0)a + s_a0·noise`）、**`schedule_step0` / `schedule_steps`**（两段按**一条调度**编号；否则一步的精修从 0 计数 ⇒ `sol_dense_steps:1` 落在精修唯一步、Sage 的 int8 P*V 一步都不跑）、`DenoiseReport` 新增 `forward_seconds` / `seconds`（算 TFLOP/s）。
+  - `MetalMiniMaxH3Transformer` 新静态方法：`ultraframe_contract_of(adapter_file, ...)`（靠件头 **`pih3_perfected` + DX `policy_config`** 识别，**manifest 不声明**）、`ultraframe_grid(mode, raw, split)`（`torch.linspace(max, max·fss/(N-1+fss), N)` 在 float32 上复算 ATen arm64）、`two_stage_sigmas(c, mode, stage, video_shift)`、`contract_clip_steps(c)`，以及 `contract_of` 的读序：manifest → UltraFrame 头 → pi-Flow 头。
+  - 配套件：基座 `Comfy-Org/MiniMax-H3` 的 `diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors`（**21 GB**）/ `…_pruned_bf16`（40 GB）；LMS upscaler `Alissonerdx/…lms-upscaler`（0.7 GB，**镜像 401 不可达**，当自述记）。
+- **★★★ K588 件头 524 张量 · 零 alpha**（`DWD_Ultraframe.safetensors`, header 56,560 B）：
+  - `blocks.0..45`：每块 3 模块 × `lora_A`/`lora_B` = 276（`attn.out_proj` rank-64→5376、`mlp.fc1` 5376→28672、`mlp.fc2` 14336→5376），**无 alpha 张量**。
+  - `blocks.0..49.adaln_proj.linear.{weight,bias}` = **102**（每块 AdaLN 整张量覆盖；`[96768, 8]` / `[96768]`）。
+  - `blocks.46..49`：每块 **`I8` 投影 ×3 + `F32 weight_scale` ×3 + `U8 comfy_quant` ×3** = 36（`comfy_quant` 72 B 实读 `{"format": "int8_tensorwise", "convrot": true, "convrot_groupsize": 256}`）。
+  - `final_layer` 5（`video_out [96,5376]` 即 patch 96 = 2×2×24? 实为 4×4×6）、`dwd_norm_out` 2、`dwd_pixel_refiner` **105**：8 个 block（`to_qkv 6144×2048` / `to_out 2048×2048` / `ff.w1 16384×2048` / `ff.w2 2048×8192` / `norm1,2` / `scale1,2`）+ `feature_expand 8192×5376` + `register_tokens [1,4,2048]` + `norm_out` + `proj_out [3072,2048]` + `first_frame_proj_out [768,2048]`。
+  - **判据**：这是 alpha 的**第三种态「键不存在」**（此前只有 `*_comfyui` 的 alpha≡rank 与 raw full 的随机噪声）。本机「缺键 ⇒ mul=1.0」分支正好落地 ⇒ **K576 的「必 1.0」是默认值不是件的约定**。
+- **★★ K589 `reference_image_upscale`**：`resolve_reference_image_size()` / `normalize_image_reference()` 末参 `bool upscale = true`；**false ⇒ 短边是「上限」**，短边不足则保持原尺寸（按 `multiple` 取整）= ComfyUI `MiniMaxH3ReferenceToVideo` 的 `min(1, 2048/short_edge)`。⇒ 复现「本机 vs ComfyUI 参考图分辨率差异」时，这是**第一个要找的变量**。
+- **★★ K590 fast-VAE bias 进 epilogue**：`_mma_bias` 只在 `bias != nullptr` 且未设 `VPIPE_H3_FVAE_BIAS_PASS=1` 时启用；原路 `_fn_bias_add` 是「先把积舍入 bf16、再单趟加」。源码量化 **DWD head 的 bf16-vs-fp32 距离 1.39×（steel 0.98–1.05×）**。⇒ 判「pixel head 出图偏色/偏亮」先看这条。
+- **★★ K591 sd.cpp Sol-Attn 同名不同核**：`--attn-type diffusion=sol`；conditioning prefix 也用 token-level INT8；**同 seed 与 FlashAttention 可不同**；显存不足回退 tiled FA。CUDA `sol_attention.cu` 自有实现 ⇒ 不能拿「sd.cpp 有 Sol-Attn」推「Mac 上行为一致」。
+- **★ K593 文档 repo-id 常是简写**：`Comfy-Org/MiniMax-H3-Ref2VA-pruned-int8-convrot` 不是仓，是 `Comfy-Org/MiniMax-H3` 内 `diffusion_models/` 文件名。⇒ 核「伴生件在不在」先 `api/models` 取 `siblings` 比文件名。
+- **★ 快照（K592）**：vpipe `4dcea1d6`（无新提交）/ star 293 / open issue 14 / open PR 0 / v0.1.130 tag→`395c86f5`；ModelScope `lightx2v/Minimax-h3-Turbo` 31 项 **75,804,462,395 B**，与 02:30 快照 `(Name,Size)` **diff=0**；HF 官方 280 文件 / 5,545,429 dl / 7,107 like；sd.cpp `9e2415c1`；ComfyUI 12-10 六条 H3 无关；LightX2V 12-10 H3 仅 #1797。
+
