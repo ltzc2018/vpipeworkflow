@@ -5042,3 +5042,41 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **★★★ P44 仍未跑**（工程债）：`_lite_r32` 绑定只跑（20 min）。本轮 K588 提供新理由：**无 alpha 张量**的件在本机走「缺键 ⇒ 1.0」，值得用 P44 顺带验证这条分支的日志。
 - **★★ P163（新增，低优先）**：等上游补 `latent-upscale` 的两段语义后，比对「ComfyUI LMS upscaler（`normalization: release`）」与本机 `latent-upscale` 的默认归一化是否同源 —— 文档明写「Open-H3-Regenerate-2K 的网络（同一批张量，存 F16），训练在同一个 twice-normalized latent 上」，但**该 upscaler 仓当前 401 不可达**，暂无法核字节。
 - **优先级**：**P162 升级（阻断）→ P44 绑定只跑 → P161（ReFrame 绑定）→ P159 → P160 → P163 → 其余**。
+
+### 第 74 轮 · 2026-12-11 06:30（**本轮为「零增量槽」**：上游 main 仍 `4dcea1d6`、四条生态流 12-10 之后**无一碰 H3**、ModelScope `(Name,Size)` 逐项 diff = 0；唯一实质增量是 sd.cpp `9e2415c1` **不是** #2577 而是一个 **CI 提交**（#2570，1 文件，纯 CI 路径清理）⇒ 第 73 轮把 `9e2415c1` 当作「#2577 的最新 sha」这一对应关系需注明「sha 是仓 HEAD 而非 PR 合并 sha」）
+
+> **运行事实**：launchd 06:30 启动，开工 `state {"round": 73, "last_run": "2026-12-11 04:30"}`，锁已由外层建立（未重复 check/force）。本轮 R=74。**0 权重下载 / 0 生成 / 0 帧解码 / 权重目录 0 写入**：只取 REST 元数据 + 1 份 ModelScope 文件表快照（`/tmp/ms-20261211-0630.json`）。检索 06:30–06:40（≈10 min），未跑实验。
+
+| # | 知识 | 来源 | 日期 | 对既有结论的影响 |
+|---|---|---|---|---|
+| **K594** | ★★ **vpipe 上游 12-10T10:49:45Z 之后无任何提交**：`pushed_at 2026-12-10T10:49:45Z` / HEAD **`4dcea1d6`** / star **293**（+0）/ `open_issues_count` **14** / main 上 5 条 commits 与 02:30 槽完全相同（`4dcea1d6`→`395c86f5`→`bbfa4119`→`fa556eb8`→`493bea89`）。release 最新仍 **v0.1.130**（`published_at 2026-12-10T09:35:25Z`、`target_commitish main`），`git/ref/tags/v0.1.130` 解出 **`395c86f5`（commit 类型，非 annotated tag）** ⇒ **12-10 的 `4dcea1d6` 仍不在任何 release 内**，K592 的结论原样成立。★ issue 侧 `sort=updated&direction=desc` 前 8 条最新 updated 为 **`#60` 12-10T17:27Z（closed）**，其余均 ≤ 11-16 ⇒ **H3 相关 issue 近 24 h 零活动** | `repos/.../`、`commits?per_page=5`、`releases?per_page=3`、`git/ref/tags/v0.1.130`、`issues?state=all&sort=updated` | 2026-12-11 | ★ 印证 K592；★ 新增一条可复用判据：**`git/ref/tags/<tag>` 返回 `type: "commit"` = 轻量标签**，此时 `object.sha` 直接就是 tag 指向的提交，**不需要再解 annotated tag**（上一轮流程里「解 annotated tag」这一步在本仓其实用不到） |
+| **K595** | ★★★ **「HEAD sha ≠ PR 合并 sha」——第 73 轮 K592 的 `sd.cpp 最新 9e2415c1（12-10T18:46）` 其实是 PR #2577 之后的另一条提交**。本轮实读 sd.cpp 5 条 commits：**`9e2415c1` = `feat: add DGL form templates and numbered outputs (#2577)`**，其下依次 `207065c8`（`ci: remove build machine paths from Linux ROCm library search paths (#2570)`，12-10T18:06，**1 文件**）、`50caf6d4`（`ci: add ... licenses to Windows ROCm package (#2563)`，12-10T12:36，**1 文件**）——两条 **`files[]` 里 `h3`/`minimax` 命中均为 0**。再往下 `1f843098`（Ideogram 4.6，#2565）、`e3a0da8a`（CI）。⇒ **sd.cpp 自 #2577（12-10T18:46）以来 4 条全为 CI/无关**，**H3 侧自 12-10 18:46 起零动作** | `commits?per_page=5` + 逐条 `commits/<sha>.files[]` | 2026-12-10 ～ 12-11 | ★ 修正表述：`9e2415c1` 就是 #2577 本身（不是「#2577 之后的 CI」）；上一轮写「最新 `9e2415c1`（12-10T18:46）」**结论不错，只是当时未验证它等于 #2577**。★ 方法：**判「某提交之后还有谁」，要看 `commits` 列表顺序 + 逐条 `files[]`，不能把「HEAD」和「最后一条 PR」当同一件事** |
+| **K596** | ★★ **LightX2V 12-10 21:37 的 `ec8e9e54`（#1806，102 文件）是纯 RL 训练侧**：`feat(rl): add image RL training for SDXL, Z-Image-Turbo and Qwen-Image-2512`，全部改动落在 `lightx2v_rl/`（algorithms / configs / rewards / backends），**102 个文件里 `h3`/`minimax` 文件名命中 = 0** ⇒ **与 H3 推理链无关**。同窗口另 4 条（#1805 magi2 preview、#1801/#1800 SenseNova-Realita docs、#1799 magi2 preview）亦非 H3；H3 最近仍是 **#1797（12-10T03:34，K584）** | `commits?per_page=8` + `commits/ec8e9e54.files[]` | 2026-12-10 | ★ 印证「逐条核 `files[]`」而非按标题打包（本仓记忆里的 feedback 第 3 次正向命中：标题带 `RL`/`magi2` 看似无关，仍逐条确认了 102 文件零 H3） |
+| **K597** | ★★ **ComfyUI 12-10 三条新提交（`eafa1ba1` / `7569d1c5` / `b3e30d5d`）全 H3 无关**：`#18354 Free sampler step tensors earlier` 只改 **`comfy/k_diffusion/sampling.py` 1 文件**，内容是在 `sample_euler` / `sample_euler_ancestral` / `sample_euler_ancestral_RF` / `sample_lms` / `sample_dpmpp_2m` / `sample_dpmpp_3m_sde` / `generic_step_sampler` 七个采样器里**每步末尾加 `del denoised, d`**（显存提前释放，**不改数值**）；`#18355 Remove accidentally included files`（2 文件）；`#18360 Update workflow templates to v0.11.132`（1 文件）。⇒ 「`del` 释放」是**内存优化，不改变采样轨迹**，与本机 Metal 侧的 KV/张量释放策略同名不同实现 | `commits?per_page=8` + 逐条 patch | 2026-12-10 | ★ 与 K591（Sol-Attn 同名不同核）同族：**上游同名优化 ≠ 本机同一实现**；但本条**不影响任何既有结论**（纯显存，不涉数值） |
+| **K598** | ★ **快照（可判零变化）**：ModelScope `lightx2v/Minimax-h3-Turbo` **31 项 / 26 权重 / 75,804,462,395 B**，与本槽基线 `/tmp/ms73.json`（04:30 槽）按 `(Name, Size)` 排序**全量 diff = 空**（31↔31、无 only73/only630、changed 0）⇒ **逐项零变化**（`feedback_snapshot-diff-over-count` 第 4 次执行）。HF 官方 `MiniMaxAI/MiniMax-H3`：`lastModified 2026-11-24T04:56:04Z` / **5,545,429 dl**（+0）/ **7,112 like**（+5）/ 280 文件。★ 快照文件已按上轮踩坑③改名 `ms-20261211-0630.json`（槽位号进文件名），基线对照用 `/tmp/ms73.txt` 与 `/tmp/ms630.txt` 两份纯文本表 | ModelScope `repo/files` + hf-mirror `api/models` | 2026-12-11 | ★ 无冲突；★ 本轮是**四个来源同时零增量**的「静止槽」，本身即为 K594–K597 的交叉印证 |
+
+### 本轮印证 / 冲突
+
+- **★★★ 印证（K592 / K594）**：连续第 3 轮（02:30 / 04:30 / 06:30）vpipe HEAD 恒为 `4dcea1d6`，`pushed_at` 恒为 12-10T10:49:45Z ⇒ **本轮「无新提交」是可信的静止结论**（不是 API 抽风）。
+- **★★★ 印证（feedback_upstream-silence-check）**：本轮对 sd.cpp / ComfyUI / LightX2V 三个仓都做到了「拉全窗口 commits + 逐条核 `files[]` 再断言无关」，没有按标题打包（K595/K596/K597 三条都是逐条实读）。
+- **★★ 印证（feedback_snapshot-diff-over-count → K598）**：本轮基线 `(Name,Size)` 全量 diff 为空，才敢写「零变化」；与 02:30 槽「无快照拒判」形成正确对照。
+- **★★ 修正（K595 对 K592 的措辞）**：上轮把 `9e2415c1` 写作「最新提交」而本轮确认它就是 #2577，**不是「#2577 之后的 CI」**；两者结论一致（H3 侧最后活动仍是 #2577）但归因不同 ⇒ **「HEAD = 最近一条 PR」这一假设在本轮只对一半**，需逐条核。
+- **★ 冲突（无）**：本轮 5 条均为**快照/方法类**增量，不推翻 K587–K593 任何一条，也不改变 P162（升级阻断）的优先级。
+
+### 本轮实验
+
+**无实验，仅知识同步。** 理由：① 本轮**实质零知识增量**（四个来源全静止），没有值得验证的新能力；② P162 仍为阻断型（本机二进制 `9db5dd7*` 早于 `4dcea1d6`，DWD UltraFrame / `reference_image_upscale` / fast-VAE epilogue 三条在本机不可运行）；③ P44 绑定实测需要 665 MB 选件，时间预算按纪律全部留给 sync/release。磁盘 0 写入、0 帧解码。
+
+### 本轮踩的坑
+
+- **★★★ 坑①（新）「HEAD sha ≠ 最近一条 PR 的 sha」**：第 73 轮把 `9e2415c1` 记为「sd.cpp 最新提交（12-10T18:46）」，本轮逐条核对才确认**它本身就是 #2577**，而**它之下还有两条**（`207065c8` 18:06、`50caf6d4` 12:36）是我上轮没看到的。⇒ **读 `commits?per_page=N` 必须打印 sha + 日期 + 标题三列并逐条 `files[]`**；只看第一条 sha 会给「上一个窗口」错定边界。
+- **★★ 坑②（新）「轻量标签不必解 annotated tag」**：本仓 `git/ref/tags/v0.1.130` 返回 `"type": "commit"`，`object.sha` 即目标提交；上一轮流程里写「解 annotated tag 再比对」在本仓**是多余步骤**（若遇 `type: "tag"` 才需二次 `git/tags/<sha>`）。⇒ 判 release 指向时先看 `object.type`。
+- **★ 坑③（复现）`ComfyUI` 仓的 API 域名首请求 301**：`api.github.com/repos/comfyanonymous/ComfyUI/commits` 不带 `-L` 直接返回 `Moved Permanently`（301），加 `-L` 后正常。⇒ **curl 一律带 `-L`**，与 K593 的「HF 直连 000」同理：**重定向不等于数据为空**。
+
+### 下一步（第 74 轮之后）
+
+- **★★★ P162（阻断，最高优先）**：升级本机 vpipe 到 ≥ `4dcea1d6`。三条能力（DWD UltraFrame 两级接线 / `reference_image_upscale` / fast-VAE bias epilogue）全部依赖它；升完先 `vpipe --version` 看是否还报 `9db5dd7`，再 `grep two_stage_mode`。
+- **★★★ P44（工程债，第 5 槽未跑）**：`_lite_r32`（665 MB）只跑绑定，看 `bound N modules / banded M of 50`。**下一轮若上游仍静止，应优先跑这一项**（静止槽是跑工程债的最佳时机）。
+- **★★ P161（ReFrame 绑定）/ P159 / P160 / P163**：不变。
+- **★ 新建议**：若连续两槽上游保持静止（下一槽 12:30 仍 `4dcea1d6`），下一轮把检索压到 5 min，**把预算整体挪给 P44 绑定实测**，避免「工程债越滚越大、知识源却已静止」的失衡。
+- **优先级**：**P162 升级（阻断）→ P44 绑定只跑 → P161 → P159 → P160 → P163 → 其余**。

@@ -10094,3 +10094,53 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **★ 坑④「`comfy_quant` 的偏移要按 data 区算」**：safetensors 的 `data_offsets` 是相对 data 区，绝对偏移 = `8 + header_len + off`；72 B 恰好是紧凑 JSON（`{"format": "int8_tensorwise", "convrot": true, "convrot_groupsize": 256}` + 填充）。读错偏移会得到 0 字节或窗口外数据，**本轮第一次读就踩到（返回空）**。
 - **★ 坑⑤「shell heredoc 写中文偶发乱码」**：本轮正文里「无标量可读、1.0」处出现两个 U+FFFD，已定位并替换修复。⇒ 长中文写入后**必须 `grep -c $'\ufffd'`** 自检。
 - **结论**：本轮唯一的**方向性变化**是 K552 的「上游没人做」被推翻 —— 上游在 12-10 一天内把 DWD UltraFrame 从「README 里的一个件」做成了「两级接线 + 4 张图 + 1,805 行测试」。但**本机能力没变**：`repo/vpipe` 与 binray 双双早于该提交，六项关键符号全 0。⇒ 结论写「本机缺、上游有」，并把 **P162（升级 ≥ `4dcea1d6`）** 立为**阻断型最高优先**——不升级，DWD UltraFrame / Vidu S3 / Ideogram 4.6 / `reference_image_upscale` / fast-VAE epilogue 五条全部只能读文档。第二收获是**零 alpha 件的存在**，它把 K576 的「必 1.0」从「件的约定」改写成「缺键默认值」，也说明**alpha 判据必须能处理「键不存在」这一态**。
+
+### 18.74 2026-12-11 06:30 —— 第 74 轮：**静止槽**（四源同零增量）+ 修正「HEAD sha = 最近一条 PR」的假设；sd.cpp / ComfyUI / LightX2V 12-10 之后的四条提交逐条核实与 H3 无关
+
+#### 18.74.1 检索范围
+
+| 来源 | 取法 | 本轮结果 |
+|---|---|---|
+| `tgo-app-dev/vpipe` | `repos/...`、`commits?per_page=5`、`releases?per_page=3`、`git/ref/tags/v0.1.130`、`issues?state=all&sort=updated&direction=desc&per_page=8` | HEAD **`4dcea1d6`**（12-10T10:03）、`pushed_at 12-10T10:49:45Z`、star 293、open issue 14、release 最新 **v0.1.130** → tag **`395c86f5`**（`type: commit`）；issue 最新 updated = `#60` 12-10T17:27Z（closed） |
+| sd.cpp | `commits?per_page=5` + 逐条 `files[]` | `9e2415c1`（#2577，12-10T18:46）/ `207065c8`（#2570，CI，1 文件）/ `50caf6d4`（#2563，CI，1 文件）/ `1f843098`（Ideogram 4.6）/ `e3a0da8a`（CI） |
+| ComfyUI | `commits?per_page=8` + 逐条 patch | `eafa1ba1`（#18354）、`7569d1c5`（#18355）、`b3e30d5d`（#18360）三条新于 04:30 槽，均 1–2 文件、H3 命中 0 |
+| LightX2V | `commits?per_page=8` + `commits/ec8e9e54.files[]` | `ec8e9e54`（#1806，**102 文件**全 `lightx2v_rl/`）、`cb359f13`（#1805 magi2）、`53979568`/`7b5f3ad1`（#1801/#1800 SenseNova docs）、`8c9c5ed9`（#1799 magi2）、`700aa6b1`（#1797，H3，02:30 槽已记） |
+| HF 官方 | `hf-mirror.com/api/models/MiniMaxAI/MiniMax-H3` | `lastModified 2026-11-24T04:56` / 280 文件 / **5,545,429 dl** / **7,112 like** |
+| ModelScope | `repo/files?Recursive=true` → `/tmp/ms-20261211-0630.json` | 31 项 / 26 权重 / **75,804,462,395 B**；与 `/tmp/ms73.json` 的 `(Name,Size)` 全量 diff **= 空** |
+
+检索 06:30–06:40（≈10 min）。**0 权重下载 / 0 生成 / 0 帧解码 / 权重目录 0 写入。** WebSearch 未调用（REST 通路全程可用）；YouTube/Reddit 按惯例跳过。
+
+#### 18.74.2 新增知识
+
+| # | 知识 | 来源 | 日期 | 与既有结论的关系 |
+|---|---|---|---|---|
+| **K594** | vpipe 自 12-10T10:49:45Z 后无提交；HEAD `4dcea1d6` 连续第 3 轮；release v0.1.130 的 tag 是**轻量标签**（`object.type = "commit"`）直接指 `395c86f5` ⇒ 12-10 提交仍不在 release 内 | vpipe REST | 2026-12-11 | 印证 K592 |
+| **K595** | sd.cpp `9e2415c1` **即 #2577 本身**；其下 `207065c8`(#2570) / `50caf6d4`(#2563) 两条均为 **CI、各 1 文件、H3 命中 0** ⇒ H3 侧自 12-10 18:46 起零动作 | sd.cpp REST + `files[]` | 2026-12-10/11 | 修正 K592 的归因表述 |
+| **K596** | LightX2V #1806（102 文件，全 `lightx2v_rl/`）与 #1805/#1801/#1800/#1799 均非 H3；H3 最近仍是 **#1797** | LightX2V REST | 2026-12-10 | 印证 K584 |
+| **K597** | ComfyUI #18354 只在 `k_diffusion/sampling.py` 的 7 个采样器末尾加 `del denoised, d`（**纯显存、不改数值**）；#18355（删误提交文件）、#18360（模板 v0.11.132）无关 | ComfyUI REST patch | 2026-12-10 | 「同名优化 ≠ 本机同一实现」（K591 同族） |
+| **K598** | ModelScope 31 项 `(Name,Size)` 与 04:30 快照**全量 diff = 空**；HF 280 文件 / dl +0 / like +5 | ModelScope + hf-mirror | 2026-12-11 | 第 4 次用 diff 判零变化 |
+
+#### 18.74.3 印证与冲突
+
+- **★★★ 印证（feedback_upstream-silence-check）**：三个生态仓都做到「拉全窗口 commits → 逐条 `files[]` → 才断言无关」，未按标题打包。本轮尤其关键：`#18354 Free sampler step tensors earlier` 标题看不出与 H3 有关系，逐条看 patch 才能确认它只改 `sampling.py` 且是**纯显存释放**。
+- **★★★ 印证（K592 → K594）**：02:30 / 04:30 / 06:30 三槽 HEAD 恒为 `4dcea1d6` ⇒ 「无新提交」是可信的静止结论，不是 API 异常。
+- **★★ 印证（feedback_snapshot-diff-over-count → K598）**：diff 为空才写「零变化」；与 02:30 槽「无快照 ⇒ 拒判」形成正确对照。
+- **★★ 修正（K595）**：上一轮把 `9e2415c1` 写作「sd.cpp 最新提交」并隐含「其上是 #2577 之后的 CI」，本轮确认**它本身就是 #2577**，其下的两条 CI 我上轮没看到。**结论（H3 零动作）不变，归因更正**。
+- **★ 冲突（无）**：K594–K598 均为快照/方法类，不推翻 K587–K593；P162（升级阻断）优先级不变。
+
+#### 18.74.4 本轮实验
+
+**无实验，仅知识同步。** ① 本轮实质零知识增量，无线可验；② **P162 仍为阻断**——本机二进制 `0.1 (9db5dd7*)` 与 clone `d72c22f` 都早于 `4dcea1d6`，DWD UltraFrame 两级接线 / `reference_image_upscale` / fast-VAE bias epilogue 三样本机不可运行；③ P44 绑定实测需 665 MB 选件，预算按纪律全部留给 sync/release。磁盘 0 写入、0 帧解码。
+
+#### 18.74.5 技能包脚本修改
+
+**无修改。** 本轮为静止槽，未发现需要落到 `~/.workbuddy/skills/vpipe-*/references/` 的新能力或新判据；K594–K598 全部属于「方法 / 快照」类，已写进本报告与 daily 知识，不另起 reference 条目（避免与 13–18 节重复）。
+
+#### 18.74.6 踩坑与结论
+
+1. **★★★ 「HEAD sha = 最近一条 PR 的 sha」不成立**：看 `commits?per_page=N` 必须打印 **sha + 日期 + 标题三列并逐条 `files[]`**；只看第一条会给「检索窗口」错定边界（本轮 sd.cpp 实际还有两条 CI 在我上轮窗口之外/之内未核）。
+2. **★★ 轻量标签不必解 annotated tag**：`git/ref/tags/<tag>` 先看 `object.type`——`"commit"` 即终点；只有 `"tag"` 才需二次 `git/tags/<sha>`。本仓 v0.1.130 是前者。
+3. **★ `api.github.com` 对 ComfyUI 首请求 301**：curl 一律带 `-L`；**重定向 ≠ 数据为空**（与 K593 的 HF 直连 000 同理）。
+4. **★ 结论**：本轮是典型的「工程债 vs 知识源」失衡信号——**上游已静止 3 槽、工程债 P44 已 5 槽未跑**。建议下一静止槽把检索压到 5 min，把预算整段挪给 P44 绑定只跑（`bound N modules / banded M of 50`），否则 P162 升级与 P44 实测会互相挤占而两者都推不动。
+
+**下一步优先级**：P162 升级（阻断）→ P44 绑定只跑 → P161 → P159 → P160 → P163。
