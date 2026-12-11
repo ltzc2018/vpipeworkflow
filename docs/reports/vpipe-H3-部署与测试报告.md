@@ -10380,3 +10380,74 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **本机仍然一个都跑不了**：编辑族/控制族在**引擎 dylib** 上复测仍全 0（K621）。**P162 升级（≥ `e4c67b68`）仍是唯一能解锁全部增量的动作**；P44 绑定是唯一可独立推进的工程项；P166 是唯一**纯读、可并行**的整理项。
 - 下一步：**P162 升级 ≥ `e4c67b68`** → P44 绑定只跑 → P166 旋钮清单 → P164 → P165 → P161 → P159 → P160 → P163。
 
+
+### 18.78 2026-12-12 06:30 —— 补读被窗口漏掉的 H3 大提交 `#1795`：SP 切分重写、VAE 解码流式化、编码器换许可路线
+
+#### 18.78.1 检索范围
+
+| 来源 | 实读内容 | 时间 |
+|---|---|---|
+| `api.github.com/repos/tgo-app-dev/vpipe` | `pushed_at 2026-12-11T11:56:34Z` / star **294（+0）** / `open_issues_count` **14** / default `main` | 06:31 |
+| vpipe `commits?per_page=5` | HEAD 仍 **`e4c67b68`**（12-11T11:35:33Z）⇒ **第 3 槽连续零新提交** | 06:31 |
+| vpipe `releases?per_page=3` | `v0.1.130`（12-10T09:35:25Z）/ `v0.1.110` / `v0.1.109`，三槽未变 | 06:31 |
+| vpipe `issues?state=open&per_page=50` | **14** 条 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，**集合与 K622 逐字相同**（无新增、无关闭、`updated_at` 无变化） | 06:31 |
+| vpipe `pulls?state=open` | **0** 条 | 06:31 |
+| **ModelTC/LightX2V** `commits?per_page=10` | HEAD 仍 `3bcb8f96`(#1811)。**但回看到第 8–10 条时发现 `c5759bed`(#1795「optimize sp DiT and stream VAE output」，12-09T11:50)** 与 `700aa6b1`(#1797，12-10) —— **前两轮均未读** | 06:32 |
+| LightX2V `commits/c5759bed` 全文 | **39 文件 / +506 −833**，H3 主体 24 文件；见 .2 表 | 06:33–06:40 |
+| LightX2V `pulls?state=open&per_page=30` | **30 条**（第 77 轮只数到 11 条，因 `per_page` 偏小）；H3 相关 open：**#1778**（12-10 plan/head swap/person removal）、**#1776**（12-01 video VAE aiter_attn）、**#1771**（12-01 audio VAE Triton libdevice） | 06:35 |
+| LightX2V `pulls/1718` + `/files` | **body 全文 + 14 文件**：`ring_attn.py` 25/10、`ulysses_attn.py` 29/14、7 个网络的 `transformer_infer.py`/`model.py` 各 1–7 行 | 06:36 |
+| **comfyanonymous/ComfyUI** `commits?per_page=8` | HEAD `35415aed`(#18386) —— **与第 77 轮 HEAD 相同，无新提交** | 06:37 |
+| **leejet/stable-diffusion.cpp** `commits?per_page=6` | HEAD `af25402b`(#2586) —— **与第 77 轮 HEAD 相同** | 06:37 |
+| ModelScope `lightx2v/Minimax-h3-Turbo` | **31 / 26 / 75,804,462,395 B**；与 `ms-20261212-0430.json` 做 `(Name,Size)` 全量 diff ⇒ **IDENTICAL**；落 `report/snapshots/ms-20261212-0630.json` | 06:38 |
+| hf-mirror `api/models/MiniMaxAI/MiniMax-H3` | `lastModified 2026-11-24T04:56:04Z`（连续 **21 天**）/ **5,509,574 dl（+0）** / **7,158 like（7149→+9）** / 280 文件 | 06:38 |
+| **本机** `libvpipe.0.dylib`（59,152,016 B）+ `--version` | `0.1 (9db5dd7*0)`；逐键 `strings` 见 .3 | 06:39 |
+
+**不可达 / 降级**：`WebSearch` 未再尝试（连续 17 轮 `Authentication required`，按纪律跳过）；YouTube / Reddit 按纪律跳过；本轮全程 `curl -L`，未遇 301。
+
+#### 18.78.2 新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 备注 |
+|---|---|---|---|---|
+| **K630** | ★★★ **`#1795` 重写 H3 的序列并行切分与 fused QKV kernel**：① `shard_packed_sequence` 旧版 = 「共享前缀取 `aux_length` 行每 rank 复制 + 余数均分 main」，另有独立的 `shard_full_packed_sequence`；新版**合并为一个函数**，`shard_length = cdiv(total_length, world_size)`，注释「**Split consecutive packed rows evenly, padding only the transport tail**」，状态字段 `aux_length / main_shard_length` → **`valid_seq_len / local_valid_len`**，`_apply_sequence_shard` 辅助函数删除。② `fused_qkv.py` 从 `_split_qkv_norm_rope_kernel`（`program_id(1)` 分 Q/K/V 三 component，V 只做拷贝）改为 **`_qk_norm_rope_kernel`**（二维块 `BLOCK_H × BLOCK_D`、只处理 Q/K、核内 fp32 `rsqrt(sum(x²)/DIM + eps) * weight` → cast 回输入 dtype → 再 cast fp32 → rope 的 `gather` 配对），**V 完全移出核**。③ 配置新增 **`use_fused_qkv_norm_rope: true`** 与 **`rope_compute_dtype: "bf16"`**（`configs/minimax_h3/minimax_h3_sp.json` +2/−0） | `commits/c5759bed` 全文 diff | 2026-12-09 | ★ **检索教训（新）**：`commits?per_page=N` 只覆盖最近 N 条，**H3 大提交会掉出窗口**——#1795 已掉两轮。此后应按**文件路径**（`commits?path=lightx2v/models/networks/minimax_h3/`）或多取窗口回溯 |
+| **K631** | ★★★ **H3 video VAE 解码已流式化**：新增 `_decode_windows(latents) -> Iterator[Tensor]`，`stride = tokens_chunk_size`，逐窗 `latents[:, :, start : start + stride + token_overlap]` 交给新函数 **`decode_spatial_tiles(clip, layout)`**（`layout.tiles(clip)` → 可选按 `_balanced_task_counts` 分块 → `_gather_tiles` → `_stitch_clip`），窗间**只保留 `frame_overlap`**，下一窗 `_blend(overlap, chunk, frame_overlap, dim=-3)` 后 `yield`，`remaining` 计数逐窗截尾。**旧 `_get_all_tiles` / `_decode` / `_decode_parallel` 三个函数与 `_SpatialTileLayout.num_tiles` 属性全部删除**；`minimax_h3_causal/streaming.py` 同步改为调用 `decode_spatial_tiles` | 同上（`video_vae.py` 72/130、`streaming.py` 3/12） | 2026-12-09 | ★ **与 K624 同族**：LightX2V 的「流式 / 常驻」都是**删旧整段实现、换逐窗/逐块**，即流式是**重构不是开关**。★ 本机 `ENC_STREAM` 命中 2（编码侧有流），但 `stream_vae` / `decode_spatial_tiles` **0** ⇒ 解码侧无此路径 |
+| **K632** | ★★ **MP4 写出从 PyAV 内联 libx264 改为 FFmpeg 子进程 rawvideo 管道**：新增 `lightx2v/utils/video_io.py`（`DEFAULT_X264_OPTIONS = {"preset":"fast","crf":"25","thread_type":"frame"}`、`add_x264_stream()`、`write_rgb_video()`）；`write_rgb_video` 在 **`yuv420p` 且宽或高为奇数时自动降级 `yuv444p` 并 warning**，`lossless=True` 走 `libx264rgb -crf 0`。writer 默认参数 `video_codec_options=None` → `DEFAULT_X264_OPTIONS`，删掉 `torch.cuda.current_stream().synchronize()` 与 `non_blocking=`（改阻塞 `copy_`），新增硬校验 `if b != 1 or c != 3: raise ValueError("…requires one RGB video…")` | `video_writer.py` 8/10、新文件 +35 | 2026-12-09 | ★ **本机对照**：本机 `SaveVideoStage` **默认 `h264_videotoolbox`**，dylib 原文「**The default is part of macOS, hardware accelerated, and carries no licence obligation -- libx264 is GPL and cannot ship in an FFmpeg build this project redistributes. A non-Apple build falls back to libx264 at init.**」；`video_crf` 默认 **-1 = UNSET**（走 `video_bitrate`）⇒ **两边编码器选择由分发许可决定，不是性能选择**；LightX2V 用 crf 25（有损恒定质量），本机默认走码率 |
+| **K633** | ★★★ **SP 的 pad token 若参与 attention，输出不是位精确**：PR **#1718**（open，12-10 更新，stacked on #1713）实测 LTX-2 19B t2av、97 帧 seed 42、H100 flash_attn3，与单卡比对 step-1 噪声预测：**480×800（4875 video token）SP2 pad=1 时 main 分支 video L2 1.90e-2 / audio 1.99e-2**，本 PR **video 与 audio 位精确**；**512×768（4992 token）pad=0 时两边皆位精确**。机理：pad token 同时进入**视频自注意力**与 **`_gather_cross_attn_context` all-gather 成 audio 的 key**（含 rope）⇒ **音频也被污染**。正文给出尺寸反例：**544×960 @241 帧 = 15810 token，SP4 pad 2 / SP8 pad 6**；并声明「所有已发布配置的尺寸都整除」 | `pulls/1718` body + files（`ring_attn.py` 25/10、`ulysses_attn.py` 29/14 + 7 个模型各数行） | 2026-12-10 | ★ **与 K630 对撞（待验证）**：`#1795` 注释称「padding only the transport tail」，但新增的只是 `local_valid_len` 字段，**未读到 `ulysses_attn.py` 对 `valid_seq_len` 的消费点** ⇒ `#1795` 是否真消除了 pad 污染不能从注释推断，**登记 P167** |
+| **K634** | ★★ **快照（当日第三次）**：HF `MiniMaxAI/MiniMax-H3` **5,509,574 dl（+0）/ 7,158 like（7149 → +9）/ 280 文件 / `lastModified 2026-11-24T04:56:04Z`（连续 21 天）**；ModelScope `lightx2v/Minimax-h3-Turbo` **31 / 26 / 75,804,462,395 B**，与 `ms-20261212-0430.json` `(Name,Size)` 全量 diff **IDENTICAL**；vpipe star **294（+0）**、open issue **14**（集合不变）、open PR **0**、HEAD **`e4c67b68`**（第 3 槽连续） | GitHub / hf-mirror / ModelScope | 2026-12-12 | ★ **修正 K628** 的「like +2」：真值 **+9**。⇒ **diff 判「有无变化」可靠，但复述的中间数字必须当次实读** |
+
+#### 18.78.3 印证与冲突
+
+**印证**
+
+- **★★★ 印证（K631 对 K624）**：LightX2V 处理「常驻 vs 流式」一律是**替换实现**而非加开关（#1808 的 `BlockOffload` 双类、#1795 的 `_decode_windows`）。⇒ 读上游「是否支持流式」不能只 grep 配置键，还要看是否出现**新函数 + 旧函数删除**。
+- **★★ 印证（K633 对 `feedback_period-vs-knob` 的邻域）**：padding 是**边界值处理**，不是可调参数；其影响（L2 ~2e-2）在 pad=1 时即出现、pad=0 时归零 ⇒ **判「有无数值影响」必须构造不能整除的尺寸**，已发布配置全整除会掩盖问题。
+- **★★ 印证（`feedback_snapshot-diff-over-count` 第 8 次）**：`(Name,Size)` diff 一次判死 ModelScope 零变化；同一轮里**三数复述（like +2）反而错了**——再次说明「数字只信当次实读」。
+
+**冲突**
+
+- **★★★ 冲突（K633 ↔ K630，待验证）**：`#1795` 的注释与 `#1718` 的实测**指向同一性质**（pad 不该进 attention），但 `#1795` 的 diff 里**只看到字段改名与新函数**，没有 mask 逻辑。**注释不是判据**，结清需读 `ulysses_attn.py` / `attention` 侧对 `valid_seq_len` 的消费（P167）。
+- **★★ 冲突（K634 修正 K628）**：like **+9** 而非 +2。K628 在 04:30 写的是当次实读，但两次快照之间已变化 ⇒ **跨槽引用数字必须重读**。
+- **★ 冲突（口径提醒，非新冲突）**：`pulls?state=open&per_page=30` 实得 **30 条**（第 77 轮记 11 条），说明当时 `per_page` 不足导致**静默少报**——与 K622 的 issue 截断同源。
+
+#### 18.78.4 本轮实验
+
+**无实验，仅知识同步。** 理由：① 本轮全部新增在 LightX2V（PyTorch / CUDA / SP 多卡）侧，本机为 Metal 单机，且 dylib 上 `seq_parallel` / `stream_vae` / `decode_spatial_tiles` **全 0 命中**，无可复现路径；② **P162 升级未做**，本机 `0.1 (9db5dd7*0)` 落后上游 5 个提交；③ 时间预算全部留给 sync / release。**0 权重下载 / 0 生成 / 0 帧解码 / 权重目录 0 写入**（只读 ≈180 KB 文本 + 1 份文件表）。
+
+#### 18.78.5 技能包脚本修改
+
+**无脚本修改，但 `references` 有追加**：`skills/vpipe-model-prepare/references/h3-ecosystem-map.md` 追加 **「K630–K633」** 小节（220,676 → **223,691 B**），已双向同步到 `~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md`，两处字节数一致（223,691）。
+
+#### 18.78.6 踩坑与结论
+
+**踩坑**
+
+1. **★★★ 坑①（新，最重要）`commits?per_page=N` 会把 H3 大提交挤出窗口**：`#1795`（39 文件、H3 主体 24 文件）在 12-09 合入，第 76/77 轮用的 `per_page=8/10` 窗口两次都没看见它，两轮误以为「12-10 之前 H3 无工程动作」。⇒ **H3 动作要按 `path=lightx2v/models/networks/minimax_h3/` 回溯，或显式翻页**。
+2. **★★ 坑②（新）`pulls?per_page` 不足会静默少报**：第 77 轮记 open PR **11** 条，本轮 `per_page=30` 实得 **30** 条。与 K622 的 issue 截断同源 ⇒ **数总数一律用大 `per_page`（50/100）+ 与字段对账**。
+3. **★ 坑③（复现）`strings` 对短关键词无输出**：首次批量 grep 多键时报空（空行被长度截断），单键拆开后正常 ⇒ **批量 grep 要检查是否真拿到输出**。
+4. **★ 坑④（本轮自查修正）** 首稿看板写出「许由 licance 约束」错字，已当场改正；`ls -la` 显示的文件大小是毫秒级旧值，写入后用 `wc -c` 复核（518,068 B，正常增长）。
+
+**结论**
+
+- 本轮是**「补读型」轮次**：上游 HEAD 三槽未动、生态零增量，真正的新知识全部来自**一个被窗口漏掉的 12-09 提交**。它的三条主线（SP 切分 / VAE 流式 / 编码器许可）说明 **LightX2V 的 H3 已在「性能工程」阶段**：合并 kernel、逐窗解码、换 ffmpeg 管道。
+- 最有价值的可迁移结论是 **K633**：**pad token 进 attention 会同时污染视频和音频**（audio 经 cross-attn 的 gather key），而 `#1795` 的注释暗示此问题已被 bypass —— 但**尚未被代码证实**，留 P167。
+- **本机仍然一个都跑不了**：dylib 上 `seq_parallel` / `valid_seq_len` / `decode_spatial_tiles` / `stream_vae` 全 0。**P162 升级仍是唯一阻断项**；P44 绑定是唯一可独立推进的工程项；P166（dylib 旋钮清单）与 P167（`valid_seq_len` 消费点）都是**纯读、可并行**。
+- 下一步：**P162 升级 ≥ `e4c67b68`** → P44 绑定 → P167 → P166 → P164 → P165 → P161 → P159 → P160 → P163。

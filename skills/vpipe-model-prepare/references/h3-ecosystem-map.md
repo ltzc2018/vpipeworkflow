@@ -1503,3 +1503,14 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
 - **★ K607 本机版本**：`vpipe --version` = `0.1 (9db5dd7*0)`；`strings | grep control_latent` 空。上游 `9db5dd7` → `fa556eb8`(12-03) → `bbfa4119`(12-05) → `395c86f5`(12-07) → `4dcea1d6`(12-10) → `e4c67b68`(12-11)。判本机能力**只认 `--version` + `strings` 双证**，不看 Info.plist（写死 `0.1`）。
 - **★ 快照 K608/K610**：ModelScope `lightx2v/Minimax-h3-Turbo` 31 / 26 / **75,804,462,395 B**（与 74 轮三数全等）；HF 280 文件 / `lastModified 2026-11-24`（连续 18 天）/ 5,509,574 dl / 7,143 like；vpipe `pushed_at 2026-12-11T11:56Z`、star 294；open issue 10 / open PR 0，最新 `updated_at` = #59 的 2026-11-16。
 - **★ K609 第三方生态**：sd.cpp 12-10 后 4 条全 CI/无关；ComfyUI 12-11 十条里**唯一碰 H3 的是 #18368**（已被本机覆盖）。
+
+### K630–K633（2026-12-09/10，LightX2V H3 侧；2026-12-12 第 78 轮补读）
+> 来源：LightX2V `c5759bed`（PR **#1795**，12-09T11:50 合，"optimize sp DiT and stream VAE output"，39 文件 +506/−833）与 PR **#1718**（open，12-10，`pulls/1718` body + files）。**本机 app 仍 `0.1 (9db5dd7*0)`；dylib 上 `seq_parallel` / `shard_packed_sequence` / `valid_seq_len` / `decode_spatial_tiles` / `stream_vae` 全 0 命中** ⇒ 以下全部「待升级后复现」，不并入已验证能力。
+
+- **★★★ K630 并行切分换语义**：H3 的 `shard_packed_sequence` 旧版 = 「shared prefix 的 aux 行每 rank 复制 + 余数均分 main」且另有 `shard_full_packed_sequence` 做连续切分；`#1795` 起**只剩连续切分 + 仅传输尾部 pad**，状态字段 `aux_length/main_shard_length` → **`valid_seq_len/local_valid_len`**。fused QKV kernel 拆成 `_qk_norm_rope_kernel`（Q/K 两路，V 移出核），配置新增 **`use_fused_qkv_norm_rope: true` / `rope_compute_dtype: "bf16"`**。
+  - **检索教训**：`commits?per_page=N` 只覆盖最近 N 条，**H3 大提交会掉出窗口**（#1795 掉了两轮）。按 `path` 或 PR 号回溯，别只按条数。
+- **★★★ K631 VAE 解码已流式化**：`_decode_windows(latents) -> Iterator`，逐 `stride = tokens_chunk_size` 窗取 `start : start+stride+token_overlap` → `decode_spatial_tiles(clip, layout)` → `_blend(overlap, chunk, frame_overlap, dim=-3)` → `yield`；窗间只留 `frame_overlap`。旧 `_get_all_tiles` / `_decode` / `_decode_parallel` 与 `_SpatialTileLayout.num_tiles` 全部删除。**流式是重构而非开关**（同 K624 的 block_offload 双实现）。
+- **★★ K632 MP4 写出换 ffmpeg 子进程**：`DEFAULT_X264_OPTIONS = {preset: fast, crf: 25, thread_type: frame}`；`write_rgb_video()` 在 **yuv420p 遇奇数宽高自动降 444p + warning**；writer 删掉 cuda stream 同步（改阻塞 copy），并硬校验 `b==1 and c==3`。
+  - **本机对照**：`SaveVideoStage` 默认 **`h264_videotoolbox`**（macOS 硬件编码，dylib 原文「no licence obligation -- libx264 is GPL and cannot ship in an FFmpeg build this project redistributes」），`video_crf` 默认 **-1 = UNSET**（走 bitrate）。⇒ **编码器选择是许可约束，不是性能选择。**
+- **★★★ K633 SP pad 进 attention ⇒ 非位精确**：PR #1718 实测 480×800（4875 token）SP2 pad=1 时 **video L2 1.90e-2 / audio 1.99e-2**（audio 经 video→audio cross-attn 的 gather key 被污染）；pad=0 时位精确。已发布配置尺寸全整除；反例 **544×960 @241 帧 = 15810 token（SP4 pad 2 / SP8 pad 6）**。修法 = 记录 `valid_seq_len` 并在 Ulysses 与 gather 后裁回。
+  - **待验证**：`#1795` 注释称「padding only the transport tail」，但新增的只有 `local_valid_len` 字段，**attention 侧是否真的 mask 掉 pad 未读到代码**。判「pad 是否影响输出」不能看注释，要读 `ulysses_attn.py` 的 `valid_seq_len` 消费点。
