@@ -10303,3 +10303,80 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - 本轮是**「上游零增量 + 生态侧一处新范式」**：vpipe 自 12-11T09:06 起无提交（K619），但 LightX2V 在 12-11 连续两条提交（#1808/#1811）把 **H3-causal 流式**做成独立 model_cls，并新增 **选择性 clean-history KV / 段内有界 RoPE 时钟 / 三键 KV 生命周期**三个可复用的架构概念（K611–K613）；同时 **PR #1778 的编辑五模式**说明 H3 的「编辑」已从 vpipe 单仓扩散到生态（K615）。
 - **本机仍然一个都跑不了**：编辑族与控制族 `strings` 双零命中（K620）。**P162 升级（≥ `e4c67b68`）仍是唯一能解锁全部增量的动作**；P44 绑定是唯一可独立推进的工程项。
 - 下一步：**P162 升级 ≥ `e4c67b68`**（ControlNet 14 图 + 三视觉阶段 + 编辑五模式）→ P44 绑定只跑 → P164 Canny 复现 → P165（新增，LightX2V 流式对齐）。
+
+### 18.77 2026-12-12 04:30 —— 把「本机零命中」的采样对象换成引擎 dylib：结论不变，已知面扩大 20 倍
+
+#### 18.77.1 检索范围
+
+| 来源 | 实读内容 | 时间 |
+|---|---|---|
+| `api.github.com/repos/tgo-app-dev/vpipe` | `pushed_at 2026-12-11T11:56:34Z` / star **294**（+0）/ `open_issues_count` **14** / forks 31 | 04:31 |
+| vpipe `commits?per_page=5` | HEAD 仍 **`e4c67b68`**（12-11T11:35:33Z）；`commits[1] = 4dcea1d6` ⇒ **自 02:30 槽以来零新提交（第 2 槽连续）** | 04:31 |
+| vpipe `releases?per_page=2` | **v0.1.130**（12-10T09:35:25Z，`target_commitish = main`）仍落后 main 1 个提交；**v0.1.110 在列表中仍存在**（12-11 起的列表未变） | 04:31 |
+| vpipe `git/ref/heads/main` | `e4c67b68ddd6381c6b33d9faecc5b87e8d8dc6d4` | 04:31 |
+| vpipe `issues?state=open&per_page=50` + 逐条单读 | 全枚举 **14** 条 `[59,58,56,55,53,52,49,48,45,41,34,31,17,15]`；单读 **#17/#15** 均为 **8 月创建、0 评论、至今 open**；**#55（boiling）`updated_at 2026-10-21`、comments 0** ⇒ 滞留 **52 天** | 04:32 |
+| vpipe `pulls?state=open` | **0 条** | 04:32 |
+| **ModelTC/LightX2V** `commits?per_page=8` | `3bcb8f96`(#1811 GGUF SenseNova-Realita，15 文件/**12 命中 h3**)、`c8795121`(#1808，9 文件/**9 命中 h3**)、`ec8e9e54`(#1806 RL 训练，60 文件/**0 命中**)、`cb359f13`(#1805 magi2，23 文件/**0 命中**) | 04:33 |
+| LightX2V `pulls?state=open` + `state=closed` | open **11**（1810/1809/1807/1798/1794/**1791 是 issue**/1778/1776/1775/1774/1772）；closed 近 10 条**全部 merged**，H3 命中 2 条（#1811/#1808） | 04:33 |
+| LightX2V `pulls/1811/files` / `pulls/1808/files` / `pulls/1776/files` / `pulls/1810/files` | 见 .2 表逐条 | 04:34–04:40 |
+| LightX2V `issues/1791` | 正文逐行引源码行号，2 个 bug 各附 `assert`/`squeeze`/kernel 索引三段原文 | 04:41 |
+| **comfyanonymous/ComfyUI** `commits?per_page=12` + 逐条 `commits/<sha>`（**带 `-L`**） | `35415aed`(#18386，**1 文件** `comfy_extras/nodes_ace.py`)、`dedcfbda`(#18384，**1 文件** `requirements.txt`)、`87450488`(#18385，**1 文件** `ace_music_flash.py`)、`2c266a2b`(#18382，**3 文件** `nodes_train.py` + 测试)、`9e5ee761`(#18368，**1 文件** `comfy/text_encoders/minimax.py`) — **H3 家族命中仅 #18368，与 K606 逐字一致** | 04:42 |
+| **leejet/stable-diffusion.cpp** `commits?per_page=6` + 逐条 | `af25402b`(#2586 LTX keyframe 抗锯齿，**8 文件全 `dgl-templates/ltx2` + `src/api/templates`**)、`8dfbec82`(#2582 DGL 媒体预览，**8 文件全 docs/examples**)、`84d1cd3d`(#2585)、`826e78db`(#2584)、`626a3362`(#2583)、`91b4977e`(#2580) — **H3 命中全 0** | 04:43 |
+| ModelScope `lightx2v/Minimax-h3-Turbo` | **31 / 26 / 75,804,462,395 B**；与 `report/snapshots/ms-20261212-0230.json` 做 `(Name,Size)` 排序全量 diff ⇒ **ZERO-DIFF**；快照落 `report/snapshots/ms-20261212-0430.json` | 04:35 |
+| hf-mirror `api/models/MiniMaxAI/MiniMax-H3` | `lastModified 2026-11-24T04:56:04Z`（**连续 20 天**）/ **5,509,574 dl（+0）** / **7,149 like（+2）** / 280 文件 | 04:36 |
+| **本机** `libvpipe.0.dylib`（59,152,016 B）+ `Helpers/vpipe`（107,088 B） | 双二进制逐键 `strings \| grep -c`，见 .3 表 | 04:37–04:45 |
+
+**不可达 / 降级**：`api.github.com` 对部分旧仓 `commits/<sha>` 返回 **301**（须 `-L`）；`hf.co` 直连 **000 超时**（改 hf-mirror）；`WebSearch` 仍 **Authentication required**（连续第 17 轮，只试 1 次）；YouTube / Reddit 按纪律跳过。
+
+#### 18.77.2 新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 备注 |
+|---|---|---|---|---|
+| **K621** | ★★★ **「本机零命中」的采样对象必须换成 `Contents/Frameworks/libvpipe.0.dylib`（59,152,016 B），不是 `Contents/Helpers/vpipe`（107,088 B）**。`file` 对两者都报 arm64 Mach-O，但 launcher 对 `VPIPE_H3_VVAE_ENC_PROFILE` / `sage_pv8` / `sage_attn needs matrix cores` 的命中合计 **0**，同一批字符串在 dylib 里命中 **10**。dylib 实测：**`sage_attn` 系错误串 20 条**（`needs matrix cores (M5 or later)` / `the int8 P*V's operands were not made` / `a band wider than the keys' prologue sized` / 一大段 `sage_pv8 on every query row. Off -- the default -- the prompt's and the soundtrack's rows … keep sage_attn alone in a dispatch of their own, and the video's run in int8`）、**`VPIPE_H3_*` 旋钮 ≥20**（`VVAE_ENC_PROFILE`/`VVAE_ENC_LEVELS`/`FVAE_NO_NAX_ATTN`/`FVAE_ANE_PROFILE`/`AVAE_NO_MMA`/`AVAE_MMA_MIN_M`/`AVAE_MMA_MIN_N`/`ANE_CHUNK`/`ANE_PROFILE`/`ANE_QKV`/`ANE_QKV_ROWS`/`CONVROT_NATIVE`/`ADALN_BAKE_MAX_MB`/`BAND_ROWS`/`FUSED_ATTN`/`ATTN_BQ`/`ENC_STREAM`/`DENOISE_PROFILE`/`DIT_PROFILE`/`COND_DUMP`/`LATENT_DUMP`）、`gguf` **43** 命中、`latent_upscaler` **1**；而 **编辑族 6 键 / 控制族 4 键 / `minimax_h3_causal` / `inpaint` / `motion_lab` / `AddGuide` 仍全 0** | `file` + `ls -l` + 双二进制逐键 `strings \| grep -c` | 2026-12-12 | **修正 K607/K620 的证据强度**（「编辑族+控制族跑不了」结论不变，但前两轮量在 launcher 上属弱证据）。★ 新口径：**本机能力自证 = `--version` + 引擎 dylib 的 `strings`**，launcher 仅作辅证 |
+| **K622** | ★★ **K619 的「open issue 12」是漏计，实数 14**：`open_issues_count = 14`，`issues?state=open&per_page=50` 全枚举 **14** 条 `[59,58,56,55,53,52,49,48,45,41,34,31,17,15]`。漏掉的是 **#17**（`M3 Pro 18GB — MiniMax-H3 8-bit long-run throughput`，2026-08-30 创建、`updated_at` 同日、0 评论）与 **#15**（`prepare-minimax-h3-8bit.vpipeline: quant-dit src_model is the bare repo`，2026-08-27）——两条 **8 月陈案**，因 12-11 仓库活动重新可见 | `repos.open_issues_count` + 全量枚举 + 逐条单读 #17/#15 | 2026-12-12 | **修正 K619**。数总数必须取字段 + 全量枚举，`per_page` 截断会静默少算（`feedback_snapshot-diff-over-count` 的 issue 版） |
+| **K623** | ★★★ **`minimax_h3_causal` 已从「H3 的流式特化」升为「通用 AR 视频 runner」**：PR **#1811**（12-11T09:21 合）标题是「GGUF support for **SenseNova-Realita**」，却把 **12 个配置全部放进 `configs/minimax_h3_causal/5090/gguf/`**（`refa2av`/`refa2v` × `q4_0`/`q6_k`/`q8_0`），`dit_quantized_ckpt` 指向 `SenseNova-Realita-V1.0-GGUF/dit/*.gguf` ⇒ **同一 runner 被别的模型复用**。配置里三条可对账常量：**`video_flow_shift = 5.0`**（**flow shift 第三个实例值**，前两个是编辑 12 / 音频轴 3）、`scheduler_type = "renoise"`、`infer_steps = 4`、`fps = 24`；另有 **`vae_attn_type` 是独立于 `attn_type` 的第二个注意力键**（两份都写 `sage_attn2`） | `pulls/1811/files`（15 文件 / 12 命中 h3）+ 配置原文前 30 行 | 2026-12-11 | ★ **加强 K614**：flow shift 是**配置项**不是模型常量 ⇒ 「H3 的 shift = 12」应降级为「编辑配置里 video 轴取 12」 |
+| **K624** | ★★ **PR #1808（12-11T06:17 合，9 文件全命中 H3-causal）修掉 causal 的 CPU offload 死路**：`minimax_h3_causal_runner` 原先把 `cpu_offload` 列进 `unsupported` 直接拒，改为**允许但强制 `offload_granularity == "block"`**（否则 `ValueError("Causal H3 DiT CPU offload requires offload_granularity='block'")`）；配套新增 **`MiniMaxH3CleanBlockOffloadInfer(MiniMaxH3CleanTransformerInfer, MiniMaxH3OffloadTransformerInfer)`**，KV cache 构造函数增 `block_offload: bool = False`，docstring 改为「**Resident layers reuse per-layer attention workspaces and fixed-size chunk slots. Offloaded layers share one workspace and allocate only live KV rows.**」；`offload/transformer_infer.py` 把 `need_init_first_buffer` 改为**整轮结束后才重置**（注释「Only a complete pass leaves block zero prefetched for the next forward」） | `pulls/1808/files`（`kv_cache.py` +59/−56、`model.py` +6/−1、`runner.py` +2/−1、`transformer_infer.py` +11/−8） | 2026-12-11 | ★ **H3-causal 的常驻/流式 = 同一份代码按 `block_offload` 切两条实现**，与本机 `set_residency_schedule` 同族；差别是本机**按字节预约**、此处**按块双实现**（对照 K584） |
+| **K625** | ★★ **H3 video VAE 的注意力是「4 选 1 fail-loud 白名单」，且 decoder 几何被钉死**：PR **#1776**（open，12-01 起未合）的上下文原文给出 `if attn_type not in {"torch_sdpa","sage_attn2","flash_attn3","minimax_h3_xpu_cute"}: raise ValueError(...)`，本 PR 只**加第 5 个 `aiter_attn`**（ROCm 侧 CK FMHA，称比 `torch_sdpa` 的 aotriton 快 **2.0–2.2×**，后者在这些形状约 **40 TFLOPS**）；PR 描述同时钉死几何：**video VAE decoder 按 tile 跑注意力，每 tile 1.8k–2.7k tokens，32 heads × 64**。另修 `AiterAttnWeight.apply` 的 4D `[B,S,H,D]` 无 `cu_seqlens` 分支——用 `arange(0, (bs+1)*S, S)` 构造**均匀** `cu_seqlens` 而不是传 `None` | `pulls/1776/files`（`video_vae.py` +2/−2、`amd_rocm/flash_attn.py` +7/−0） | 2026-12-01 | ★ **本机对照**：本机 VAE 注意力**无后端白名单**，是「默认 NAX + `VPIPE_H3_{FVAE,AVAE}_NO_NAX_ATTN` 环境变量关断」（K621）⇒ 本机**不可能 fail-loud**，只会「关不掉就慢」⇒ 落在**量化失效三层的后端层**。几何常量可直接核对本机 VVAE tile 尺寸 |
+| **K626** | ★★ **LightX2V 自己承认「4D `[B,F,1,C]` 广播的 scale/shift 在采样组里静默错值」**（issue **#1791**，open，12-07T15:37，0 评论）：`ltx2/infer/triton_ops.py::fused_rmsnorm_modulate` 在 `assert scale.shape[0] == B or scale.shape[0] == 1` 通过后把 scale/shift reshape 成 `[SB*F, C]`，**不把 `SB=1` 展开成 `B`、也不传 batch stride 0**，kernel 内 `scale_row_idx = batch_idx * num_frames + frame_idx` **无条件按 batch_idx 索引 ⇒ `B≥2` 且 `SB=1` 时读越界**。`wan/infer/triton_ops.py::fuse_scale_shift_kernel` 更糟：**`if scale.shape[1] == 1:` 不检查 `dim()==3` 就 squeeze**，把 4D `[B,1,1,C]` 误判成 wan2.2 的 `[L,1,C]` ⇒ **batch 0 的后半段用 batch 1 的 scale/shift**（不越界、纯错值） | `issues/1791` 正文（逐行引源码行号：ltx2 L74/L154/L162-163、wan L135-139/L152-153） | 2026-12-07 | ★ **H3 的 AdaLN 正是 `[B,F,1,C]` 形态调制**（K234 的 `adaln_t_table[1025,8]` / `adaln_proj.linear[96768,8]`）。⇒ 「广播形状必须显式 expand、不能靠 stride」是**跨后端通用**教训。★ 标**待复现**（ltx2/wan 侧，非 H3） |
+| **K627** | ★ **PR #1810（open，12-11T08:57）把散落的 `torch.cuda.*` 收口成 `device_utils.py`**：新增 `get_device_module`/`is_device_available`/`synchronize_device`/`empty_device_cache`，优先 `torch.accelerator` 再回落设备模块；5 文件（3 个 `feature_caching/transformer_infer.py` + `utils/async_vae.py` +87/−39 + 新文件 +50）。⇒ **`async_vae` 是 LightX2V 的第一等概念**；本机 `async_vae` `strings` **命中 0**，且 K624 里 `async_vae_decode` 仍列在 H3-causal 的 `unsupported` | `pulls/1810/files` + 本机 dylib `strings` | 2026-12-11 | 本机无对应概念 ⇒ 归「待复现」，**不登记缺口**（语义不同，本机 `ENC_STREAM` 不是同一件事） |
+| **K628** | ★ **快照：首次真正跑通 `(Name,Size)` 全量 diff**——ModelScope `lightx2v/Minimax-h3-Turbo` **31 / 26 / 75,804,462,395 B**，与 `ms-20261212-0230.json` 对比 **ZERO-DIFF**（落 `ms-20261212-0430.json`）。HF `MiniMaxAI/MiniMax-H3`：**5,509,574 dl（+0）/ 7,149 like（+2）/ 280 文件**，`lastModified 2026-11-24T04:56:04Z` ⇒ **连续 20 天** | ModelScope `repo/files`、hf-mirror `api/models` | 2026-12-12 | ★ **修正 K618 的「三项零变化」**：dl 与文件数确为 0，**like 是 +2 不是 +0**。快照落仓（K618）的直接收益 |
+| **K629** | ★ **ComfyUI / sd.cpp 12-11 傍晚至夜间 H3 零动作**（逐条 `files[]`，**全部靠 `-L` 破 301**）：ComfyUI `35415aed`(#18386 ace music `loop_depth` 3→20，1 文件)、`dedcfbda`(#18384 模板 v0.11.134，1 文件)、`87450488`(#18385 ace music 低显存崩溃，1 文件)、`2c266a2b`(#18382 SaveLoRA 加 tags，3 文件)**均 0 命中**；sd.cpp `af25402b`(#2586，8 文件全 LTX DGL 模板)、`8dfbec82`(#2582，8 文件全 docs/examples)**均 0 命中**。⇒ 第三方生态最新 H3 动作仍是 ComfyUI **`#18368`**，本轮实测确认它**只改 `comfy/text_encoders/minimax.py` 1 文件** | 两仓 `commits?per_page=12/6` + 逐条 `commits/<sha>` 带 `-L` | 2026-12-11 | 印证 `feedback_upstream-silence-check` 第 7 次；补齐 K617 缺的 `files[]` 明细 |
+
+#### 18.77.3 印证与冲突
+
+**印证**
+
+- **★★★ 印证（K621 对 `feedback_local-source-over-metadata` 的反方向第 2 次）**：前三轮的「本机零命中」量在 **107 KB launcher** 上，故虽然在「有没有」这个布尔结论上偶然正确（编辑族/控制族在 dylib 上也是 0），但**已知面被低估了一个量级**（`VPIPE_H3_*` 20+ 旋钮、`sage_*` 20 条错误串全未进过报告）。⇒ 与「件 metadata 自述不可信」是同一类错误的两个方向：**一个是信了不该信的文本，一个是量了不该量的二进制。**
+- **★★★ 印证（K623 对 K614）**：flow shift 在第三份配置里取 **5.0**（前两处 12 / 3）。⇒ **shift 是配置项而非模型常量**。这条同时印证 K169 的「先读件头/配置再下结论」。
+- **★★ 印证（K625 对「量化失效分三层」）**：LightX2V 的 VAE 注意力是**白名单 fail-loud**（文件层/执行层都拒），本机是**默认开 + 环境变量关**（后端层不报错只变慢）⇒ 同一诉求的两种失效位置。三层判据第 5 次正向命中。
+- **★★ 印证（K628 对 `feedback_snapshot-diff-over-count`）**：快照落仓（K618）之后，本轮 diff 一次性判死「零变化」，并**顺带抓出 like +2**——目视清单必然漏掉这种 +2。
+
+**冲突**
+
+- **★★ 冲突（K622 修正 K619）**：open issue 实数 **14** 不是 12；漏掉的 #17/#15 是 8 月陈案。与 K619「#59 是最新 `updated_at`」不矛盾（`updated_at` 与「是否在列表里」是两件事），但**总数只能取 `open_issues_count` 并全量枚举**。
+- **★★ 冲突（K628 修正 K618）**：HF like **+2** 而非 +0。K618 写「三项均与上槽零变化」是错的，diff 与三数复述的差别就在这里。
+- **★ 冲突（无实质）**：K623–K627 全为 LightX2V（PyTorch/CUDA）侧，本机 Metal 侧自建，一律标「待复现」，不并入已验证能力。
+
+#### 18.77.4 本轮实验
+
+**无实验，仅知识同步。** 理由：① 新增知识主体在 LightX2V 侧，本机无可复现路径；② **本机对编辑族/控制族在引擎 dylib 上复测仍全 0**（K621），P162 升级仍是唯一前置；③ 时间预算全留给 sync/release。**0 权重下载 / 0 生成 / 0 帧解码 / 权重目录 0 写入**（只读 ≈120 KB 文本：4 份 PR/issue JSON diff + 1 份 ModelScope 文件表 + 1 份 HF 模型 JSON）。
+
+#### 18.77.5 技能包脚本修改
+
+**无脚本修改。** 但**新增一条待办 P166**：把 dylib 上的 `VPIPE_H3_*` 20+ 旋钮与 `sage_*` 20 条错误串整理成「本机可调面清单」，补进技能包 `references/`（前三轮的清单来自 launcher，不完整）。本轮先只落报告，等 P166 一次性整理完再写技能包，避免碎片化。
+
+#### 18.77.6 踩坑与结论
+
+**踩坑**
+
+1. **★★★ 坑①（新，最重要）「本机零命中」量错了二进制**：前三轮一直 `strings "/Applications/Vpipe Manager.app/Contents/Helpers/vpipe"`（107 KB launcher），真实引擎是 `Contents/Frameworks/libvpipe.0.dylib`（59 MB）。launcher 上 `VPIPE_H3_VVAE_ENC_PROFILE` 命中 **0**，dylib 上命中 **10**。⇒ **`file` 报「Mach-O 可执行文件」不代表它是引擎**；以后两个都量，并在报告里注明是哪一个。
+2. **★★ 坑②（新）GitHub `commits/<sha>` 对旧仓返回 301，且 301 的 body 是合法 JSON**：`{"message":"Moved Permanently","url":"https://api.github.com/repositories/589831718/commits/..."}` —— `json.load` 会**成功**，`files` 为空；若只看「能解析」就会误写「该提交 0 文件」。⇒ **必须 `curl -L`，且先看 HTTP 状态码再看 body**。
+3. **★ 坑③（复现）`hf.co` 直连 000 超时**：改 `hf-mirror.com/api/models/...` 一次成功（code=200 / 21 KB）。镜像优先口径不变。
+4. **★ 坑④（复现）`WebSearch` 仍 `Authentication required`**：连续第 17 轮，本轮只试 1 次即放弃，全部走 curl。
+
+**结论**
+
+- 本轮是**「方法论修正 + 生态侧一处复用」**：前三轮「本机零命中」的证据强度被降级修正（K621）——**结论不变，但已知面扩大 20 倍**；`minimax_h3_causal` 被非 H3 模型复用（K623）说明它已不是特化而是通用 runner。
+- **本机仍然一个都跑不了**：编辑族/控制族在**引擎 dylib** 上复测仍全 0（K621）。**P162 升级（≥ `e4c67b68`）仍是唯一能解锁全部增量的动作**；P44 绑定是唯一可独立推进的工程项；P166 是唯一**纯读、可并行**的整理项。
+- 下一步：**P162 升级 ≥ `e4c67b68`** → P44 绑定只跑 → P166 旋钮清单 → P164 → P165 → P161 → P159 → P160 → P163。
+
