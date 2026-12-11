@@ -10228,3 +10228,78 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **★ 坑④「快照存 `/tmp` 会被清」**：`/tmp/ms*.txt` 全部消失，基线丢失，本轮只能用「三数全等」弱判据。⇒ **下轮起快照落 `report/` 下**，`(Name,Size)` 全量 diff 才是硬判据。
 - **结论**：上游在 12-10/12-11 两天内把 H3 从「文生/图生视频」推到「**可控生成 + 可控编辑 + 自动条件生成**」，但**本机一个都跑不了**。**P162 升级是唯一能解锁全部增量、也是唯一能解锁 P44 之外所有能力的动作**；在升级通道打通前，后续轮次除 P44 外无本地实验可做。下一步：P162 升级至 **≥ `e4c67b68`**（能力清单 6 项）→ P44 绑定 → P164 Canny 复现。
 
+
+### 18.76 2026-12-12 02:30 —— 第 76 轮：★★★ LightX2V 把 H3 的「流式分块」从**训练侧固定窗口**改成**选择性 clean-history KV + 段内 RoPE 时钟**（`minimax_h3_causal/clean`，chunk=5 / sink=1 / latest=2 / audio_latest=9 四个常量被硬校验）；★★★ 同仓 PR #1778 首次把 H3 的**编辑语义**（remake / head swap / person removal / motion transfer / character swap）做成 `minimax_h3_edit` 独立 model_cls；★★ 本机 app 仍 `0.1 (9db5dd7*0)`，`strings` 里 `edit_mode`/`control_latent` 双零命中 ⇒ 两轮累计的 7 项能力全不可运行
+
+#### 18.76.1 检索范围
+
+| 来源 | 实读内容 | 时间 |
+|---|---|---|
+| `api.github.com/repos/tgo-app-dev/vpipe` | `pushed_at 2026-12-11T11:56:34Z` / star **294**（+0）/ `open_issues_count` **14** | 02:31 |
+| vpipe `commits?per_page=8` | HEAD 仍 **`e4c67b68`**（12-11T09:06）⇒ **自 00:30 槽以来无新提交** | 02:31 |
+| vpipe `releases?per_page=2` | 最新 **v0.1.130**（`published_at 2026-12-10T09:35:25Z`），**仍落后 main 1 个提交**（`e4c67b68` 不在任何 release 内） | 02:31 |
+| vpipe `issues?state=open&sort=updated` + `pulls?state=open` | open issue **12** 条（#59/#58/#56/#55/#45/#52/#53/#49/#48/#34/#41/#31），最新 `updated_at` 仍是 **#59 的 2026-11-16**；open PR **0** | 02:32 |
+| `commits/e4c67b68`（99 文件） | 逐条核 H3 家族：`minimax-h3-control` +553、`minimax-h3-transformer` +226/−32、`sapiens/` +1624、`pose/` +1003、`vision/` 四个 stage、**14 张 `docs/pipelines/*.vpipeline` + 4 个 `prepare-*`** | 02:33 |
+| **ModelTC/LightX2V** `commits?per_page=6` | `3bcb8f96`（#1811 GGUF for SenseNova-Realita，**15 文件，minimax_h3_causal 全命中**）、`c8795121`（#1808，**9 文件，全 `minimax_h3_causal`**） | 02:34 |
+| LightX2V `contents?ref=3bcb8f96` | `minimax_h3_causal/clean/{model,kv_cache,streaming}.py` + `schedulers/minimax_h3_causal/clean_scheduler.py` + `scripts/minimax_h3_causal/README.md` | 02:35–02:40 |
+| LightX2V `pulls/1778` + `files?per_page=100` | **open / 未合并**，head `e00d2428`，**36 文件 +1376/−75**，新增 `runners/minimax_h3/edit/*`（4 文件）、`schedulers/minimax_h3/edit/*`（2 文件）、6 个 `configs/minimax_h3/editing/*.json`、3 个 `run_*.sh`、`tools/convert/prepare_minimax_h3_edit.py` | 02:41 |
+| **comfyanonymous/ComfyUI** `commits?per_page=10` + 逐条 `files[]` | `9cdcb79f`/`5dda050c`/`7ab6aa1b`(ACE Music)/`5be6a557`(Seed3D)/`c21722a1`(CUDA graphs LTXAV/Qwen2.1/Krea2) **H3 命中全 0** | 02:36 |
+| **leejet/stable-diffusion.cpp** `commits?per_page=5` + 逐条 `files[]` | `84d1cd3d`(#2585 prompt 转义)/`826e78db`(#2584 server 启动校验)/`626a3362`(#2583 DGL 模板)/`91b4977e`(#2580 `<set>` include) **H3 命中全 0** | 02:36 |
+| ModelScope `lightx2v/Minimax-h3-Turbo` | **31 项 / 26 权重 / 75,804,462,395 B**（快照落 `report/snapshots/ms-20261212-0230.json`） | 02:37 |
+| hf-mirror `api/models/MiniMaxAI/MiniMax-H3` | `lastModified 2026-11-24T04:56:04Z`（连续 19 天未动）/ **5,509,574 dl**（+0）/ **7,147 like**（+0）/ 280 文件 | 02:37 |
+| 本机 | `/Applications/Vpipe Manager.app/.../vpipe --version` = `0.1 (9db5dd7*0)`（文件日期 2025-11-14）；`strings` 里 `edit_mode\|person_removal\|head_swap\|character_swap\|motion_transfer\|remake` **命中 0**，`control_latent\|controlnet_scale\|controlnet_places` **命中 0** | 02:38 |
+
+**不可达**：YouTube / Reddit 按纪律跳过（已知 000）。
+
+#### 18.76.2 新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 备注 |
+|---|---|---|---|---|
+| **K611** | ★★★ **LightX2V 把 H3 的分块流式做成「选择性 clean-history KV」**：新增 `minimax_h3_causal/clean/` 包（`model.py` / `kv_cache.py` / `streaming.py` / `clean_scheduler.py` / `fp8_communication.py`），`--model_cls minimax_h3_causal` 按 **`refa2av`（参考音驱动视频+语音）/ `refa2v`（输入音频驱动视频）** 两个任务跑。核心不是「更大窗口」，而是 **`CleanAttentionPolicy` 四个硬校验常量**：`num_frame_per_chunk=5`、`sink_chunk_num=1`、`latest_chunk_num=2`、`audio_latest_chunk_num=9`，且 `kv_cache_max_t_rope=9` —— `__post_init__` 直接 `raise`，**论文里可调的窗口在本仓被钉死** | `lightx2v/models/networks/minimax_h3_causal/clean/streaming.py` L14–L30 | 2026-12-11 | ★ 与本机「`window−1` 周期」判据（`feedback_period-vs-knob`）同族：**5 是新的分块周期常量**，缺省 24 帧视频将产生 5 个 chunk |
+| **K612** | ★★★ **RoPE 不是全局位置，而是「段内有界时钟」**：`chunk_position_ids()` 把每个 chunk 映射到**当前 segment 的有限 RoPE 槽位**——段首 chunk 是 sink（bridge，媒体槽 0），`current_local_index <= kv_cache_max_t_rope` 时整体平移 `segment_shift`，**超出后改用 `shift = max_slot_time − current_time`** 把「整个最近窗口一起平移」，源码注释明说「**so its relative A/V timing is unchanged while the current chunk remains at max slot**」。另有 `motion_prompt_origin=20480` / `media_origin=30000` 两个固定坐标原点（**按需运动编码**要求它们非空） | 同上 `streaming.py` `chunk_position_ids` / `CleanAttentionPolicy` | 2026-12-11 | ★ 这是「**周期数优先于峰值**」的延伸：段内位置是**有界时钟**，超出即整体平移 ⇒ 长视频的注意力衰减是**设计产物**，不是模型退化 |
+| **K613** | ★★★ **KV 生命周期分「固定条件 / 提示段 / 媒体块」三类键**：`GLOBAL_KEY=("global",-1)`（sink 文本条件，`sink_text_condition=True`）、`REFERENCE_KEY=("reference",-1)`（sink 参考条件，`sink_ref_condition=True`）、`prompt_key(i)`、`chunk_key(i)`；`media_prefix_keys()` 明写「**Keep the full motion bridge, then recent chunks in chronological order**」——只保留 **1 个 bridge chunk + 最近 2 个视频 chunk + 最近 9 个音频 chunk**。cache 层 `prepare()` 在 `block_offload` 时**只 retire 一个 chunk**（「The oldest recent video has its last read in this commit; each layer can release it before the next runs」），非 offload 时走**定长 slot 轮转**，无空槽即 `RuntimeError("CleanAR has no free history slot for the current chunk")` | 同上 `clean/kv_cache.py` L1–L120 | 2026-12-11 | ★ 这是「**音频比视频多留 7 个块**」的显式设计：视频要连贯、音频要连续 ⇒ 两者的历史长度不同，本机 `audio_latest_chunk_num` 概念无对应 |
+| **K614** | ★★★ **调度器是「renoise」联合 AV 去噪，且随机流要跨实现一致**：`build_renoise_schedule()` 强制 `scheduler_type='renoise'`，在 **CUDA 上**构造 `linspace(1,0,steps+1)` 再分别过 `video_flow_shift` / `audio_flow_shift` 的 **flow-map 变换**；注释明写「**Construct on CUDA, as in Zoe; CPU schedules can round differently**」。`prepare()` 里 keyframe 条件按 **`KEYFRAME_NOISE_AUG·clean + (1−KEYFRAME_NOISE_AUG)·noise`** 加噪（**非纯 clean 条件**） | 同上 `clean_scheduler.py` L1–L80 | 2026-12-11 | ★ 与本机 **K169「先读件头 shift」** 对照：**12（视频）/ 3（音频）双 shift** 是编辑任务的固定值，本机 `FlowMap` 只有单 shift |
+| **K615** | ★★ **PR #1778 把 H3 的编辑做成独立 model_cls 与 5 种 `edit_mode`**（**open 未合并**）：`remake`（`remake_swap.json`/`remake_edit.json`，FL2V Turbo v1.2，**8 步**）、`swap`（head_swap，Ref2V Turbo Fusion v1.0）、`removal`（person_removal，人用**纯绿**遮挡 + 干净首帧，**24 fps**，长片按 **22 帧重叠窗**处理再裁到输入长度）、`motion_transfer`（Pika Flex 1.0，**6 步 LCM**）、`character_swap`（Pika Flex 1.0 + Character Swap v1.5 0.5） | `pulls/1778` + `scripts/minimax_h3/README.md@e00d2428` | 2026-12-11 | ★ 与 K599–K603 的 vpipe ControlNet **同族但不同路线**：vpipe 用**第二 checkpoint 做控制流**，LightX2V 用**LoRA adapter 做编辑**；「removal 用绿幕」= 另一种 inpaint 协议（第 7 类静默失效位的第三态） |
+| **K616** | ★★ **编辑任务的 LoRA 依赖链可核**：`lightx2v/Minimax-h3-Turbo` 的 `minimax_h3_fl2v_turbo_8step_v1.2_768p_bf16.safetensors`（768p 8 步）、`Minimax-H3-Turbo-Fusion` 的 `minimax_h3_ref2v_turbo_fusion_8step_v1.0`、`Alissonerdx/BFS-Best-Face-Swap-Video` 的 `h3/minimax_h3_head_swap_v1.0_r32`（**rank 32**）、`akatz-ai/MiniMax-H3-Person-Remover-LoRA` 的 `H3-Person-Remover-V1`、`smhfacct/...` 的 `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`（**blocks 25–49 的 int8 混合基座**）、`Comfy-Org/MiniMax-H3` 的 `pika_h3_flex_ref2va_v1_bf16` | 同上 README「Weights」 | 2026-12-11 | ★ **`b25-49-int8` 是「尾部半量化」的实例**：与 K513 的 blocks46–49 I8 同族，但范围扩到 25 起 |
+| **K617** | ★★ **ComfyUI / sd.cpp 12-11 全天 H3 零动作**（逐条 `files[]` 核实）：ComfyUI 5 条（Seed3D 合入+回滚 / 模板 v0.11.133 / ACE Music V1 Flash / CUDA graphs CORE-650）；sd.cpp 4 条（prompt 转义 / server 启动校验 / DGL 模板 constexpr / `<set>` include）。**H3 家族在第三方生态的最新动作仍是 ComfyUI `#18368`（12-11T00:25，已记 K606）** | 两个仓 `commits?per_page=10/5` + 逐条 `files[]` | 2026-12-11 | ★ 印证 `feedback_upstream-silence-check` 第 6 次：**拉全窗口 + 逐条 `files[]` + 与上轮对账** |
+| **K618** | ★ **快照**：ModelScope `lightx2v/Minimax-h3-Turbo` **31 / 26 / 75,804,462,395 B**，与 00:30 槽 K598 **三数全等**（上轮基线快照未落仓，**本轮首次落 `report/snapshots/ms-20261212-0230.json`**，下轮起可做 `(Name,Size)` 全量 diff）。HF `MiniMaxAI/MiniMax-H3` 5,509,574 dl / 7,147 like / 280 文件，**三项均与上槽零变化**；`lastModified` 连续 **19 天**停在 11-24 | ModelScope `repo/files`、hf-mirror `api/models` | 2026-12-12 | ★ 已按 K608 教训把快照落仓 |
+| **K619** | ★ **vpipe 快照**：`pushed_at 2026-12-11T11:56:34Z` / HEAD **`e4c67b68`** 与 00:30 槽**同一提交**（`commits[1]` 仍 `4dcea1d6`）⇒ **本轮 vpipe 零增量**；star **294**、open issue **12**（#59 最新 11-16，**`#55 boiling` 滞留 52 天**）、open PR **0**、release **v0.1.130** 落后 main **1 个提交** | `repos`、`commits`、`issues`、`pulls`、`releases` | 2026-12-12 | ★ 时效 1 天，下轮复查 |
+| **K620** | ★ **本机双零命中，P162 范围再确认**：`vpipe --version` = `0.1 (9db5dd7*0)`；`strings` 对 **编辑族**（`edit_mode`/`person_removal`/`head_swap`/`character_swap`/`motion_transfer`/`remake`）与 **控制族**（`control_latent`/`controlnet_scale`/`controlnet_places`）**各命中 0**。⇒ 两轮累计：ControlNet + 三视觉阶段（K599–K604）+ 编辑五模式（K615）**全部读得到跑不了** | `"$VP" --version`；`strings "$VP" \| grep -c` | 2026-12-12 | ★ 印证 K607：**只认 `--version` + `strings` 双证** |
+
+#### 18.76.3 印证与冲突
+
+**印证**
+
+- **★★★ 印证（K611–K613 对 `feedback_period-vs-knob`）**：H3 分块流式的「每 5 帧一个 chunk」与「1 个 bridge + 2 个近期视频块 + 9 个音频块」都是**显式常量而非可调参数**，且 `__post_init__` 逐项 `raise`。⇒ 长视频上的周期性行为**优先判定为窗口结构产物**，这条判据第 5 次正向命中。
+- **★★★ 印证（K615 对 K599–K603）**：「同一件/同一能力存在多种实现路线」已从 vpipe 内部（diffusers 件 / comfyui 件两套绑定）扩到**两个独立仓**：vpipe 用**第二 checkpoint 控制流**，LightX2V 用 **LoRA adapter 编辑**，两者的「编辑」在语义上重叠、在实现上无共享代码。⇒ 「判能力落地」必须**按仓分别核**。
+- **★★ 印证（K617 对 `feedback_upstream-silence-check`）**：ComfyUI 10 条 / sd.cpp 5 条全部逐条拉 `files[]` 后断定 H3 零命中，而非按标题打包。
+- **★★ 印证（K618 对 `feedback_snapshot-diff-over-count`）**：本轮把快照**首次落仓**（`report/snapshots/`），修正 K608 的「方法退化」。
+
+**冲突**
+
+- **★★ 冲突（K614 对 K169 的边界修正）**：本机 `FlowMap` 是**单 shift**（件头读出），LightX2V 编辑任务用 **`video_flow_shift=12` + `audio_flow_shift=3` 双 shift**。两者不矛盾（任务不同），但「H3 的 shift 只有 12」这一表述**只对视频轴成立**；音频轴另有 3。⇒ 后续写 shift 值必须带轴。
+- **★ 冲突（无实质）**：K611–K616 全为 LightX2V 侧（PyTorch/CUDA）实现，本机是 Metal 侧自建，**不存在「谁对谁错」**，一律标注「待复现」而非并入已验证能力。
+- **★★ 方法冲突（K615 的 PR 状态）**：PR #1778 在 `issues` 列表里以「open」出现，`updated_at 2026-12-10T06:42:54Z`——**不能因为「出现在 issues 列表顶部」就当成已合入**。⇒ 与 K595「HEAD sha ≠ 最近一条 PR」同族：**PR 的 open/merged 要单读 `pulls/<n>` 的 `merged` 字段**。
+
+#### 18.76.4 本轮实验
+
+**无实验，仅知识同步。** 理由：① 本轮全部新增知识都在 **LightX2V（CUDA/PyTorch）侧**，本机是 Metal 侧自建实现，无可复现路径；② 本机对编辑族/控制族**双零命中**（K620），P162 升级仍是唯一前置；③ 时间预算按纪律全部让给 sync/release。**0 权重下载 / 0 生成 / 0 帧解码 / 权重目录 0 写入**（只读 ≈110 KB 文本：4 个 Python 源 + 2 份 README + 4 份 commit/PR JSON 文件表 + 1 份 ModelScope 文件表）。
+
+#### 18.76.5 技能包脚本修改
+
+**无脚本修改。** 本轮知识归属 `lightx2v` 上游实现细节，写入技能包 references 的价值低于「本机可执行路径」，故只落两份报告与 daily 知识。
+
+#### 18.76.6 踩坑与结论
+
+**踩坑**
+
+1. **★★★ 坑①（新）「出现在 issues 列表 ≠ 已合并」**：PR #1778 出现在 `issues?state=open` 顶部，`updated_at` 还是最新的 12-10；但 `pulls/1778.merged = false`、`merge_commit_sha = null`。⇒ **PR 状态必须单读 `pulls/<n>`**，`issues` 列表只说明「有活动」。
+2. **★★ 坑②（复现）`raw.githubusercontent.com` 对 LightX2V 返回**空**（非 404、非 000，而是 0 字节）**：同一路径改走 `api.github.com/repos/.../contents/<path>?ref=<sha>` + base64 解码即可读。⇒ **raw 空响应要当失败处理**，不要当作「文件为空」。
+3. **★ 坑③（复现）`/tmp` 快照被清理**：上轮 `/tmp/ms73.json`、`report/snapshots/ms-20261211-0230.json` 均不存在；本轮已把快照落 `report/snapshots/ms-20261212-0230.json`（K618）。
+4. **★ 坑④（本机 `--version` 双证）**：`vpipe --version` 报 `0.1 (9db5dd7*0)`，`*0` 是「工作树干净」标记；**不能把它读成版本号 0.1**，真正的版本是括号里的 7 位提交号。
+
+**结论**
+
+- 本轮是**「上游零增量 + 生态侧一处新范式」**：vpipe 自 12-11T09:06 起无提交（K619），但 LightX2V 在 12-11 连续两条提交（#1808/#1811）把 **H3-causal 流式**做成独立 model_cls，并新增 **选择性 clean-history KV / 段内有界 RoPE 时钟 / 三键 KV 生命周期**三个可复用的架构概念（K611–K613）；同时 **PR #1778 的编辑五模式**说明 H3 的「编辑」已从 vpipe 单仓扩散到生态（K615）。
+- **本机仍然一个都跑不了**：编辑族与控制族 `strings` 双零命中（K620）。**P162 升级（≥ `e4c67b68`）仍是唯一能解锁全部增量的动作**；P44 绑定是唯一可独立推进的工程项。
+- 下一步：**P162 升级 ≥ `e4c67b68`**（ControlNet 14 图 + 三视觉阶段 + 编辑五模式）→ P44 绑定只跑 → P164 Canny 复现 → P165（新增，LightX2V 流式对齐）。
