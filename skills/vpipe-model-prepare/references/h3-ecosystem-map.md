@@ -1481,3 +1481,25 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
 - **★ K593 文档 repo-id 常是简写**：`Comfy-Org/MiniMax-H3-Ref2VA-pruned-int8-convrot` 不是仓，是 `Comfy-Org/MiniMax-H3` 内 `diffusion_models/` 文件名。⇒ 核「伴生件在不在」先 `api/models` 取 `siblings` 比文件名。
 - **★ 快照（K592）**：vpipe `4dcea1d6`（无新提交）/ star 293 / open issue 14 / open PR 0 / v0.1.130 tag→`395c86f5`；ModelScope `lightx2v/Minimax-h3-Turbo` 31 项 **75,804,462,395 B**，与 02:30 快照 `(Name,Size)` **diff=0**；HF 官方 280 文件 / 5,545,429 dl / 7,107 like；sd.cpp `9e2415c1`；ComfyUI 12-10 六条 H3 无关；LightX2V 12-10 H3 仅 #1797。
 
+### 第 75 轮（2026-12-12 00:30）—— H3 官方 ControlNet（Union 2.0）/ 三个视觉预处理阶段 / P-H3 connector normed tap
+
+> 来源：`tgo-app-dev/vpipe@e4c67b68`（2026-12-11T09:06Z，+27117/−110，94 文件）+ `docs/MINIMAX-H3.md` L3611–3764 + `minimax-h3-text-encoder.cc`。**本机 app 仍 `9db5dd7`（2025-11-14），`strings` 里 `control_latent`/`controlnet_scale` 零命中 ⇒ 以下全部「待升级后复现」，不并入已验证能力。**
+
+- **★★★ K599 ControlNet 不是 LoRA**：`alibaba-pai/MiniMax-H3-Fun-Controlnet-Union-2.0` = FL2VA DiT **旁边的第二个 checkpoint（13.5 GB）**，十个 control block 跑在**独立 control 流**上，每块输出经**零初始化 projection** 加到主块 **0/5/10/…/45** 之后，主栈不改。旧版 5 块件也读，作者推 2.0。
+  - **判别式**：有 `blocks.N.lora_A/B` 成对 + rank/alpha ⇒ LoRA；有独立 block 栈 + 加性投影 ⇒ ControlNet。按 LoRA 口径读本类件会得「零命中」，**不是「alpha 缺省」**。
+- **★★★ K600 四个键 + 双洞色协议**：
+  - `minimax-h3-model-config`：`controlnet`（注册名/目录/单件，**载入时读**）、`controlnet_scale`（= 发布 `control_context_scale`，**1 最强 / 0 关断 / 热生效**）、`controlnet_places`（`"0,5,10"`，默认按发布布局铺开）、`controlnet_audio`（**默认关**）。
+  - `vae-encode`：`mask` 端口 + `masked_pixels` = **`post_norm`（Union 2.0，洞=训练集中位色）/ `pre_norm`（首版，洞=黑）**。⚠️ **文件里没有任何字段标识**，配错**只 warn**。⇒ 新增第 7 类静默失效位「inpaint 洞色协议错配」。
+- **★★ K601 代价（M4 Pro 64 GB，640×352×39，Canny，20 步，上游实测）**：每步 17.9→22.8 s；TFLOP/步 119.0→144.5（+21%）；整图 6m37s→8m52s（+27%）；峰值 35.6→36.5 GB；denoise 4173→5631 MB。**算术 +22% 却耗时 +27%，差额 = 流式块每步约 1 s 的读盘税** ⇒ 显存够就整件驻留。
+- **★★★ K602 一件两能可叠用**：control clip（`control_latent`，边缘/深度/骨架/线段/涂鸦/色块/灰片，经 DiT 自己的 video VAE 编码）＋ inpaint（`inpaint_condition` = visibility map(1−mask→latent 网格) + 挖空源 latent）。**整片重生成不贴回**：掩码外 22.7 dB / 内 12.1 dB（狐狸加框例）；主体越界会继承旧主体残留。
+- **★★ K603 拒绝策略二分**：**载入即拒**（pruned / HyperFlow Flash DiT / Ref2VA / H3-Image / P-H3-Image / 跨 Mac DiT / VDN linear branch / TaoMate streaming）；**软降级**（带 keyframes·references·guide·refine 的请求**丢条件继续跑** + 每次运行 warn 一次）。
+- **★★★ K604 三个视觉阶段（ControlNet 的扶手）**：
+  - `pose-estimate`：**Sapiens**（0.3–2B，**308/133/17** 关键点）＋ **RTMW**（133，实时）；纯 GPU 无 Python；Sapiens 关键点 fp32 中位差 **0.026 px**；输出 `vpipe.pose/1` + 叠图；`skeleton-to-video` 出 **DWPose 布局配色、逐字节等于 OpenCV**（= pose ControlNet 训练口粮）。
+  - `depth-estimate`：**Apple Depth Pro 2**，**米制 / 原尺寸 / 免标定**，视频帧间注意力（不闪）；相对误差 0.0004–0.0017，**比发布 bf16 近 4–9×**。
+  - `edge-detect`：**Canny 首个**，4 个 Metal kernel，**逐字节 = `cv2.Canny`**，**零模型**，约 **18 B/像素**，超限时主动丢弃并给出 `max_pixels`。
+  - **许可证三档**：Depth Pro 2 = `apple-amlr`（非商用）、Sapiens = **CC BY-NC 4.0**（非商用）、RTMW = Apache-2.0 ⇒ **商用流水线只有 Canny + RTMW 干净**。
+- **★★★ K605 判「落地」要看 `docs/pipelines/`**：`4dcea1d6` 真正的 DWD 落地物是 **7 张图**（`dwd-ultraframe-{text,first-frame,first-last,reference}-to-video` + `prepare-dwd-ultraframe`，第 72/73 轮漏记两轮）；`e4c67b68` 的是 **`minimax-h3-controlnet-{to-video,inpaint}.vpipeline` + `prepare-minimax-h3-controlnet`**。**「章节 ≠ 可跑」**：能跑 = 能力图 + `prepare-*` 图成对。
+- **★★ K606 P-H3 connector 的 normed tap 是两个实现都必须遵守的语义**：ComfyUI `#18368`（12-11）在 `comfy/text_encoders/minimax.py` 补 `hidden_states[:, -1] = x`（「P-H3 connector expects the normalized final layer」）；**本机上游早已正确**（`minimax-h3-text-encoder.cc` L876–971：HF index t = 0-based layer t−1 输出，normed tap = `t == total_layers` 时对最后一层输出再做 Qwen3VLTextRMSNorm；缺 `model.norm.weight` 时明确报错）。⇒ 本条是**本机先对、社区后补**，可作为 `pi-h3.cc` 单测的独立佐证。
+- **★ K607 本机版本**：`vpipe --version` = `0.1 (9db5dd7*0)`；`strings | grep control_latent` 空。上游 `9db5dd7` → `fa556eb8`(12-03) → `bbfa4119`(12-05) → `395c86f5`(12-07) → `4dcea1d6`(12-10) → `e4c67b68`(12-11)。判本机能力**只认 `--version` + `strings` 双证**，不看 Info.plist（写死 `0.1`）。
+- **★ 快照 K608/K610**：ModelScope `lightx2v/Minimax-h3-Turbo` 31 / 26 / **75,804,462,395 B**（与 74 轮三数全等）；HF 280 文件 / `lastModified 2026-11-24`（连续 18 天）/ 5,509,574 dl / 7,143 like；vpipe `pushed_at 2026-12-11T11:56Z`、star 294；open issue 10 / open PR 0，最新 `updated_at` = #59 的 2026-11-16。
+- **★ K609 第三方生态**：sd.cpp 12-10 后 4 条全 CI/无关；ComfyUI 12-11 十条里**唯一碰 H3 的是 #18368**（已被本机覆盖）。

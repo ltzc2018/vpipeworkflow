@@ -10144,3 +10144,87 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 4. **★ 结论**：本轮是典型的「工程债 vs 知识源」失衡信号——**上游已静止 3 槽、工程债 P44 已 5 槽未跑**。建议下一静止槽把检索压到 5 min，把预算整段挪给 P44 绑定只跑（`bound N modules / banded M of 50`），否则 P162 升级与 P44 实测会互相挤占而两者都推不动。
 
 **下一步优先级**：P162 升级（阻断）→ P44 绑定只跑 → P161 → P159 → P160 → P163。
+
+### 18.75 2026-12-12 00:30 —— 上游 `e4c67b68`：H3 官方 ControlNet（Union 2.0）与三个视觉预处理阶段落地
+
+> 上游 **`pushed_at` 由 12-10T10:49Z 前进到 12-11T11:56Z**，HEAD **`4dcea1d6` → `e4c67b68`**（2026-12-11T09:06Z，**94 文件 +27117/−110**）。这是第 72 轮以来**第一次实质增量**。**本机 app 仍是 `0.1 (9db5dd7*0)`（2025-11-14 01:21，107,088 B），`strings` 里 `control_latent`/`controlnet_scale` 零命中** ⇒ 本轮所有新能力均为「读得到、跑不了」（K607）。
+
+#### 18.75.1 检索范围
+
+| 源 | 手段 | 结果 |
+|---|---|---|
+| `tgo-app-dev/vpipe` | `repos` + `commits?per_page=5` + `commits/<sha>`（`e4c67b68` / `4dcea1d6`）+ `releases?per_page=2` + `issues?state=open` + `pulls?state=open` | HEAD **`e4c67b68`**；release 仍 **v0.1.130**（tag `395c86f5`，12-10T09:35Z）**不含** 12-10/12-11 两提交；star **294**；open issue **10** / open PR **0** |
+| 官方文档 | `contents/docs/MINIMAX-H3.md?ref=e4c67b68`（**303,526 B**）新节 L3611–3764；`docs/POSE-ESTIMATE.md`(+366) / `DEPTH-PRO2.md`(+240) / `EDGE-DETECT.md`(+106) | ControlNet 全章 + 三视觉阶段 |
+| 本机源码（上游） | `contents/generative-models/minimax-h3/minimax-h3-text-encoder.cc?ref=e4c67b68`（1,340 行） | connector normed tap 已内置（L876–971） |
+| 本机二进制 | `"$VP" --version`；`strings "$VP" \| grep -E 'control_latent\|controlnet_scale'` | `0.1 (9db5dd7*0)`；**零命中** |
+| ModelScope | `repo/files?Revision=master` | `lightx2v/Minimax-h3-Turbo` **31 项 / 26 权重 / 75,804,462,395 B**（三数全等） |
+| HF | hf-mirror `api/models/MiniMaxAI/MiniMax-H3` | `lastModified 2026-11-24T04:56:04Z`（**连续 18 天**）/ **5,509,574 dl（+4,120）** / **7,143 like（+31）** / 280 文件 |
+| sd.cpp | `commits?per_page=12` | 12-10 之后 4 条（#2577 / #2570 / CI / #2565）**H3 零命中** |
+| ComfyUI | `commits?per_page=10` + `commits/9e5ee761` patch | 唯一碰 H3 家族的是 **`#18368`**（1 文件 +1/−0） |
+| LightX2V / YouTube / Reddit | 时间预算让给 sync/release，**本轮未查** | 记为缺口（连续第 2 槽） |
+
+#### 18.75.2 新增知识（K599–K610，12 条）
+
+**★★★ K599 —— ControlNet 不是 LoRA。** `alibaba-pai/MiniMax-H3-Fun-Controlnet-Union-2.0`（VideoX-Fun 训练，**13.5 GB**）是 FL2VA DiT **旁边的第二个 checkpoint**：**十个 control block** 各跑在「从条件出发」的**独立 control 流**上，每块输出经一个**训练起点为零的 projection** 加到主块 **0/5/10/15/20/25/30/35/40/45** 之后；**主栈即发布的主栈，未改一字**。上一版 `…-Union`（5 块，每第 10 个主块；Canny/depth/HED/MLSD/pose）也能读，作者推荐 2.0。
+判别式：有 `blocks.N.lora_A/B` 成对 + rank/alpha ⇒ LoRA；有独立 block 栈 + 加性零初始化投影 ⇒ ControlNet。**按 LoRA 口径读本类件会得「零命中」，那不是「alpha 缺省」**（与 K576/K588 同族）。
+
+**★★★ K600 —— 四个键 + 双洞色协议。** `minimax-h3-model-config`：`controlnet`（注册名 / 一个 `.safetensors` 的目录 / 文件本身，**载入时读，同 `linear_branch`**）、`controlnet_scale`（= 发布的 `control_context_scale`，**1 = 最强控制，0 = 关断分支，热生效不需重载**）、`controlnet_places`（`"0,5,10"`，默认按发布布局从块 0 铺开）、`controlnet_audio`（控制是否进音轨行，**默认关，发布就这么训练**）。
+`vae-encode`：`mask` 端口 + **`masked_pixels`** —— Union 2.0 在**像素归一化之后**挖空（洞 = 训练集中位色，**`post_norm` 默认**），第一版在**归一化之前**挖（洞 = 黑，`pre_norm`）。**文件里没有任何字段标识它用的是哪种**，必须按 checkpoint 对；条件与所挂件不一致时 `generate-video` **只 warn 不报错**。⇒ **新增第 7 类静默失效位：「inpaint 洞色协议错配」**（表观症状：洞周围一圈发灰/发黑的渐变带）。
+
+**★★ K601 —— 控制块的真实代价（M4 Pro 64 GB，上广泛实测）。** 640×352×39、Canny 控制、20 步、同 prompt 同 seed：
+
+| | 无 ControlNet | 有 ControlNet |
+|---|---:|---:|
+| 每步 | 17.9 s | 22.8 s |
+| TFLOP / 步（计数） | 119.0 | 144.5 |
+| 整图 | 6 m 37 s | 8 m 52 s |
+| 峰值 wired | 35.6 GB | 36.5 GB |
+| denoise 阶段 | 4173 MB | 5631 MB |
+
+**算术 +21%，时间 +27%**；差额是**每个流式块每次都要读盘、每步等约 1 s**。⇒ 本机若显存有余量（DiT + 13.5 GB 之外 ≫ 1.4 GB），应选**整件驻留**而非流式，把这 1 s/步的税抹掉。
+
+**★★★ K602 —— 一件两能，可叠用。** ① **control clip**：边缘 / 深度 / 骨架 / 线段 / 涂鸦 / 色块布局 / 纯灰片，都是普通 RGB 视频，被 DiT **自己的 video VAE** 编码成 latent，走 `control_latent`；② **inpaint**：源片 + mask 片，`vae-encode` 的 `mask` 生成 **visibility map（1 − mask，降到 latent 网格）+ 掩码像素挖空的源 latent**，走 `inpaint_condition`。两者可同时接线。**整片重新生成，不贴回源片**；掩码外「贴近源片但不是拷贝」（实测：狐狸加框、要求变成狼、640×352×39，**框外 22.7 dB / 框内 12.1 dB**）；主体越过掩码边缘（狐狸尾巴）时新主体会继承旧主体的残留。
+
+**★★ K603 —— 拒绝策略必须二分。** **载入即按名拒绝**：pruned / HyperFlow Flash DiT、Ref2VA、MiniMax-H3-Image、P-H3-Image（控制只在 FL2VA 文生视频上训练）、跨 Mac 拆分的 DiT、VDN-H3 的 `linear_branch`、TaoMate-H3 的 streaming。**软降级**：带 keyframes / references / guide / refine 的请求**不拒绝，而是丢掉条件继续跑**，并**每次运行 log 一次**。⇒ 照搬时必须把两类分开，否则会落入 K600 那类静默错。
+
+**★★★ K604 —— 三个视觉预处理阶段同时落地（ControlNet 的扶手）。**
+- `pose-estimate`：**Meta Sapiens**（0.3B–2B，**308 / 133 / 17** 三种关键点）＋ **OpenMMLab RTMW**（133，实时）；**纯 GPU、无 Python**。Sapiens 关键点相对 fp32 **中位偏差 0.026 px**，热图 0.06–0.08× 发布自身 bf16 距 fp32 的距离；RTMW 每阶段 0.03–0.19×。输出 **`vpipe.pose/1`** 记录 + 叠图，**按关键点名**在 Goliath / COCO-WholeBody / COCO / OpenPose 间换布局；`skeleton-to-video` 出 **DWPose 的布局与配色**、**逐字节等于 OpenCV 画的结果**（= pose ControlNet 训练时吃的口粮）。
+- `depth-estimate`：**Apple Depth Pro 2**，**米制、原图尺寸、无需标定**；读视频时**帧间注意力**，所以一段片子的深度**不闪**。相对误差 **0.0004–0.0017**，**比发布自带 bf16 模式近 4–9×**。
+- `edge-detect`：**Canny 首个**，四个 Metal kernel，**逐字节等于 `cv2.Canny`**（ControlNet 自家 annotator 调的就是它），**零模型下载**，约 **18 B/像素**，图太大时**主动丢弃并告知适合的 `max_pixels`**。
+- **许可证三档**：Depth Pro 2 = Apple **`apple-amlr`**（非商用）、Sapiens = **CC BY-NC 4.0**（非商用）、RTMW = **Apache-2.0**。⇒ **能拉商用流水线的只有 Canny 与 RTMW 两条**；Sapiens / Depth Pro 2 只能出片后替换。
+
+**★★★ K605 —— 判「能力落地」要看 `docs/pipelines/`，不能只看文档章节。** 回测 `4dcea1d6.files[]`：该提交**新增了 7 张 DWD 图**（`dwd-ultraframe-{text,first-frame,first-last,reference}-to-video.vpipeline` + `prepare-dwd-ultraframe.vpipeline`），**第 72/73 两轮只记了 `docs/MINIMAX-H3.md` +271 行，漏记整整两轮**；而 `e4c67b68` 的真正落地物是 **`minimax-h3-controlnet-{to-video,inpaint}.vpipeline` + `prepare-minimax-h3-controlnet.vpipeline`**（该提交的 H3 文档只 +175/−0）。
+⇒ **「章节 ≠ 可跑」**：判「上游能跑了吗」= `docs/pipelines/<能力>-*.vpipeline` **有** + `prepare-*.vpipeline` **成对**（前者跑，后者拉件）。这是对 `feedback_upstream-novelty-diff` 的升级——**两层，缺一不可**。
+
+**★★ K606 —— P-H3 connector 的 normed tap 是两个实现都必须遵守的语义（本条为印证，不是缺口）。** ComfyUI **`#18368`**（12-11T00:25Z）在 `comfy/text_encoders/minimax.py` **1 文件 +1/−0**：`hidden_states[:, -1] = x  # The P-H3 connector expects the normalized final layer.`。**本机上游早已正确**：`minimax-h3-text-encoder.cc@e4c67b68` L876–971 —— 「HF index t 是 0-based layer t−1 的输出；**normed tap（`t == total_layers`）是最后一层输出之后再归一化**」，缺 `model.norm.weight` / `model.language_model.norm.weight` 时报 `the connector reads the normed last state and the encoder has no bf16 final norm`，逐元素 `dst[i] = bf(rne(_final_norm[i] * v))`。⇒ **本机先对、社区后补**，可作 `pi-h3.cc` 单测（`4dcea1d6` 里 +34 行）的**独立佐证**。
+
+**★ K607 —— 本机版本差 4 个提交。** `9db5dd7` → `fa556eb8`(12-03) → `bbfa4119`(12-05) → `395c86f5`(12-07) → `4dcea1d6`(12-10) → **`e4c67b68`(12-11)**。判本机能力**只认 `--version` + `strings` 双证**；`Info.plist` 的 `CFBundleShortVersionString` 写死 `0.1`，与 `git describe` 无对应关系，**不可作判据**。
+
+**★ K608 / K609 / K610 —— 快照与静止项。** ModelScope 31 / 26 / **75,804,462,395 B** 与第 74 轮三数全等；HF 280 文件 / `lastModified 2026-11-24`（**连续 18 天未动**）/ 5,509,574 dl（+4,120，约 24 h）/ 7,143 like（+31）。sd.cpp 12-10 之后 4 条全为 CI / 无关；ComfyUI 12-11 十条里**唯一碰 H3 家族的是 `#18368`**（其余 `#17964` LTXAV / `#18354` 采样器显存 / `#18355` / `#18360` / `#18312` Meshy / `#18352` FLUX 3.1 Video / `#18239` / `#18348` / `#18347` turing-ideogram 均非 H3）。open issue **10** / open PR **0**，最新 `updated_at` 仍是 `#59` 的 **2026-11-16**，**`#55 boiling` 已滞留 52 天**（本条 1 天时效）。
+
+#### 18.75.3 印证与冲突
+
+- **★★★ 印证（`feedback_local-source-over-metadata`，反方向）**：K606 —— 先读本机源码不仅避免「把本机有的当成缺」，**也能发现本机早有、社区刚补的东西**，从而不做重复劳动。
+- **★★★ 印证（`feedback_upstream-novelty-diff` → 升级为 K605）**：判「落地」= **章节 diff ＋ `docs/pipelines/*.vpipeline` 存在**，两层都要。第 72/73 轮只做第一层，把 `4dcea1d6` 的 7 张 DWD 图**漏记两轮**。
+- **★★ 冲突（K605 对 K585 的边界补正）**：第 73 轮称「`4dcea1d6` 已把 DWD 做成两级接线并发布 4 张图」——**结论正确**，但当时依据是文档章节；本轮补上物证是 **7 张 `dwd-ultraframe-*.vpipeline`**（含 `prepare-dwd-ultraframe`）。**不推翻，只补证**。
+- **★★ 印证（`feedback_upstream-silence-check`）**：K609 —— sd.cpp / ComfyUI 均**拉全窗口 + 逐条核 `files[]`**，不按标题打包（`#18352 FLUX 3.1 Video` 标题带 Video 但不在 H3 家族）。
+- **★ 冲突（无实质）**：K599–K604 均为上游新增能力，本机不可运行，与本机实测无矛盾，**一律标「待本机升级后复现」，不并入已验证能力**。
+
+#### 18.75.4 本轮实验
+
+**无实验，仅知识同步。** ① K599–K604 全部依赖 `control_latent` / `controlnet_scale` 等本机**零命中**的符号（K607），跑不了；② P162（升级阻断）优先级高于一切，且本轮上游 HEAD **又前进一位**，升级目标需一并更新；③ 时间预算按纪律全部让给 sync / release。**0 权重全量下载 / 0 帧解码 / 权重目录 0 写入**。
+
+#### 18.75.5 技能包脚本修改
+
+- `skills/vpipe-model-prepare/references/h3-ecosystem-map.md`：追加「第 75 轮（2026-12-12 00:30）」整节（K599–K610 摘要，含判别式、键表、代价表、许可证三档、`docs/pipelines` 落地产证），**只追加不改历史**。
+- 双向同步：`cp` 到 `~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md`；**两份 sha256 均为 `f70bb5fc…`、字节数均 220,676**（校验通过）。
+- 本轮**未修改任何脚本**（`nightly_sync.sh` / `nightly_guard.sh` 均按原样调用）。
+
+#### 18.75.6 踩坑与结论
+
+- **★★★ 坑①（最贵）「文档章节 ≠ 能力落地」**：漏记 `4dcea1d6` 的 7 张图两轮。⇒ 落地物证是 `docs/pipelines/<能力>-*.vpipeline` **＋** `prepare-*.vpipeline` 成对。
+- **★★ 坑②「一个 checkpoint 可承载多个语义」**：Union 2.0 同件既 control 又 inpaint，两个 port 可同时接线。⇒ 建模按「件 → **能力集合**」，不按「件 → 功能」一对一。
+- **★★ 坑③「洞色协议无文件证据」**：`pre_norm` / `post_norm` 在文件里无任何标记，配错**只 warn**。⇒ 归入 `project_quant-failure-three-layers` 的**执行层静默失效**族，成为第 7 类失效位。
+- **★ 坑④「快照存 `/tmp` 会被清」**：`/tmp/ms*.txt` 全部消失，基线丢失，本轮只能用「三数全等」弱判据。⇒ **下轮起快照落 `report/` 下**，`(Name,Size)` 全量 diff 才是硬判据。
+- **结论**：上游在 12-10/12-11 两天内把 H3 从「文生/图生视频」推到「**可控生成 + 可控编辑 + 自动条件生成**」，但**本机一个都跑不了**。**P162 升级是唯一能解锁全部增量、也是唯一能解锁 P44 之外所有能力的动作**；在升级通道打通前，后续轮次除 P44 外无本地实验可做。下一步：P162 升级至 **≥ `e4c67b68`**（能力清单 6 项）→ P44 绑定 → P164 Canny 复现。
+
