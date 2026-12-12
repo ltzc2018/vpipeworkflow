@@ -10451,3 +10451,50 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - 最有价值的可迁移结论是 **K633**：**pad token 进 attention 会同时污染视频和音频**（audio 经 cross-attn 的 gather key），而 `#1795` 的注释暗示此问题已被 bypass —— 但**尚未被代码证实**，留 P167。
 - **本机仍然一个都跑不了**：dylib 上 `seq_parallel` / `valid_seq_len` / `decode_spatial_tiles` / `stream_vae` 全 0。**P162 升级仍是唯一阻断项**；P44 绑定是唯一可独立推进的工程项；P166（dylib 旋钮清单）与 P167（`valid_seq_len` 消费点）都是**纯读、可并行**。
 - 下一步：**P162 升级 ≥ `e4c67b68`** → P44 绑定 → P167 → P166 → P164 → P165 → P161 → P159 → P160 → P163。
+
+### 18.79 2026-12-13 01:00 —— 上游第 4 槽未动；本机注意力是「6 个 NO_ 逃生阀」而非白名单（K635）；sd.cpp 的 Spark-Attn 被 `dsv41_spark_attn` 撞名排除（K636）
+
+#### 18.79.1 检索范围
+
+| 源 | 结果 |
+|---|---|
+| `tgo-app-dev/vpipe` | `commits?per_page=8`：HEAD 仍 **`e4c67b68`**（12-11T11:35），**第 4 槽未动**；`pushed_at 2026-12-11T11:56:34Z`；star **295（+1）**；`open_issues_count` **14** 且全枚举集合与 R77/R78 完全一致 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`；open PR **0**；releases 仍 `v0.1.130`(12-10) / `v0.1.110` / `v0.1.109` / `v0.1.104` |
+| `ModelTC/lightx2v` | `commits?per_page=15`：最新 `3bcb8f96`(#1811, 12-11)。**补读两条此前掉出窗口的 H3 提交**：`700aa6b1`(#1797, 12-10, 24 文件) 与 `f6352565`(#1792, 12-08, 2 文件)。`pulls?state=open&sort=updated` 25 条：本轮新建 **#1813**（12-12T07:13）+ issue **#1812**（同刻） |
+| `comfyanonymous/ComfyUI` | `commits?per_page=10`：`6e6edc66`(#18397 Direct3D-V3-1.1)、`be34b492`(#18372 Meshy v2)、`35415aed`(#18386)、`dedcfbda`(#18384)、`87450488`(#18385)、`2c266a2b`(#18382)、`5dda050c`(#18380)、`7ab6aa1b`(#18379 ACE Music V1 Flash)、`5be6a557`(#18374 Seed3D 3.0)、`9cdcb79f`(Revert Seed3D) —— **标题层面 H3 零动作**（未逐条核 `files[]`，见 18.79.6 坑④） |
+| `leejet/stable-diffusion.cpp` | `commits?per_page=10` + 三条 `files[]` 实枚举：**`d813f431`(#2591, 12-12, 29 文件 +757/−127) = Spark-Attn 接进 Wan/LTX-2/**MiniMax H3****（新文件 `src/core/cuda/spark_attention.cuh` +427）；`f9130f40`(#2590) LoRA up-proj 融合；`f02e5886`(#2592) 预取限下一 segment |
+| 模型仓 | HF `MiniMaxAI/MiniMax-H3`：**5,536,280 dl（+26,706）/ 7,190 like（+32）/ 280 文件 / `lastModified 2026-11-24`（22 天）**；ModelScope `lightx2v/Minimax-h3-Turbo`：31/26/**75,804,462,395 B**，`(Name,Size)` 全量 diff **IDENTICAL**（快照落 `report/snapshots/ms-20261213-0100.json`） |
+| 本机 | `Helpers/vpipe --version` = **`0.1 (395c86f*0)`**；`Frameworks/libvpipe.0.dylib` = 80,414,400 B（build 130）；`VPIPE_H3_*ATTN*` 六个旋钮 `sort -u` 实读 |
+| 未覆盖 | WebSearch（连续第 18 轮 `Authentication required`，试 0 次，全走 curl）；YouTube/Reddit（已知 000）；中文社区（预算内未探活） |
+
+#### 18.79.2 新增知识（K635–K640，详见 `report/vpipe-daily-knowledge.md`）
+
+- **★★★ K635** 本机注意力后端是**弹性关断**模型：dylib 里 `VPIPE_H3_*ATTN*` 共 **6** 个（`ATTN_BQ` / `FUSED_ATTN` / `FVAE_NO_NAX_ATTN` / `NO_ATTN_NAX` / `NO_ATTN_TILE_AUTOTUNE` / **`NO_STEEL_ATTN`** 新读出），**没有后端白名单** ⇒ 与 LightX2V 的 `attn_type not in {...} → raise`（K625）是两套哲学，本机结构上不可能 fail-loud。
+- **★★ K636** sd.cpp `#2591` 把 Spark-Attn 接进 Wan/LTX-2/MiniMax H3（三模型共用一份 kernel）。**本机 `spark` 的 7 条命中全是 `dsv41_spark_attn`（DeepSeek-V4.1 的 Metal kernel 名）** ⇒ 不得计入本机能力。
+- **★★ K637** `#1792`：H3-causal 的 clean-KV 前向挪到 VAE 解码之后重叠，`_run_dit_chunk` 改名 `_denoise_chunk`，新增 `emit_video(video_decoder.flush())`。与 K624/K631 一起构成「三次 H3 性能改动 = 重排/删特例/换实现，零新配置键」。
+- **★★ K638** `#1813` + `#1812`：CPU offload 下 93 GB pinned 时 x264 的 THP 请求撞内核 compaction，**首次编码 18.3 s → 0.20 s，输出 6/6 逐字节相同**；修法只在 spawn 的 ffmpeg 上设 `PR_SET_THP_DISABLE`。
+- **★ K639** `#1797` 新增 `nvfp4_dynamic_activation_scale`：`input_scale=1`、`gemm_mult=1/weight_global_scale`、**跳过 `calib.pt`**；同提交给 Qwen3-VL 加 `text_encoder_resident_blocks`（要求 block_offload）。
+- **★ K640** 快照：dl **+26,706**、like **+32**、MS 零变化、star +1、issue 集合不变、HEAD 第 4 槽未动。
+
+#### 18.79.3 印证与冲突
+
+- **印证（K635 ↔ K625）**：同一诉求（选注意力后端）上游**加载期拒绝**、本机**运行期降级**。「量化失效三层」第 3 层（后端层）第 6 次正向命中。
+- **印证（K637 ↔ K624/K631）**：判「上游是否加了某能力」，**看有无新增配置键比看 diff 规模更准**——`#1795` 净删 327 行却加了配置键，`#1792` 纯重排零新键。
+- **冲突（K636 ↛ 本机）**：子串撞名。`grep spark` 计数 7 不等于「本机有 Spark-Attn」。这是「量错二进制」（K621）之后**同一类错误的第三个实例：撞名**。
+- **待复现（K639）**：本机 `resolve_nvfp4_` 是否有「`weight_global_scale` 在、`input_global_scale` 缺」的分支——**未读，不作结论**，转 P184。
+
+#### 18.79.4 本轮实验
+
+**无实验，仅知识同步。** 唯一的本地动作是**只读字符串核对**（`--version` + `strings -a libvpipe.0.dylib` 的 `VPIPE_H3_*ATTN*` / `spark` / `dsv41_spark_attn`），已计入 18.79.1。理由：新知识主体在 CUDA 侧（LightX2V / sd.cpp），本机 Metal 无复现路径；P168 仍等上游发版（releases 全枚举无 `>v0.1.130`）；**0 权重下载 / 0 生成 / 0 帧解码 / 权重目录 0 写入**。
+
+#### 18.79.5 技能包脚本修改
+
+**本轮未改 `~/.workbuddy/skills/`**（时间预算优先给 sync/release）。待办：将 K635 的 6 个 `NO_*ATTN` 旋钮与 K638 的 pinned 占比规律补进 `vpipe-model-prepare/references/h3-ecosystem-map.md`（下轮随 P166 清单一起写，避免分两次改同一文件）。
+
+#### 18.79.6 踩坑与结论
+
+1. **★★ 坑①（新）子串撞名**：`grep -i spark` 7 条全是 `dsv41_spark_attn`，`air-alias-scopes(dsv41_spark_attn)` 这种内联元数据更会放大计数。⇒ 短词（`spark` / `sol` / `zx`）命中后**必须回看上下文再下判**。
+2. **★★ 坑②（K630 教训第二次命中）H3 提交再次掉出窗口**：`#1792`(12-08)、`#1797`(12-10) 在 `per_page=15` 里已到第 8/9 位，再一两天就看不见。⇒ 固定 `per_page=20` 并对 `configs/minimax_h3*` 路径单独检。
+3. **★ 坑③（新）两个排序服务两个问题**：判「有无新 PR」用 `sort=created` 降序（会把 11-15 的老 PR 拉上来，需按日期滤），判「哪些 PR 有动静」用默认 `updated_at` 降序。
+4. **★ 坑④（本轮自限）ComfyUI 只核了标题未逐条核 `files[]`**：10 条里无 H3 关键字，按 K629 口径**不能直接写「零动作」**，故 18.79.1 措辞写成「**标题层面** H3 零动作」。下轮若时间允许补 `files[]`。
+
+**结论**：本轮是**「小提交补读」轮次**——上游 vpipe 第 4 槽未发版，生态真正的新增量只有 sd.cpp 的 Spark-Attn（CUDA 侧，本机不可用）。**对用户实际有价值的只有 K635 与 K638**：前者把本机「注意力后端怎么关」第一次列全到 6 个旋钮并揭出 `NO_STEEL_ATTN`，后者把「常驻内存吃太满会拖慢子进程写出」量化成 90×、并给 P178 内存对账表补了关键一列。**P168（等上游 `e4c67b68` 发版）仍是唯一阻断项，本轮不升级——build 130 已是当前可用最新。**

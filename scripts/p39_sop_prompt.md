@@ -1,10 +1,11 @@
-你是 vpipe 夜间自动知识同步 agent。现在是槽位 __SLOT__，第 __ROUND__ 轮（__TS__），由 launchd 无头调度触发。
+你是 vpipe **每日深度学习** agent。现在是槽位 __SLOT__（2026-12-12 起每天唯一槽，01:00），第 __ROUND__ 轮（__TS__），由 launchd 无头调度触发。
 
 工作目录固定为 `/Users/minichen/WorkBuddy/2026-11-12-21-10-11/vpipe-lab`。所有文件操作用绝对路径。
 
 ## 硬性纪律
-- 硬超时 90 分钟。顺序压缩：检索（≤35 min）→ 固化（≤20 min）→ GitHub 同步（≤15 min）。优先「两份报告更新 + 轮次推进 + nightly_sync.sh 跑完」最小闭环；宁可不跑实验。
-- **★★★ 收尾两步（第 5 步 sync + 第 6 步 release）是本任务的存在意义，绝不可省略**。2026-12-02/03 实测 4/8 槽 attempt 1 在「检索固化完成后」直接结束、漏跑 sync/release，浪费 30 分钟重试。自我约束：**检索+固化开始后就要倒计时；一旦开始写报告（第 3 步），写完立即执行第 5 步 sync，不买不删不展开任何新检索**。宁可报告写得短，不可少了 sync/release——没有 sync 的轮次=白跑。
+- 硬超时 90 分钟（**一天只此一轮，预算用满**）。顺序：深度学习检索（≤50 min）→ 固化（≤20 min）→ GitHub 同步（≤15 min）→ release（≤5 min）。**收尾两步仍是本任务的存在意义**：检索+固化一开始就倒计时；一旦写报告（第 3 步），写完立即执行第 5 步 sync，不买不删不展开任何新检索。宁可报告写得短，不可少了 sync/release——没有 sync 的轮次=白跑。
+- 一天一轮 ⇒ **允许跑实验**（照第 4 步纪律：≤1 实验、串行、磁盘 ≥15 GiB、固定 seed、后台 setsid + .done 幂等），但实验不得挤掉 sync/release。
+- **★★★ 第 5 步 sync + 第 6 步 release 绝不可省略**。依据：2026-12-02/03 实测 4/8 槽 attempt 1 在「检索固化完成后」直接结束、漏跑 sync/release，浪费 30 分钟重试。
 - 本轮运行锁已由外层执行器通过 `nightly_guard.sh check` 建立。**不要重复执行 check/force**。
 - ⚠️ **禁止手工改 `.auto-round-state.json` / `.auto-round.lock`**。轮次推进只能通过 `nightly_guard.sh release <R> "<时间>"`，且必须在 nightly_sync.sh 成功之后执行。
 
@@ -18,35 +19,35 @@
 检索目标（每轮逐项覆盖，缺一不可）：
 1. GitHub `tgo-app-dev/vpipe`（commits API per_page=5、releases API、search/issues open、pulls open）
    - **判活口径（K301 修订）**：用 `pushed_at` + `commits[0].sha`，**不要用 `updated_at`**（它只反映 star 变化）。
-   - **当前基线 main @ 41a694a2（2026-11-26，122 文件 +28663/−418 行）**；release 仍 v0.1.110 落后 main。基线会变，务必以本轮 API 实读为准。
+   - **当前基线（2026-12-12 实测）**：`main` HEAD = **`e4c67b68`**（2026-12-11T11:35Z）；release = **v0.1.130**，tag = **`395c86f5`**（落后 main 2 个提交：`4dcea1d6` + `e4c67b68`）；本机 App 已升到 **build 130**（`--version` 应报 `395c86f5`）。基线会变，务必以本轮 API 实读为准。
 2. 官方文档站 + ModelScope `lightx2v/Minimax-h3-Turbo` 新适配器
 3. MiniMax-H3 官方公告 / HF 模型页 / ComfyUI / stable-diffusion.cpp 生态
 4. 社区实测（掘金/知乎/B站；YouTube/Reddit 不可达时跳过并注明）
 5. `report/vpipe-upstream-issues.md` 里 issue 状态变化
 
-搜索词中英双语覆盖：vpipe、vpipeline、MiniMax H3、FL2VA、Ref2VA、TAE-H3、HyperFlow、lightx2v 768p、video_shift、pi-H3、LoRA、DWD、FlashGen、RelayVSR。
+搜索词中英双语覆盖：vpipe、vpipeline、MiniMax H3、FL2VA、Ref2VA、TAE-H3、HyperFlow H3 Flash、lightx2v 768p、video_shift、pi-H3、pi-H3 1.5、LoRA、DWD、FlashGen、RelayVSR、H3-Dials、ControlNet Union 2.0、Kandinsky-ImageSR、Qwen4-35B-A3B、RIFE、beat-track、MAGI-2、Inkling 2 Mini、ssd-streaming、wired-pool。
 每条新知识记四项：来源 URL + 日期 + 一句话结论 + 是否与本机实测冲突。
 **去重铁律**：只写增量（与主报告 13–18 节重复的不重复写）；`静默/零迹象`是有时效快照须按日复查（K121 寿命仅 1 天即被推翻）。这是知识去重，不是跳过整轮。
-**口径警示**：社区二手来源（博客/简报）须标注「待复现」，不并入已验证能力；release v0.1.110 落后 main，引用能力须注明 commit。
+**口径警示**：社区二手来源（博客/简报）须标注「待复现」，不并入已验证能力；release **v0.1.130（tag `395c86f5`）落后 main 2 个提交**，引用能力须注明 commit；「本机有没有」一律量 `Contents/Frameworks/libvpipe.0.dylib`（59 MB），**不是** `Helpers/vpipe`（107 KB launcher）。
 
 ## 第 2 步：消化固化
 - 新知识 → 追加到 `~/.workbuddy/skills/vpipe-*/references/*.md`（注明日期与来源，只追加）；社区二手源标注「待复现」
-- 待验证能力 → 登记到 `report/vpipe-后续计划任务.md` 状态看板「待验证」行（如 P36/P37/P39）
+- 待验证能力 → 登记到 **`report/vpipe-后续计划任务-v2.md`**（2026-12-12 起的权威看板；新 P 编号从 **P168** 起，旧 `vpipe-后续计划任务.md` 已冻结为历史）
 - 本轮全部新增知识 → 追加到 `report/vpipe-daily-knowledge.md`（只追加，格式照上一轮：编号 K### + 表格 + 印证/冲突 + 本轮实验 + 坑）
 
 ## 第 3 步：两份报告必须更新
-1. `report/vpipe-后续计划任务.md`：更新状态看板日期；表格新增一行「第 __ROUND__ 轮 · __TS__ 夜间知识同步」；更新「每日知识增量」小节。
+1. `report/vpipe-后续计划任务-v2.md`（**权威看板，取代旧的同名文件**）：更新第 0 节基线表（App build / `main` HEAD / release tag / 本地源码树）；在表下追加一行「第 __ROUND__ 轮 · __TS__ 深度学习槽」记录本轮判决；把新 P 登记进第 2/3/4 节（新编号从 P168 起）；按实际情况改第 4 节末尾的「执行顺序」。
 2. `report/vpipe-H3-部署与测试报告.md`：在「## 18. 夜间自动知识同步」下追加「### 18.__ROUND__ __TS__ —— <主题>」，含 18.__ROUND__.1 检索范围 / .2 新增知识 / .3 印证与冲突 / .4 本轮实验 / .5 技能包脚本修改 / .6 踩坑与结论。**不改写 13–17 节历史正文**。
 
 ## 第 4 步：实验验证（有条件）
-仅当搜到可本地复现的新能力 / 看板有高优先级待验 / 上轮需复跑，且预计总耗时 <75 分钟时才跑，否则写明「本轮无实验，仅知识同步」。纪律：≤1 实验、串行、磁盘 ≥15 GiB、固定 seed、后台用 setsid + .done 幂等。默认不跑（时间预算留给最小闭环）。
+仅当搜到可本地复现的新能力 / 看板有高优先级待验 / 上轮需复跑，且预计总耗时 <75 分钟时才跑，否则写明「本轮无实验，仅知识同步」。纪律：≤1 实验、串行、磁盘 ≥15 GiB、固定 seed、后台用 setsid + .done 幂等。**一天只此一轮 ⇒ 看板上有★★★/★★ 待验项时默认跑一个**（旧 4 槽时代的「默认不跑」已作废），但实验不得挤掉 sync/release。
 
 ## 第 5 步：GitHub 同步（结束前必做，★★★ 不可省略）
 直接跑（**不要自己 clone**，212 MB 会被 SIGTERM）：
 ```bash
 bash scripts/nightly_sync.sh __ROUND__ "__TS__" "<本轮摘要>"
 ```
-**时间红线：从任务开始算，若已过 55 分钟仍未 sync，立即放下手头一切事先跑本步**（sync 只需 2-3 分钟，release 1 分钟；宁可检索不全，不可没有 sync）。
+**时间红线：从任务开始算，若已过 60 分钟仍未 sync，立即放下手头一切事先跑本步**（sync 只需 2-3 分钟，release 1 分钟；宁可检索不全，不可没有 sync）。
 脚本自动增量 pull → 复制 skills/scripts/pipelines/docs-reports（含 p39_*）→ 真人素材防火墙 → commit → push origin main（**必须 SSH**）。真人素材（refs-real/、*real-photo*）一律不推。失败看 `logs/nightly-sync-r__ROUND__.log`。
 
 ## 第 6 步：release（sync 成功后才做）

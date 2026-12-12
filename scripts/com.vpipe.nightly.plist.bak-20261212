@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.vpipe.nightly</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/Users/minichen/WorkBuddy/2026-11-12-21-10-11/vpipe-lab/scripts/p39_headless_runner.sh</string>
+        <string>--launchd--</string>
+        <string>check</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/minichen/WorkBuddy/2026-11-12-21-10-11/vpipe-lab</string>
+
+    <!-- 4 个时段：00:30 / 02:30 / 04:30 / 06:30（launchd 原生支持多时段数组） -->
+    <key>StartCalendarInterval</key>
+    <array>
+        <dict>
+            <key>Hour</key><integer>0</integer>
+            <key>Minute</key><integer>30</integer>
+        </dict>
+        <dict>
+            <key>Hour</key><integer>2</integer>
+            <key>Minute</key><integer>30</integer>
+        </dict>
+        <dict>
+            <key>Hour</key><integer>4</integer>
+            <key>Minute</key><integer>30</integer>
+        </dict>
+        <dict>
+            <key>Hour</key><integer>6</integer>
+            <key>Minute</key><integer>30</integer>
+        </dict>
+    </array>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+
+    <key>Nice</key>
+    <integer>5</integer>
+
+    <!-- 单实例：上一轮没跑完不重复拉起 -->
+    <key>RunAtLoad</key>
+    <false/>
+
+    <key>StandardOutPath</key>
+    <string>/Users/minichen/WorkBuddy/2026-11-12-21-10-11/vpipe-lab/logs/p39-launchd.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/minichen/WorkBuddy/2026-11-12-21-10-11/vpipe-lab/logs/p39-launchd.err.log</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/Users/minichen/.workbuddy/binaries/node/versions/22.23.4-6/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>VPIPE_DISABLE_TELEMETRY</key>
+        <string>1</string>
+        <key>VPIPE_MODEL_SOURCE</key>
+        <string>modelscope</string>
+        <!-- K145: 本机 WorkBuddy 定制版只有 lite-wb bundle，强制路由，避免 -p 回退到缺失的 dist/codebuddy -->
+        <key>CODEBUDDY_FORCE_LITE_WB_BUNDLE</key>
+        <string>1</string>
+    </dict>
+</dict>
+</plist>

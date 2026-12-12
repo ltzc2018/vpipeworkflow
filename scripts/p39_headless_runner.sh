@@ -8,7 +8,7 @@
 #
 # 用法：
 #   bash p39_headless_runner.sh <槽位> [check|force]
-#     槽位: 00:30 / 02:30 / 04:30 / 06:30
+#     槽位: 01:00（2026-12-12 起唯一深度学习槽；旧 00:30/02:30/04:30/06:30 已收敛）
 #     check: 守卫判定（并发锁保护）；force: 手动立即运行（忽略日期，仅拒并发）
 #   由 launchd 调用时固定传 check；用户手动"立即运行"传 force。
 #
@@ -31,19 +31,17 @@ MODEL_FALLBACK="hy4flash-free"             # P42: WorkBuddy Hy4 flash 免费档�
 PROMPT_FILE="$LAB/scripts/p39_sop_prompt.md"
 LOG_DIR="$LAB/logs"
 
-ARG1="${1:-00:30}"
+ARG1="${1:-01:00}"
 ARG2="${2:-check}"
 
-# launchd 4 时段共用同一条命令，用 --launchd-- 占位；此处按当前小时推断槽位
+# launchd 单一时段共用同一条命令，用 --launchd-- 占位；此处按当前小时推断槽位
 if [ "$ARG1" = "--launchd--" ]; then
   HOUR=$(date '+%H')
-  case "$HOUR" in
-    00) SLOT="00:30" ;;
-    02) SLOT="02:30" ;;
-    04) SLOT="04:30" ;;
-    06) SLOT="06:30" ;;
-    *)  SLOT="${HOUR}:30" ;;  # 手动 kickstart 等非整点触发，仍记录实际小时
-  esac
+  if [ "$HOUR" = "01" ]; then
+    SLOT="01:00"   # 2026-12-12 起：唯一深度学习槽
+  else
+    SLOT="${HOUR}:00"  # 手动 kickstart 等非 01 点触发，仍记录实际小时
+  fi
   MODE="check"
 else
   SLOT="$ARG1"
