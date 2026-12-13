@@ -5307,3 +5307,94 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **★★ P177 收口**：`--list-views`/`--list-models`/`--gpu-thermal`/`--plugin` 已实跑 ⇒ 只剩 `web-ui --emit-connection-json` 与 `--os-sandbox`/`--white-list-path` 四项（并入 P179）。
 - **★★ P43（新）`--gpu-thermal` 的 `verdict` 三态枚举**：本轮只见到 `idle`，`hot`/`throttled` 等取值需一次真实负载（≥8 步 H3 短片）才能采到，**预算 ≤20 min**。
 - **优先级**：P168 守着 → **P178（先 K642 前置）→ P43 → P166 清单补全 → P44 绑定只跑 → P131 判据补 → 其余**。
+
+---
+
+## 第 82 轮（2026-12-13 21:42 · 21:00 深度学习槽）
+
+> 槽位说明：外层执行器按 state（`round 81`）把本轮编号为 **R82**。state 上轮推进到 81，但**知识库与看板都停在 R80**（`k-age: 本轮开工读 state=81`），即 R81 只做了 release 未写知识/看板 —— 本轮据 `feedback_round-state-authority` 取 R = state + 1 = 82，并把 R81 的空洞记在「坑③」。
+
+### 本轮主线
+
+1. **上游 vpipe 第 6 槽未动**：HEAD 仍 `e4c67b68`（12-11T09:06Z），release 仍 `v0.1.130`（tag `395c86f5`，落后 main 2 提交），open PR 0，star **300**。**P168 继续等。**
+2. **sd.cpp 三条 R80 未覆盖的提交里，两条是「权重预取策略」的一对**：`#2592` 把 GPU 预取**收窄到「只下一个有参数的段」**（`211 +/−322`，净删 111 行），`#2602` 再把它**扩到「跨执行阶段」**（`618 +/−107`，新增 `RunPlan` 目标登记 + 双 slot）。这对提交是**本机 `VPIPE_H3_TP_*` 族的直接镜像**，也是看板 P178/内存口径的新维度。
+3. **P166 dylib 旋钮清单首次全量收口**：`VPIPE_H3_*` 全量 **78 个**（此前一直只报「≥20 个」），并首读 `VPIPE_H3_TP_BANDS/LAG/LATE_PREFETCH/WHOLE_READ` 四项 —— 且 `TP_BANDS`/`TP_LAG` 是**跨 5 个模型家族共享**的预取族，不是 H3 专属。
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 备注 |
+|---|---|---|---|---|
+| **K647** | ★★★ **sd.cpp `#2592`（`f02e5886`，12-12T17:25，15 文件 +211/−322）把 GPU 预取从「多段排程」收窄为「只下一个有参数的段」**：`residency_prefetch_policy.cpp` 的策略改为「session 内只有**下一个含参数的段**可保留设备内存并上传权重」，已常驻的段也算「ready」；同时新增两个可观测计数 **`Weights ready`**（按图顺序从头数「连续可用段」数，**pending upload 或已读进 RAM 都不算 GPU ready**）与 **`Compute done`**（本图已执行完段数）。`ggml_graph_cut.cpp` 净删 146→并入 `execution_engine.cpp` | `commit/f02e5886` patch 全文（`docs/guides/performance.md` + `src/weights/residency_prefetch_policy.cpp` + `src/core/ggml_graph_cut.cpp`） | 2026-12-12 | ★ **本机镜像**：本机 `MetalMiniMaxH3Transformer: block {} resident ({} of {}, {} MB, {} MB wired; {} MB idle, {} MB compressed, {} MB swap, reserve {} MB)` 就是同一诉求的日志面。⇒ **「下一个段才占设备内存」是分段执行的内存上限公式**：`峰值 ≈ 常驻权重 + 当前段 + 下一段`，**不是「所有待上传段之和」**。这直接收窄 P178 的 A/B 预估值 |
+| **K648** | ★★★ **sd.cpp `#2602`（`da52b0f2`，12-13T01:46，24 文件 +618/−107）把预取扩到「跨执行阶段」**：新增 `RunPlan` 选「本阶段之外下一个已注册模型」，并设**两个 slot**（当前 slot 喂运行图，下一 slot 存下一模型的读）；阶段切换时若 phase 匹配则互换，被跳过/替换的目标释放其 job。三条硬预算：①**目标的首个预取窗口 = 可用宿主机内存的一半**，已完成缓冲 + 排队/运行缓冲 + 转换 scratch 共用该预算；②**批目标 512 MiB**（单个大张量可独占一批）；③**模型读从不预留设备内存、从不驱逐权重**。压力下回收顺序 = 先取消排队模型读 / 丢已完成模型批，再释放已完成段缓冲；读队列**段批优先于模型批**，各自保持 FIFO | `commit/da52b0f2` patch（`docs/development/weights.md` + `src/weights/prefetch_reservations.cpp` + `prefetcher.cpp`） | 2026-12-13 | ★★ **方法可迁移**：「模型级预取**不占设备内存**，只占宿主内存且上限 = 宿主可用的一半」是一条**可以直接搬进 P178 对账表的分配律**。本机 `--wired-pool-mb`（上限 75%≈18432 MB）+ `swap_allowance_mb 4096` ⇒ 宿主侧预取预算若按 1/2 宿主即 ≈12 GB，**与 wired pool 有叠加风险**（两者都吃宿主内存但 sd.cpp 只对模型读做 1/2 上限、段批另算） |
+| **K649** | ★ **sd.cpp `#2602` 的失败语义细节（同提交，值得单列）**：目标只有在**首批入队后**才标 `planned`，这样「一批都放不下」时后续尝试可重试；`ReadBatch` 上限 **1 GiB**（含 reader scratch）、最多 **4 个 loader 线程**；读失败的 reservation 立即释放；图拆除后排队读仍可继续，**目标阶段首段启动时才取消仍在排队的批** | `da52b0f2` patch `docs/development/weights.md` 原文段落 | 2026-12-13 | ★ **对本机 P149（tile 级降级重试）是补充**：sd.cpp 的重试点是「**首批入队前**判可放性、失败即放 reservation」，而不是「失败后重试」。⇒ 本机 P149 应补「**先判可放性再分配**」，避免走了分配→失败→回退的老路 |
+| **K650** | ★★★ **P166 收口：`VPIPE_H3_*` 全量 = 78 个**（`strings -a libvpipe.0.dylib \| grep -o 'VPIPE_H3_[A-Z0-9_]*' \| sort -u`）。分类计数：`NO_` 前缀 **13** 个（逃生阀）、`VVAE_` **9**、`ANE_` **5**、`TP_` **4**（**首读**：`TP_BANDS` / `TP_LAG` / `TP_LATE_PREFETCH` / `TP_WHOLE_READ`）、`LORA_` **3**、`FVAE_` **3**、`AVAE_` **3**、`TUNE_` **2**、`TRAIN_` **2**、`NOISE_` **2**、`MMA_` **2**，其余 26 个单件；诊断类（`*_PROFILE` / `*_DUMP` / `*_PROBE` / `*_CAPTURE`）**13** 个 | 本机 dylib 实量（80,414,400 B） | 2026-12-13 | ★ **P166 由「≥20 个」升级为「78 个全枚举」**，可直接写进技能包 references。**口径**：13 个 `NO_` 全是「关断」而非「选择」⇒ 印证 K635「本机不给白名单，只给 N 个逃生阀」 |
+| **K651** | ★★ **`TP_*` 旋钮是「跨模型家族共享的预取/流水族」，不是 H3 专属**：`_TP_BANDS` / `_TP_LAG` 同时出现在 **`FIBO2` / `FLUX3` / `H3` / `KREA2` / `MAGI2`**（5 族）；另有**无前缀的通用三件** `VPIPE_TP_WHOLE_READ` / `VPIPE_TP_TRACE` / `VPIPE_TP_FAKE`，以及配套日志串 `[tp-trace] seq %llu lane %d bytes %zu sent %016llx got %016llx`、`[tp-add] layer %d band %d %s rows %d bad %zu first-row %zd`、`[tp-x] layer %d band %d x %016llx` | `strings` 归属统计 + 日志串三连 | 2026-12-13 | ★ **交叉印证 K647/K648**：本机 `TP_LATE_PREFETCH` 与 sd.cpp 的「下一段才上传」是同一优化方向的两侧实现（本机=开关，sd.cpp=默认策略）。⇒ **判「本机有没有预取能力」时，`TP_` 族比 `H3_TP_` 更接近真相**（H3 只是 `TP_BANDS/LAG` 的特化命名） |
+| **K652** | ★ **快照（当日第 3 槽，间隔约 2.3 h）**：vpipe star **300** / open_issues **14**（集合与 K640/K646 逐项一致 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`）/ open PR **0** / `pushed_at 2026-12-11T11:56:34Z` / HEAD `e4c67b68`（**第 6 槽**）/ release `v0.1.130`；HF `MiniMaxAI/MiniMax-H3` **5,971,605 dl（+0）/ 7,211 like（+4）/ 280 文件 / `lastModified 2026-11-24`**；ModelScope `lightx2v/Minimax-h3-Turbo` **31 文件 / 26 safetensors / 75,804,462,395 B**，与 `ms-20261213-2100.json` 做 `(Name,Size)` 全量 diff ⇒ **added [] / removed [] = IDENTICAL**（落 `ms-20261213-acp2142.json`）；LightX2V **12-11 起无 H3 增量**（最新 H3 提交仍是 `#1795` sp DiT + stream VAE / `#1792` VAE-DiT 重叠）；ComfyUI 最新 **v0.48.2**（12-10） | GitHub repo/issues + 网页 atom + HF API + ModelScope API | 2026-12-13 21:42 | ★ **dl +0 是「间隔仅 2.3 h」的正常结果**，不可再被误读为「模型冷了」（同 K646 口径：dl 增量强依赖间隔）。★ 本轮**全部 GitHub commits API 被匿名限流**（`rate limit exceeded for 38.207.136.115`），改走 `github.com/<repo>/commits/master.atom` 成功 ⇒ 记入坑① |
+
+### 本轮印证 / 冲突
+
+- **★★★ 印证（K647/K648 ← K644/K645，第 5/6 例）**：sd.cpp H3 与分段执行侧的性能改动**仍然没有加任何用户可见配置键**——`#2592` 是**净删 111 行**的策略收窄，`#2602` 加的是内部 `RunPlan` 结构与三个**固定常数**（1/2 宿主内存、512 MiB 批、1 GiB ReadBatch），**没有一个进 `--help`**。⇒ 印证 K637 的结论「判上游是否加能力，看有没有新配置键比看 diff 大小准」。
+- **★★★ 印证（K650/K651 ← K635）**：78 个 `VPIPE_H3_*` 里 **13 个是 `NO_` 关断阀、0 个是「选择后端」的白名单开关**。这是 K635 的**穷举级**验证（此前只看到 6 个），本机「运行时降级而非加载期拒绝」的哲学在**整个旋钮面**上都成立。
+- **★★ 冲突（K648 ↔ P178 旧预估值，需改口径）**：P178 原计划按「wired pool 18432 MB + swap 4096 MB ⇒ 意图上限 22 GB」做 A/B。但 K648 说明预取层还有**一份独立的宿主内存预算（可用宿主的一半）**，两者**不共享计数器**。⇒ P178 的对账表必须**把「模型级预取预算」单列一行**，否则会低估宿主内存峰值。**这不是数字冲突，是口径缺失。**
+- **★ 口径修正（K652 dl +0）**：确认 K646 的「dl 增量强依赖间隔」——本轮间隔 2.3 h 得 +0，R80 间隔 18.5 h 得 +375,325。**同一日的两次读数不可横向比较。**
+
+### 本轮实验
+
+**无生成实验，仅只读探活 + 只读字符串核对。** 本轮的全部本地动作是：① `strings -a libvpipe.0.dylib` 三次（`VPIPE_H3_*` 全量、`TP` 族归属、日志串上下文），② ModelScope 文件表快照落盘 `report/snapshots/ms-20261213-acp2142.json`。**0 权重下载 / 0 模型加载 / 0 帧解码 / 权重目录 0 写入**，总耗时 < 30 s。
+
+**为什么不跑生成实验**：看板 ★★★ 项 P168 仍被上游 release 卡住（第 6 槽未发版），P178 需先跑 `p188_flag_probe.sh` 确认 model manager；本轮新知识主体（K647/K648/K649）全在 **sd.cpp 的 CUDA 权重流水线**侧，本机 Metal 无复现路径；P44/P161 的 LoRA 绑定实验需 596–665 MB 下载 + 20 min，**磁盘余量 51 GiB 虽过红线，但会把 sync/release 挤到 60 min 红线之后**，按纪律让位。若下轮 P168 仍不动，**建议优先跑 P44（665 MB / 20 min）**以解锁 F 族。
+
+### 本轮踩的坑
+
+1. **★★ 坑①（新）GitHub 匿名 API 被限流**：本轮首轮 `commits/pulls` 调用 sd.cpp 时返回 `API rate limit exceeded for 38.207.136.115`（每 IP 每小时 60 次，本日已多槽共用）。**修法**：改用 `https://github.com/<repo>/commits/<branch>.atom`（网页 Atom feed，无限流、含 sha + 时间 + 标题）+ `releases.atom`；JSON patch 仍可从 `github.com/<repo>/commit/<sha>.patch` 直取（不受 API 限流）。**此路应写进技能包 references 作为首选备用通路。**
+2. **★★ 坑②（新）链式 `python3 -c "json.load(sys.stdin)"` 在长响应上会截断**：`commits/main` 返回 ~250 KB 时出现 `Unterminated string starting at: line 410 column 16`。**修法**：先 `curl -o /tmp/x.json` 落盘再读，并显式检查 `isinstance(d, dict) and 'message' in d`（限流响应是 dict 而非 list，直接切片会抛 `KeyError: slice`）。
+3. **★★ 坑③（流程）R81 只推进了 state，没写知识/看板**：本轮开工时 `state=81`，但知识库最后一条是 **R80**、看板第 8 节也只有 R79/R80 两行，**无 `logs/nightly-sync-r81.log`**。⇒ 说明 R81 **既没 sync 也没写报告**（只有 release 生效或 state 被某种路径推进）。**这正是 `feedback_round-state-authority` 描述的「自述闭环 ≠ state 推进」的镜像：state 推进 ≠ 报告闭环。** 本轮已把 R82 的知识/看板全部补齐，并把 R81 记为空洞行。
+
+### 下一步（R82 之后）
+
+- **★★★ P168**：release 仍 `v0.1.130`，**第 6 槽未发版**。判据不变：`releases` 出 `>v0.1.130` 且含 `e4c67b68`。
+- **★★★ P178 口径再修正（K648）**：对账表新增一行「**模型级预取预算 = 可用宿主内存 / 2**（sd.cpp 实现值，本机 `TP_LATE_PREFETCH` 是否等价待验）」，并确认它与 `--wired-pool-mb` **不共享计数器**。
+- **★★★ P44**：若下轮 P168 仍不动，**优先跑**（665 MB / 20 min；K564 选 diffusers 原件）。
+- **★★ P166 ✅ 收口**：78 个全枚举 + 13 `NO_` + 13 诊断类 + 4 `TP_` 已写入本条，**可标记完成**；剩余动作仅「把清单搬进技能包 references」。
+- **优先级**：**P44（解锁 F 族）→ P178（含 K647/K648 预算行）→ P43 → P183 → P184 → P177/P179 → P182 → 其余**。
+
+## 第 83 轮（2026-12-13 22:22 · 21:00 深度学习槽，执行器编号 R82）
+
+> 口径冲突：执行器（launch任务名）与本轮指令均写「第 82 轮 / R82」，但 **state = `{"round": 81}`**、且知识库已存在「第 82 轮（21:42）」一节、看板第 8 节已有 R82 行。按 `feedback_round-state-authority`（R = state + 1）本轮取 **R83**；sync/release 的编号仍按执行器给的 **82**（state 推进后 = 82）。**这正是坑③的第二例：R82 的 21:42 那一轮同样只写了报告、没推进 state、无 `logs/nightly-sync-r82.log`。**
+
+### 本轮主线（口径：只查 GitHub，跳过 HF/MS/ComfyUI/sd.cpp 全量）
+
+1. **上游 vpipe 第 7 槽未动**：HEAD `e4c67b68`（12-11T09:06Z），`pushed_at 2026-12-11T11:56:34Z`，release `v0.1.130`（tag `395c86f5`），open PR **0**，star **300** / fork 31 / open issue **14**。**P168 继续守。**
+2. **sd.cpp master 出现了三条 12-13 的新提交**，其中 **`7561dcc7` 直接改写看板 P149 的实现路线**（VAE **encode** 也做分配失败降级重试，且起点是**tiling resolver 实际产出的 tile**），**`98f6b26a` 是纯 H3 提交**（timestep 表从「按值去重追加」改成**固定 4 行**）。
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 备注 |
+|---|---|---|---|---|
+| **K653** | ★★★ **sd.cpp `7561dcc7`（12-13T06:40，5 文件 +87/−45）把「分配失败自动缩 tile 重试」从 **decode 扩展到 encode**，并把函数改名为通用 `prepare_vae_tiling_retry`**（原 `prepare_vae_decode_retry_tiling`）。三条语义：①**只对 `GGML_STATUS_ALLOC_FAILED` 重试**，其它执行失败一律不重试（注释：执行失败可能已让设备不可用）；②**起点 = encoder 的 tiling resolver 实际产出**——对「强制 tiling」的 VAE，即使 `--vae-tiling` 关掉，起点也是 **256 px**，所以 1024×1024 输入第一次重试直接落到 **128×128**；③**每次空间重试必须真的变小**，降到最小尺寸为止；④「运行时调整不改调用者参数」 | `commit/7561dcc7.patch`（`docs/guides/performance.md` + `src/model/vae/vae.hpp` encode 侧新增 `for(;;)` 重试环 + `src/core/backend_fit.cpp`） | 2026-12-13 | ★★ **本机口径（dylib 实量）**：有 `exact tiled decode: alloc failed`、`GPU decode ran out of memory at a level boundary (lower the resolution)`、`VaeEncodeStage: image upload alloc failed; skipping`、`VaeEncodeStage: conditioning-clip alloc failed; skipping` —— **encode 侧只有「跳过」，没有「缩 tile 重试」**；`VPIPE_H3_*` 里 tile 相关仅 `VVAE_TILE` / `QMM_TILE` / `NO_ATTN_TILE_AUTOTUNE`，**0 个 retry/OOM 旋钮** ⇒ **P149 判「本机缺失」成立，且新增一条「encode 侧缺陷比分块更严重」** |
+| **K654** | ★★ **「起点不是 flag 给的、而是 resolver 实际产出的 tile」是本机最容易踩的坑**：`--vae-tiling` 关闭 ≠ 无 tile——对强制 tiling 的 VAE（H3 video VAE 属此类，256×256 / 25% overlap）起点仍是 256 px。⇒ 判「某输入会不会 OOM」必须按 **resolver 输出**算，而不是按用户 flag 算 | 同上，`performance.md` 新增段原文「starts from the tile size the encoder's tiling resolver actually produces … 256 pixels even with `--vae-tiling` off」 | 2026-12-13 | ★ **对本机直接可用**：H3 video VAE 解码默认就是 256×256 + 25% 重叠；「关闭 tiling」在本机语义上**不成立**，只有 `VPIPE_H3_VVAE_TILE` 改 tile 尺寸。⇒ K652 的「1024 输入首重试直接 128」应写进 P149 的验收判据 |
+| **K655** | ★★★ **sd.cpp `98f6b26a`（12-13T06:29，4 文件 +55/−18）是纯 H3 提交：把 H3 packed sequence 的 modulation 表从「按 (t,r) 值去重后追加」改为固定 4 行** `video_time_row=0 / audio_time_row=1 / condition_time_row=2 / audio_condition_time_row=3`，`timesteps = {video_t, audio_timestep, condition_t, audio_condition_t}`、`endpoints = {video_r, audio_r, condition_t, audio_condition_t}`；**删除了 `find_or_add_timestep()` 整个函数**。动机注释：「Keep the modulation shape stable **even when schedules coincide or references are absent**」 | `commit/98f6b26a.patch` 中 `src/model/diffusion/minimax_h3.hpp` 段 | 2026-12-13 | ★★★ **这是「动态行数 ⇒ CUDA scratch 复用失效」的根因修复**。语义后果**不是**纯等价优化：**视频与音频 timestep 相等时**，旧代码让两者共用一行（表变为 3 行），新代码保持 4 行（**同一 (t,r) 出现两次**）。对本机：**H3 AdaLN 的「七形态」判据新增第 8 维**——「modulation 表行数 = schedule 的属性」在旧实现里成立，新实现里**恒为 4** |
+| **K656** | ★★ **同提交的通用部分：CUDA scratch 的「精确尺寸池」记账** —— `measurement` 阶段的 scheduler 缓冲区**不含** graph storage（`scratch_bytes` 单列），扩展计划的 scratch **在 dispatch 时才从池里取出**（`checkout_scratch`），并在「下一次分配可缩池」前后归还（`return_scratch` 先 `sd_backend_set_buffer_cache_limit(cached + scratch)` 再 `reset`）。条件：单 split、无 extra backend、`primary.bytes − scratch == workspace.bytes`、后端为 CUDA、且**权重已 ready** 才走这条快路径 | `98f6b26a.patch` `src/core/compute_workspace.{h,cpp}` + `src/core/execution_engine.cpp` | 2026-12-13 | ★★ **与 K647/K648 同属「权重/缓冲记账」族，第 3 次出现**（sd.cpp 在 4 天内连做 3 个力度的缓冲记账）：`#2592` 收窄预取 → `#2602` 跨阶段预取 → `#2603` scratch 池精确记账。**三者的共同结论：上游把「内存上限」当成一等公民，但从不让它变成用户可见开关**（印证 K637） |
+| **K657** | ★ **快照（12-13 22:22）**：vpipe star **300** / open_issues_count **14** / fork **31** / open PR **0** / `pushed_at 2026-12-11T11:56:34Z` / HEAD `e4c67b68`（**第 7 槽**）/ release `v0.1.130`；sd.cpp master HEAD **`786ac39b`**（12-13T07:03，`fix: silence DGL execution time logs for media I/O`，2 文件 +6/−6，纯日志降噪） | GitHub API（`/repos/tgo-app-dev/vpipe`、`/commits?per_page=5`、`/releases`、`/pulls?state=open`、`/issues?state=open`）+ sd.cpp `commits/master.atom` + 三个 `.patch` 直取 | 2026-12-13 22:22 | ★ 本轮 API **未被限流**（`rate_limit.core remaining 54`），与 R82 坑①相反——**限流是按 IP 60/h，多槽共用，取决于前一槽用掉多少** |
+
+### 本轮印证 / 冲突
+
+- **★★★ 印证（K653 ← P149，第 6 例）**：「上游把某能力做成默认策略、不给开关」在本轮再中一次——`7561dcc7` 是**净 +42 行**的行为增强，**没有新增任何 `--` 标志**。⇒ 判据不变：**看有没有新配置键**。
+- **★★★ 内部冲突（K655 ↔ 本机「AdaLN 七形态」判据）**：看板第 0.1 节与 `project_capability-three-axes` 把「AdaLN 形态」当作识别件的判据之一。K655 说明**上游 sd.cpp 自己就把 modulation 表行数从「随 schedule 变」改成了「恒 4 行」** ⇒ 「行数 = 3」不再能反推「单时间 checkpoint」。**结论：行数只能判「这是旧实现还是新实现」，不能判件身份。**
+- **★ 口径冲突（编号）**：执行器 R82 ↔ state 81 ↔ 知识库已有 R82 节（21:42）。见本节开头；本轮取 R83，并把 R82 那槽记为「未推进 state、无 sync 日志」的空洞（坑③第二例）。
+
+### 本轮实验
+
+**无。** 收到执行限定「只查 GitHub、省时间保 sync/release」；三条新知识全部在 sd.cpp 的 CUDA 实现面，本机 Metal 无复现路径；K653/K654 只需要 `strings` 只读核对（已做，< 5 s）。**0 下载 / 0 加载。**
+
+### 本轮踩的坑
+
+1. **★★ 坑①（新）`github.com/<repo>/commits/master.atom` 对本仓有效，但 `main.atom` 404** —— 用 atom 兜底时必须**先试 master 再试 main**，且不要假设默认分支名。首次拉 `stable-diffusion.cpp/commits/master.atom` 用「组织/仓名」写成 `stable-diffusion.cpp/...`（少了 owner `leejet`）得到 **0 entry 的合法 XML** ⇒ **200 + 空 entries ≠ 仓不存在**，要显式判 `len(entries)==0`。
+2. **★★ 坑②（流程，复现）R82 的 21:42 槽也是「有报告无 state」**：`logs/nightly-sync-r82.log` 不存在，state 停在 81。⇒ 21:00 槽的两次尝试都在「写报告之后」断掉。**本轮把 sync 前置为第 3 个动作（检索完立刻 sync），不做任何额外检索。**
+
+### 下一步（R83 之后）
+
+- **★★★ P168**：release 仍 `v0.1.130`（第 7 槽）。判据不变。
+- **★★★ P149 升级**：从「tile 级降级重试」扩成 **「encode + decode 两条路的 `ALLOC_FAILED` 才重试 + 起点取 resolver 输出 + 1024 输入首重试 128」** 三判据（K653/K654）。
+- **★★★ P178**：保留 K648 的「模型级预取预算 = 宿主/2」行，再加 K656 的「scratch 精确尺寸池」行（三者不共享计数器）。
+- **优先级**：**P44 → P178 → P149(升级) → P43 → P183 → P184 → P177/P179 → P182**。

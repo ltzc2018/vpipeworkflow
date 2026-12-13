@@ -10548,3 +10548,37 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 3. **★ 坑③（调度）判活三件套**：state 是否推进 + 同步日志是否生成 + `p39-run-*.log` 是否有 `✅ 闭环成功`；**不看 CLI 进程是否活到结束**。
 
 **结论**：本轮是**「标志面收口 + 调度收敛」轮次**。上游 vpipe 第 5 槽仍未发版（P168 守着），生态的真实增量在 sd.cpp 的 encode 逃生阀与 H3 timestep 定型。**对本机最有价值的 K642 直接改写了 P178 的执行前置**——内存口径 A/B 不能假设 `--wired-pool-mb` 一定生效，得先验「本构建有没有 model manager」。调度侧完成从「4 槽 automation」到「launchd 01:00 主槽 + 03:00 补偿槽」的收敛。
+
+### 18.82 2026-12-13 22:22 —— 第 82 轮（执行器编号；按 state+1 记为 R83）：sd.cpp 把「分配失败缩 tile 重试」扩到 VAE **encode**，H3 modulation 表改为固定 4 行
+
+#### 18.82.1 检索范围
+- GitHub `tgo-app-dev/vpipe`：repos / `commits?per_page=5` / `releases?per_page=3` / `pulls?state=open` / `issues?state=open`（API 未限流，`remaining 54`）。
+- GitHub `leejet/stable-diffusion.cpp`：`commits/master.atom`（20 条）+ 三条新提交 patch 直取（`786ac39b` / `7561dcc7` / `98f6b26a`）。
+- **按执行限定跳过**：HF / ModelScope / ComfyUI / LightX2V / sd.cpp 全量 issue。
+- 本机：`strings -a Contents/Frameworks/libvpipe.0.dylib`（只读，< 5 s）。
+
+#### 18.82.2 新增知识（K653–K657）
+| 编号 | 一句话 |
+|---|---|
+| K653 | sd.cpp `7561dcc7` 把「`ALLOC_FAILED` 时缩 tile 重试」从 decode 扩到 **encode**，函数改名 `prepare_vae_tiling_retry`；其它执行失败不重试。本机两路都无自动缩 tile |
+| K654 | 重试**起点 = tiling resolver 实际产出**，不是用户 flag：强制 tiling 的 VAE 即使 `--vae-tiling` off 起点仍是 256 px ⇒ 1024 输入首重试直接 128×128 |
+| K655 | `98f6b26a` 纯 H3：modulation 表从「按 (t,r) 去重追加」改为**固定 4 行**（video/audio/condition/audio-condition），删掉 `find_or_add_timestep()`；schedule 重合时旧实现出 3 行、新实现恒 4 行 |
+| K656 | 同提交的 CUDA scratch「精确尺寸池」：测量阶段 scratch 单列，扩展计划在 dispatch 时 take、池可缩时 return，条件含「权重已 ready」 |
+| K657 | 快照：vpipe star 300 / issue 14 / fork 31 / PR 0 / HEAD `e4c67b68`（第 7 槽）/ release `v0.1.130`；sd.cpp HEAD `786ac39b` |
+
+#### 18.82.3 印证与冲突
+- **印证 K637（第 6 例）**：`7561dcc7` 净 +42 行行为增强，**零新 `--` 标志**。
+- **★★★ 冲突（K655 ↔ 本机「AdaLN 七形态」判据）**：上游自己把行数从「随 schedule 变」改成「恒 4」⇒ **行数不能判件身份**，只能判新旧实现。
+- **口径冲突**：执行器 R82 / state 81 / 知识库已有 R82 节（21:42）。本轮知识记 R83，sync+release 按执行器编号 **82**。
+
+#### 18.82.4 本轮实验
+**无。** 执行限定要求保 sync/release；新知识在 CUDA 侧，本机 Metal 无复现路径；K653/K654 仅需 `strings` 只读核对（已做：encode 侧 `skipping` 两条、decode 侧 `alloc failed` 两条，`VPIPE_H3_*` 复核仍 78）。
+
+#### 18.82.5 技能包 / 脚本修改
+**本轮无。** 看板 P149 已升级（双路三判据），P190 新登记；技能包 references 待下次固化时把 K650 的 78 项清单 + K653/K654 三判据一并写入。
+
+#### 18.82.6 踩坑与结论
+1. **★ 坑①（新）atom 兜底要「先 master 后 main」，且 200 + 0 entry ≠ 仓存在**：首次把 owner 漏写成 `stable-diffusion.cpp/...` 得到合法 XML 但 0 条。
+2. **★★ 坑②（流程，复现）R82 的 21:42 槽也是「有报告无 state」**（无 `logs/nightly-sync-r82.log`，state 停 81）⇒ 21:00 槽连续两次在写报告之后断掉。本轮把 sync 提前到第 3 个动作。
+
+**结论**：本轮是**「sd.cpp 缓冲/重试记账第 3 力度」轮次**——4 天内上游连做预取收窄（`#2592`）→ 跨阶段预取（`#2602`）→ encode 重试 + scratch 精确池（`7561dcc7`/`98f6b26a`），**全部不带用户开关**。对本机最可执行的一条是 **P149 三判据**：本机 encode 遇 OOM 只 `skipping`、decode 只报「lower the resolution」要求人手降分辨率，**两路都没有自动降级**。

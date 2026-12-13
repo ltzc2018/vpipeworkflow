@@ -76,7 +76,7 @@ if [ "$GUARD_EXIT" -eq 11 ]; then
   exit 11
 fi
 if [ "$GUARD_EXIT" -ne 0 ]; then
-  log "守卫返回异常码 $GUARD_EXIT，放弃执行并清理"
+  log "守卫返回异常码 ${GUARD_EXIT}，放弃执行并清理"
   bash scripts/nightly_guard.sh release "$(python3 -c "import json;print(json.load(open('report/.auto-round-state.json'))['round'])")" "$(date '+%Y-%m-%d %H:%M')" >/dev/null 2>&1
   exit "$GUARD_EXIT"
 fi
@@ -225,7 +225,7 @@ fi
 
 # ---- 失败兜底：worker 仍存活则保留锁，否则删锁但不推进轮次 ----
 NEW_ROUND=$(round_now)
-log "⚠️ 闭环未完整（共 $ATTEMPT 次, 末次 model=$USE_MODEL）: cb_exit=$CLI_EXIT round=${NEW_ROUND}(期望$ROUND) sync_log=$([ -f "$SYNC_LOG" ] && echo 有 || echo 无)"
+log "⚠️ 闭环未完整（共 $ATTEMPT 次, 末次 model=${USE_MODEL}）: cb_exit=$CLI_EXIT round=${NEW_ROUND}(期望$ROUND) sync_log=$([ -f "$SYNC_LOG" ] && echo 有 || echo 无)"
 if pgrep -f "codebuddy -p.*$SESSION_ID" >/dev/null 2>&1; then
   log "检测到无头 worker 仍在运行，保留并发锁防止双跑（锁 90min 后自动过期），详细输出见 $RUN_LOG"
   exit 12
