@@ -10498,3 +10498,53 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 4. **★ 坑④（本轮自限）ComfyUI 只核了标题未逐条核 `files[]`**：10 条里无 H3 关键字，按 K629 口径**不能直接写「零动作」**，故 18.79.1 措辞写成「**标题层面** H3 零动作」。下轮若时间允许补 `files[]`。
 
 **结论**：本轮是**「小提交补读」轮次**——上游 vpipe 第 4 槽未发版，生态真正的新增量只有 sd.cpp 的 Spark-Attn（CUDA 侧，本机不可用）。**对用户实际有价值的只有 K635 与 K638**：前者把本机「注意力后端怎么关」第一次列全到 6 个旋钮并揭出 `NO_STEEL_ATTN`，后者把「常驻内存吃太满会拖慢子进程写出」量化成 90×、并给 P178 内存对账表补了关键一列。**P168（等上游 `e4c67b68` 发版）仍是唯一阻断项，本轮不升级——build 130 已是当前可用最新。**
+
+### 18.80 2026-12-13 19:40 —— 第 80 轮（补跑）：本机 CLI 标志面首轮全实测（K641–K643）；`wired_pool_mb` 在本构建被拒（K642）；调度收敛为 launchd 单槽 + 03:00 补偿槽
+
+#### 18.80.1 检索范围
+
+| 源 | 结果 |
+|---|---|
+| `tgo-app-dev/vpipe` | `commits?per_page=20`：HEAD 仍 **`e4c67b68`**（12-11T09:06Z），`4dcea1d6` / `395c86f5` 未变 ⇒ **第 5 槽未动**；`releases?per_page=5`：仍 `v0.1.130`(12-10T09:35Z) / `v0.1.110` / `v0.1.109` / `v0.1.104`；repo：star **300（R79 295）** / open_issues **14** / `pushed_at 2026-12-11T11:56:34Z`；open PR **0**（`sort=created` 降序）；issue 逐条：`#59`(11-16, 0 评) / `#58`(11-08, 0) / `#56`(10-22, 0) / `#55`(10-21, 0) / `#53`(10-13, 0) / `#52`(10-14, 2) —— **零新回复** |
+| `leejet/stable-diffusion.cpp` | `commits?per_page=10` + **4 条 `files[]` 实枚举**：`786ac39b`(12-13T07:03) DGL 日志静音；**`7561dcc7`(#2556) VAE encode 小 tile 重试**；**`98f6b26a`(#2605) H3 timestep 固定四行**；`da52b0f2`(#2602) 跨阶段权重预取（复用 `--max-ram`/`--disable-prefetch`，零新开关） |
+| 模型仓 | HF `MiniMaxAI/MiniMax-H3`：**5,971,605 dl / 7,207 like / 280 文件 / `lastModified 2026-11-24`**；HF `lightx2v/Minimax-h3-Turbo`：1,970,904 dl / 1,239 like / 30 文件；ModelScope `lightx2v/Minimax-h3-Turbo`：**31 文件 / 26 safetensors / 75,804,462,395 B**（与 R79 逐字节一致） |
+| 本机 | `Helpers/vpipe --version` = `0.1 (395c86f*0)`；`libvpipe.0.dylib` = 80,414,400 B；**`scripts/p188_flag_probe.sh` 8 段实跑全通** |
+| 未覆盖 | WebSearch（连续第 19 轮不可用，全走 curl）；YouTube/Reddit（已知不可达）；ComfyUI 本轮未查（按 R79 坑④ 留下轮补 `files[]`） |
+
+#### 18.80.2 新增知识（K641–K646，详见 `report/vpipe-daily-knowledge.md`）
+
+- **★★★ K641** 标志面首次全实测：`--list-views` **恰好 3 个视图**（`preview` / `compare-image` / `create-mask`，键 `id/label_key/stage_type`）；`--list-models` **222 行 / 33 家族 / {model:144, supplement:76, dataset:2}**；`--plugin` 无参 = `needs a path`（exit≠0）；`--gpu-thermal` **一次性返回、非流式**，7 字段。
+- **★★★ K642** `wired_pool_mb` / `swap_allowance_mb` 在 dylib 里有**具名拒绝串**「rejected -- no model manager in this build」⇒ **标志存在 ≠ 生效**，P178 的 A/B 必须先验此前置。
+- **★★ K643** `--gpu-thermal` 的 `clock_mhz` 是**瞬时采样**（空载 619–1598 /1620 跨度 2.6×）而 `verdict` 恒 `idle` ⇒ **只看 `verdict` + `os_thermal_state`**。
+- **★★ K644** sd.cpp `#2556`：**encode 也获得小 tile 重试**（此前仅 decode），并修 `discard_graph()` 的释放顺序（缓存张量 buffer 指向已释放内存）。
+- **★ K645** sd.cpp `#2605`：H3 **固定四行 timestep**，消除每步 workspace 重分配。
+- **★ K646** 快照：star 295→**300**；HF dl +**375,325**（间隔 18.5 h）；MS 零变化；HEAD/release/PR 全未动。
+
+#### 18.80.3 印证与冲突
+
+- **★★★ 印证（K642）**：「本机有这个参数」须**三级判**——`--help` 有 → `strings` 有 → **有无对应 reject 串**。此前每次只做到第二级，本轮是第 4 次同类失误（K621 量错二进制 / K636 撞名 / R79 坑① 上下文 / K642 构建缺件）。
+- **★★ 印证（K644/K645 ↔ K637）**：H3 侧性能改动第 4 例「重排 / 定型 / 换实现，零新配置键」——判「上游是否加能力」看**有无新配置键**比看 diff 规模准。
+- **★ 口径修正（K646 ↔ K640）**：dl 增量与间隔强相关，R79 的 +26,706（间隔短）与 R80 的 +375,325（18.5 h）不可比。
+
+#### 18.80.4 本轮实验
+
+**无生成实验；唯一本地动作是只读探活。** `p188_flag_probe.sh` 8 段全过，耗时 < 10 s，**0 下载 / 0 模型加载 / 0 帧解码 / 权重目录 0 写入**。磁盘余量 **51 GiB**。理由：P168 等上游发版；本轮预算主体在调度收敛与看板 v2 重写。
+
+#### 18.80.5 调度变更（本轮实体改动）
+
+| 项 | 变更前 | 变更后 |
+|---|---|---|
+| 4 槽 automation | 00:30 / 02:30 / 04:30 / 06:30 共 4 个，**全部 PAUSED**（12-05 起） | **保持 PAUSED**（prompt/rrule 原样，可一键回滚为 ACTIVE） |
+| launchd | `com.vpipe.nightly` 单条 `StartCalendarInterval{Hour:1,Minute:0}` | **改为数组双槽**：`{1:00}` 深度学习主槽 + **`{3:00}` 补偿槽**（覆盖 01:00 静默僵死时 21:00–03:00 之间 6 h 空窗） |
+| 执行器 | `p39_headless_runner.sh --launchd-- check` | **不变**；槽位推断加 `03) SLOT="03:00"` |
+| SOP | 文档标题仍写「每日 4 轮共用」 | **改为单槽 01:00 + 补偿槽 03:00**，第 9.3 节记录本次收敛 |
+
+**补偿槽的必要性（实测依据）**：R79 日志 `p39-run-0100-20261213-010005.log` 显示 attempt 1 与 attempt 2 **均在 240 s 无 trace 时被 watchdog 终止**，第二次仍闭环成功 ⇒ 「01:00 可能一整天不产出」，单槽无兜底。
+
+#### 18.80.6 踩坑与结论
+
+1. **★★ 坑①（新）连字符标志在 dylib 里是下划线形态**：`grep "gpu-thermal"` 恒 0 ≠ 本机没有该标志。⇒ 探活脚本统一量 `wired_pool_mb` 这类下划线名。
+2. **★★ 坑②（新）`clock_mhz` 单次读会被误当降频**：同一 `verdict=idle` 下 619 与 1598 都出现过。
+3. **★ 坑③（调度）判活三件套**：state 是否推进 + 同步日志是否生成 + `p39-run-*.log` 是否有 `✅ 闭环成功`；**不看 CLI 进程是否活到结束**。
+
+**结论**：本轮是**「标志面收口 + 调度收敛」轮次**。上游 vpipe 第 5 槽仍未发版（P168 守着），生态的真实增量在 sd.cpp 的 encode 逃生阀与 H3 timestep 定型。**对本机最有价值的 K642 直接改写了 P178 的执行前置**——内存口径 A/B 不能假设 `--wired-pool-mb` 一定生效，得先验「本构建有没有 model manager」。调度侧完成从「4 槽 automation」到「launchd 01:00 主槽 + 03:00 补偿槽」的收敛。

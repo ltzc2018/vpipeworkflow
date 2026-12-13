@@ -5261,3 +5261,49 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **★★ P166（dylib 旋钮清单）**：本轮已补出 `NO_STEEL_ATTN` / `ATTN_BQ` / `NO_ATTN_TILE_AUTOTUNE` 三项，**清单仍不全**（`VPIPE_H3_*` 全量还没跑 `sort -u`），下轮补完。
 - **★★ P131（NVFP4 具名拒）**：按 K639 补判据「`weight_global_scale`-only ⇒ dynamic activation 形态」，**先读本机 `resolve_nvfp4_` 再改**。
 - **优先级**：P168 守着 → **P178（含 K638 新维度）→ P166 清单补全 → P44 绑定只跑 → P131 判据补 → P177/P182 → 其余**。
+
+---
+
+## 第 80 轮（2026-12-13 19:40 · 01:00 深度学习槽补跑 + 调度收敛）
+
+### 本轮主线
+
+1. **上游 vpipe 第 5 槽未动**：HEAD 仍 `e4c67b68`（12-11T09:06Z），release 仍 `v0.1.130`（12-10T09:35Z），open PR 0。**P168 继续等。**
+2. **sd.cpp 一天 10 条提交，H3 侧两条值得记**：`#2556` VAE **encode** 也获得「小 tile 重试逃生阀」（此前只有 decode 有），`#2605` H3 timestep **固定四行**消除每步 workspace 重分配。两条都是「本机同形态问题」的镜像。
+3. **本机标志面首轮实测（P188）**：`--list-views` / `--gpu-thermal` / `--plugin` 三个从未跑过的标志全部实跑通过，**并揭出一条新边界**——`wired_pool_mb` / `swap_allowance_mb` 在**未挂模型管理器的构建里会被拒**，P178 的 A/B 计划必须先验这条。
+4. **调度收敛**：4 槽 automation（00:30/02:30/04:30/06:30）全部 PAUSED，唯一调度器收敛为 **launchd `com.vpipe.nightly` 单一 01:00 槽**；新增 03:00 补偿槽以覆盖「01:00 静默僵死」。
+
+### 逐条新增知识
+
+| # | 知识 | 来源 | 日期 | 对既有结论的影响 |
+|---|---|---|---|---|
+| **K641** | ★★★ **本机 CLI 标志面首次全实测**：`--list-views` → `[{"id":"preview","stage_type":"preview","label_key":"preview.panel"},{"id":"compare-image",…},{"id":"create-mask",…}]`（**恰好 3 个视图**，键 = `id/label_key/stage_type`）；`--list-models` → **222 行 / 33 家族 / category = {model:144, supplement:76, dataset:2}**，行键 10 个（`category/family/hf_path/inputs/model_type/name/outputs/param_class/variant/version`），Top5 家族 = MiniMax 62 / Qwen 56 / DeepSeek 15 / Gemma 11 / Qwen-Image 10；`--plugin` 无参 = `vpipe: --plugin needs a path`（**exit≠0**）；`--gpu-thermal 500` = **一次性 JSON 立刻返回（0 s）不是流式**，字段 `verdict/window_ms/clock_mhz/ceiling_mhz/gpu_active_pct/temp_c/gpu_power_w/os_thermal_state` | 本机 `Helpers/vpipe` 实跑 | 2026-12-13 | ★ **P177 从「标志是否存在」推进到「输出语义已定」**：`--list-views` 只有 3 个视图 ⇒ **P179 Web UI 说的 10 个视图是 web-ui 二进制自己的，不是引擎的 view 注册表**，两者不能混为一谈 |
+| **K642** | ★★★ **`wired_pool_mb` / `swap_allowance_mb` 的构建级拒绝**：dylib 实读两条判决串 —— `wired_pool_mb: rejected -- no model manager in this build`、`swap_allowance_mb: rejected -- no model manager in this build`；同时存在 `wired_pool_enforce`(3) 与告警串 `No wired_pool_pct covers all of it on this box.` / `Set wired_pool_mb to {} or more to protect all of it.` ⇒ **标志存在 ≠ 生效**，它要求运行时有 model manager | `strings -a libvpipe.0.dylib` + `scripts/p188_flag_probe.sh` | 2026-12-13 | ★★ **直接改 P178 的执行前置**：P178 原来计划「A/B 三个环境变量 `VPIPE_RAM_LIMIT_MB` / `VPIPE_WIRED_POOL_ENFORCE=1` / `VPIPE_MOE_EXPERT_CACHE_MB`」，现在必须**先验本机本次运行有没有 model manager**，否则 A/B 会测到「什么都没发生」 |
+| **K643** | ★★ **`--gpu-thermal` 的 `verdict` 语义与 `clock_mhz` 口径分离**：空载 8 次采样 `verdict` **恒为 `idle`**，但 `clock_mhz` 在 **619–1598 / 1620** 之间跳（跨度 2.6×），`gpu_active_pct` 52–65%、`temp_c` 54.0–54.6 ℃、`gpu_power_w` 0.87–1.34 W、`os_thermal_state` 恒 `Nominal` ⇒ **`clock_mhz` 是瞬时采样值不是窗口均值，`verdict` 才是判定结论** | 本机 8 次实跑 | 2026-12-13 | ★ **给 P177 定口径**：读 `--gpu-thermal` 只看 `verdict` + `os_thermal_state`，**不要拿单次 `clock_mhz` 做「降频」结论**（会误判 2.6× 抖动为降频） |
+| **K644** | ★★ **sd.cpp `#2556`（12-13T06:40，`7561dcc7`，5 文件 +87/−45）把「小 tile 重试」从 decode 扩到 **encode****：`prepare_vae_decode_retry_tiling` 改名 `prepare_vae_tiling_retry`，`encode_vae_latents` 复用同一重试环；**动因** = 全帧 encode 要一整块 monolithic compute buffer，设备给不出就返回**空张量且整跑失败**，而 tiled encode 本来装得下。同提交修 `ExecutionEngine::discard_graph()` 的**释放顺序**（原来先 `graph_end/cut_cache_.clear()` 再 `workspace_.release()` ⇒ 缓存张量的 buffer 指向已释放内存，给下一个 graph 消费） | `pulls/2556` body 全文 + `commits/7561dcc7` files[] | 2026-12-13 | ★ **本机镜像**：本实验室 H3 侧已有「decode 不足 RAM → 自动 TILE-OUTER 降级成功」（SOP 14.6）；**encode 侧没有对应逃生阀**的概念此前没记过，⇒ 遇到 `VAE encode failed` 先想「是不是要一整块 buffer」，不是「模型不对」 |
+| **K645** | ★ **sd.cpp `#2605`（12-13T06:29，`98f6b26a`，4 文件）给 H3 用**固定四行 timestep**：`src/model/diffusion/minimax_h3.hpp` +10/−18，把每步变化的 modulation 形状钉成 `4×N`，避免**每个采样步都重分配 workspace**；同提交让 CUDA scratch 的容量检查不再把「已缓存 scratch」同时算成 idle + pending | `commits/98f6b26a` files[] + `pulls/2605` body | 2026-12-13 | ★ **与本机无关（CUDA）但方向同 K637**：H3 的每步开销里「形状不稳定 ⇒ 重分配」是一类真实成本，**第 5 次印证「H3 性能改动 = 重排/定型/换实现，零新配置键」** |
+| **K646** | ★ **快照（当日第 2 槽）**：vpipe star **300（R79 295 → +5）** / open_issues **14（集合与 K640 完全一致）** / open PR 0 / `pushed_at 2026-12-11T11:56:34Z`；HF `MiniMaxAI/MiniMax-H3` **5,971,605 dl（+375,325）/ 7,207 like（+17）/ 280 文件**；ModelScope `lightx2v/Minimax-h3-Turbo` **31 文件 / 26 safetensors / 75,804,462,395 B（与 R79 逐字节一致）** | GitHub API + HF API + ModelScope API | 2026-12-13 19:40 | ★ **重要口径修正**：R79 记的「+26,706 dl」是本轮与 01:00 槽的间隔；**本槽距 R79 约 18.5 h 涨 37.5 万** ⇒ 「dl 增量强依赖间隔」，**只有同间隔（约 24 h）才可比** |
+
+### 本轮印证 / 冲突
+
+- **★★★ 印证（K642 对 P178 的「标志存在 ≠ 生效」）**：这是本实验室第 4 次命中同一类错误——① K621「量错二进制」、② K636「子串撞名」、③ R79 坑①「grep 上下文」、④ **K642「构建能力缺件」**。⇒ **「本机有这个参数」必须分三级判**：`--help` 有 → `strings` 有 → **`strings` 里有无对应的 reject 串**。第三级此前每次都被跳过。
+- **★★ 印证（K644/K645 对 K637）**：sd.cpp 与 LightX2V 两条独立生态线，H3 侧改动都落在「重排 / 定型 / 换实现」，**没有一次是加配置开关**（K624/K631/K637/K645 共 4 例）。
+- **★ 冲突（K640 ↔ K646 的 dl 增量）**：不冲突，但**口径必须绑间隔**。R79 的 +26,706 与 R80 的 +375,325 不能比大小，只能各自与自身间隔配对。
+
+### 本轮实验
+
+**无生成实验，只有只读探活。** 本轮唯一的本地动作是 `scripts/p188_flag_probe.sh`（8 段：version / dylib 符号 / reject 串 / list-views / list-models / gpu-info×3 / gpu-thermal / plugin），全部**零下载、零模型加载、零帧解码**，总耗时 < 10 s。理由：P168 仍等上游发版；磁盘余量 **51 GiB**（>15 GiB 红线，但 P44/P161 的权重下载与 180 GB 级 H3 prepare 仍需先清盘）；本轮预算主体给了调度收敛与看板 v2 重写。
+
+### 本轮踩的坑
+
+1. **★★ 坑①（新）`strings | grep "gpu-thermal"` 恒为 0，是假阴性**：CLI 连字符标志在 dylib 里存成**下划线形态**（`wired_pool_mb` / `swap_allowance_mb` / `memory_cap_mb`），直接量连字符会得 0 ⇒ **误判「本机没有这个能力」**。修法：`p188_flag_probe.sh` 统一量下划线形态。
+2. **★★ 坑②（新）`clock_mhz` 单次读会被当降频**：空载 8 次里 619 与 1598 都出现过（同一 `verdict=idle`）⇒ 瞬时采样值不可作降频证据（K643）。
+3. **★ 坑③（调度）01:00 槽会「静默僵死」**：R79 日志显示两次 attempt 都在 **240 s 无 trace** 时被 watchdog 终止，但**第二次仍闭环成功**（round 79 已推进）。⇒ 判活不能看「CLI 是否活到结束」，要看 **state 是否推进 + 同步日志是否生成**。
+
+### 下一步（R80 之后）
+
+- **★★★ P168** 守着（release 仍 `v0.1.130`）。
+- **★★★ P178 执行前置改了**：先跑 `p188_flag_probe.sh` 确认有无 model manager，再决定 A/B 走 CLI 参数还是环境变量（K642）。
+- **★★ P177 收口**：`--list-views`/`--list-models`/`--gpu-thermal`/`--plugin` 已实跑 ⇒ 只剩 `web-ui --emit-connection-json` 与 `--os-sandbox`/`--white-list-path` 四项（并入 P179）。
+- **★★ P43（新）`--gpu-thermal` 的 `verdict` 三态枚举**：本轮只见到 `idle`，`hot`/`throttled` 等取值需一次真实负载（≥8 步 H3 短片）才能采到，**预算 ≤20 min**。
+- **优先级**：P168 守着 → **P178（先 K642 前置）→ P43 → P166 清单补全 → P44 绑定只跑 → P131 判据补 → 其余**。

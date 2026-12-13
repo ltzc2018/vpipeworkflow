@@ -37,11 +37,11 @@ ARG2="${2:-check}"
 # launchd 单一时段共用同一条命令，用 --launchd-- 占位；此处按当前小时推断槽位
 if [ "$ARG1" = "--launchd--" ]; then
   HOUR=$(date '+%H')
-  if [ "$HOUR" = "01" ]; then
-    SLOT="01:00"   # 2026-12-12 起：唯一深度学习槽
-  else
-    SLOT="${HOUR}:00"  # 手动 kickstart 等非 01 点触发，仍记录实际小时
-  fi
+  case "$HOUR" in
+    01) SLOT="01:00" ;;   # 2026-12-12 起：深度学习主槽
+    03) SLOT="03:00" ;;   # 2026-12-13 起：补偿槽（R79 实测 01:00 可能静默僵死）
+    *)  SLOT="${HOUR}:00" ;;  # 手动 kickstart 等非计划内触发，仍记录实际小时
+  esac
   MODE="check"
 else
   SLOT="$ARG1"

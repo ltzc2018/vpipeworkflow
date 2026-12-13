@@ -1,8 +1,10 @@
-# vpipe 夜间自动任务 SOP（每日 4 轮共用）
+# vpipe 夜间自动任务 SOP（深度学习主槽 01:00 + 补偿槽 03:00）
 
-> 本文件是 `vpipe 后续计划任务·每日 4 轮夜间自动执行` 系列自动化的**单一事实来源**。
-> 4 个自动化分别对应 00:30 / 02:30 / 04:30 / 06:30 四个时段，prompt 里是压缩版，细节以本文件为准。
-> 维护人：小五 · 建立日期：2026-11-17
+> 本文件是 `vpipe 夜间自动任务` 系列调度的**单一事实来源**。
+> **2026-12-13 19:40 起调度收敛**：4 个 automation（00:30/02:30/04:30/06:30）全 PAUSED，
+> 唯一调度器 = launchd `com.vpipe.nightly`，`StartCalendarInterval` 为**数组双槽**：01:00 主槽 + 03:00 补偿槽。
+> 两槽跑同一份 SOP（本文件）与同一份 prompt（`scripts/p39_sop_prompt.md`），靠 `.auto-round.lock` 互斥。
+> 详见第 9.3 节。维护人：小五 · 建立 2026-11-17，最近改 2026-12-13
 
 ---
 
@@ -17,7 +19,7 @@
 |---|---|
 | vpipe 工作目录 | `/Users/minichen/AI-Models/vpipe-workspace` |
 | 实验室目录 | `/Users/minichen/WorkBuddy/2026-11-12-21-10-11/vpipe-lab` |
-| 计划清单 | `vpipe-lab/report/vpipe-后续计划任务.md` |
+| 计划清单 | `vpipe-lab/report/vpipe-后续计划任务-v2.md`（**权威看板**；旧 `vpipe-后续计划任务.md` 已冻结为历史） |
 | 主报告 | `vpipe-lab/report/vpipe-H3-部署与测试报告.md` |
 | 知识累积 | `vpipe-lab/report/vpipe-daily-knowledge.md`（只追加） |
 | 轮次计数器 | `vpipe-lab/report/.auto-round-state.json` |
@@ -275,6 +277,46 @@ git push origin main
 - 4 槽 × 4 场景隔离测试全通过（今天已跑→RUN0 / 到点 check→RUN0 / 点击 force→RUN0 / 并发锁→SKIP11）。
 - 真实状态：`last_run=今天 23:45` 时 check→RUN exit=0（不再是 10），证明去重已去除；并发锁期间 check→SKIP11。
 - 二轮 bash 坑（首轮）：① `$r（` 全角吞变量 → 用 `${r}`；② 给 shell 函数前置 `VAR=x` 不覆盖函数内全局 `$LOCK` → 测试改用**子进程调用脚本自身**。
+
+---
+
+## 9.3 ★★★ 2026-12-13 19:40 调度收敛：automation 4 槽 → launchd「01:00 主槽 + 03:00 补偿槽」
+
+### 9.3.1 收敛理由（三条都不是猜的）
+
+| 现象 | 证据 | 结论 |
+|---|---|---|
+| automation 抢不过 launchd | 12-05 定案：launchd 每天 :30:05 建锁，automation 会话晚 ~24 s 派发 → 守卫 `check=11` → 50 s 空转，`daemon.log artifacts=0` | 4 槽 automation 是纯冗余，保留只会造成「看起来在跑」的假象 |
+| 01:00 单槽会整天空转 | R79 日志 `p39-run-0100-20261213-010005.log`：attempt 1 / attempt 2 **均在 240 s 无 trace 时被 watchdog 终止** | 单槽无兜底 ⇒ 必须补一个晚 2 h 的槽 |
+| 判活口径必须换 | 同上，第二次 attempt 被 watchdog 杀掉**但 round 79 仍推进了** | 判活只看 **state 推进 + 同步日志 + `✅ 闭环成功` 行**，不看 CLI 进程是否活到结束 |
+
+### 9.3.2 新架构
+
+```
+launchd  com.vpipe.nightly   StartCalendarInterval = [ {1,0}, {3,0} ]
+   └─ /bin/bash scripts/p39_headless_runner.sh --launchd-- check
+        ├─ 槽位推断：01→"01:00" / 03→"03:00" / 其它→"${HOUR}:00"
+        ├─ 守卫：nightly_guard.sh check（唯一拒绝条件 = 并发锁新鲜 <90 min，exit 11）
+        ├─ 无头 SOP：codebuddy -p（watchdog 240 s 无 trace 则重启，最多 2 次）
+        ├─ 校验：round 是否推进 + nightly_sync 日志是否生成
+        └─ 收尾：nightly_sync.sh → nightly_guard.sh release
+```
+
+- **4 个 automation 保持 PAUSED**，prompt / rrule 原样保存 ⇒ 回滚只需 `automation_update` 把 `status` 改回 `ACTIVE`。
+- **03:00 槽与 01:00 槽完全同构**，`nightly_guard.sh check` 会因为「今天已跑过也照跑」的现行设计**照样 RUN** ⇒ 两槽都会产出，轮次连续 +2/天（如需「一天一轮」，在 SOP 侧把 03:00 槽判为「仅当 01:00 未推进才跑」，需另改守卫，**当前未做**）。
+
+### 9.3.3 ★★★ 本次踩的坑：agent 沙箱里 `bootout` 成功但 `bootstrap` 被拒（服务被卸载）
+
+- 19:41 执行 `launchctl bootout gui/501/com.vpipe.nightly` → **成功**（旧服务已卸载）。
+- 随后 `launchctl bootstrap` 反复返回 **exit 5: Input/output error**；用**最小 plist（`/bin/echo`，23:59 触发）**复测同样 exit 5 ⇒ **不是 plist 问题，是沙箱禁止向 launchd gui 域注册**。
+- 更严的证据：`launchctl list` 在沙箱里返回**空列表**（而 `launchctl print gui/501` 显示 `service count = 469`）⇒ 写入/列目录类操作被拦，读单个服务可读。
+- ⇒ **后果**：当前 `com.vpipe.nightly` 处于「已卸载、未注册」状态，**今晚 01:00 不会触发**，直到在本机真实终端执行一次注册。
+- ⇒ **修复入口**（已提供，只需一次）：
+  ```bash
+  bash ~/WorkBuddy/2026-11-12-21-10-11/vpipe-lab/scripts/reload_launchd.sh
+  ```
+  该脚本做 `plutil -lint` → `bootout` → `bootstrap` → `enable` → `print` 验证，并要求看到 **两个 StartCalendarInterval**。
+- **通用教训（第 5 次「存在 ≠ 生效」）**：launchctl 的**卸载是原子的、注册不是**。凡是要改 launchd 配置，**先把新 plist 备好并 lint 过，再决定要不要 bootout**；沙箱/agent 环境下**默认假定无法 bootstrap**，改完必须验证 `print` 能读到新配置才算完成。
 
 ---
 
