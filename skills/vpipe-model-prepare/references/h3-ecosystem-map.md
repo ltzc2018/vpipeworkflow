@@ -1514,3 +1514,28 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
   - **本机对照**：`SaveVideoStage` 默认 **`h264_videotoolbox`**（macOS 硬件编码，dylib 原文「no licence obligation -- libx264 is GPL and cannot ship in an FFmpeg build this project redistributes」），`video_crf` 默认 **-1 = UNSET**（走 bitrate）。⇒ **编码器选择是许可约束，不是性能选择。**
 - **★★★ K633 SP pad 进 attention ⇒ 非位精确**：PR #1718 实测 480×800（4875 token）SP2 pad=1 时 **video L2 1.90e-2 / audio 1.99e-2**（audio 经 video→audio cross-attn 的 gather key 被污染）；pad=0 时位精确。已发布配置尺寸全整除；反例 **544×960 @241 帧 = 15810 token（SP4 pad 2 / SP8 pad 6）**。修法 = 记录 `valid_seq_len` 并在 Ulysses 与 gather 后裁回。
   - **待验证**：`#1795` 注释称「padding only the transport tail」，但新增的只有 `local_valid_len` 字段，**attention 侧是否真的 mask 掉 pad 未读到代码**。判「pad 是否影响输出」不能看注释，要读 `ulysses_attn.py` 的 `valid_seq_len` 消费点。
+
+### K658–K666（2026-12-17 第 83 轮，上游 `2d1b8b16` @ 2026-12-15T11:47Z，127 文件）
+> 本机 build 130（`0.1 (395c86f*0)`）**六项全零命中** ⇒ 以下全部「待 release 后复现」，不并入已验证能力。上游 release 仍 `v0.1.130`，**main 已领先 3 个提交**（`4dcea1d6`/`e4c67b68`/`2d1b8b16`）。
+
+- **★★★ K659 pin 的「放开」是行级物理裁切，不是加掩码**。`minimax-h3-denoise.h` 新增 `LayoutChange{int step; const PackedLayout* layout; std::vector<RowRun> drop;}`、`drop_rows(void* rows, row_bytes, n_rows, drop)`（**就地搬移**、返回剩余行数）、`plan_pin_releases(pins, own_guides, rows_per_frame, first, pack, layouts, changes)`。注释原文：「the rows are cut out of the sequence, not merely given another timestep, **so the steps after are exactly the request without them**」。
+  - **可验证推论**：放开之后的 forward 应与「从未接 pin」**逐位相同**。⚠️ 验证必须**先关 MotionCache**——开着时「放开后紧接复用的一步仍由固定期间测得的残差预测」，会破坏逐位性。
+  - 步数按**本 stage 自己**的计：两阶段 refine 从它第一步算起 ⇒ **单步 refine 永不放开**。
+  - iport 18 `pin_latents` / `pin_frames`（`"12, 60"`，负数从末尾数）/ `pin_steps`（`"4, 0"`，0 = 全程，末值后延）。放不进片段的 pin **丢整个 clip 并警告**；plain refine / TaoMate 流式 / MiniMax-H3-Image / P-H3-Image **不接收并说明**。
+  - 实测（M5 Ultra，832×480×73，lightx2v 8 步，**无 Viggle LoRA**）：FL2VA 仅提示词时 pinned PSNR 从 **10.0 → 32.8 dB**；提前放开（8 步里 2 步）掉到 16.3/18.9 ⇒ **固定是布局的本事，不是适配器的**。
+- **★★★ K660 control 并置：条件行拿 control 行，但前向不给它们 hint**。`lay_beside_conditions(clip, cols, lt, runs, out, err)` + `ConditionRun{rows, frame}`：首帧→帧 0、末帧→末帧、guide 的潜帧→其像素帧的潜帧（`latent_of_pixel_frame()`，`1+4+4+4+4` 一 chunk）；**参考图段取零**（"its own size and clock"）。
+  - **反向判据（重要）**：给条件行加 hint **不是改进**。实测 hint 让重画的尾巴松 ~0.5 dB，另两组在种子波动内 ⇒ **若加了 hint 变好，是实现错了**。
+  - `controlnet_scales` 多 control 各自缩放后**求和**（所以总强度要≈1；两个 1 等同于一个 2，会饱和）；每个额外 control **多一条 stream + 一轮十块控制流**，约 **一步的 1/5** 开销。
+  - 可在 **Ref2VA 的 DiT** 上跑（形状同 FL2VA），但其 references 是条件行 ⇒ **同样拿零 hint**；训练只在 FL2VA，日志会说明。
+- **★★★ K661 `num_horizon_basis = 128` 是 128 个梯形(tent)基，不是 128 个输出头**。`basis_weights(t, r, basis, shift)`：① H3 时间 = `1 - sigma(raw)`，基落在 `1 - raw`；② `raw(mt) = (1-mt)/(1+(shift-1)·mt)` ⇒ **`video_shift`/`audio_shift` 直接弯折基的时间轴**（同一 (t,r) 在 shift 12 与 3 下非零区间不同）；③ 每步权重 = 线性斜坡 × d(time)/du 在区间上的**精确加权均值**（|β|<1e-3 走级数 `0.5+β/6+β²/12+β³/20`，否则 `(β+(1-β)ln(1-β))/β²`）；④ **恒 ∑w = 1**；⑤ 头 = `proj_out.basis_proj` **`(basis*VPE, H)`** 的 LoRA（peft 的 `ema.base_model.model.` 前缀、`lora_A.real` / `lora_B.real`）。
+  - **判据教训（通用）**：**声明里的数字可能是分块数而非件数**。看到 `num_horizon_basis: 128` 不要推 128 个头。
+- **★★ K662 AnyFlow 4 步网格：T2VA 与 pi-H3 1.5 的 4 步网格逐元素相同**。`t_i = 1 - i/((N-1)+f)`（float64 算、float32 存），T2VA `f=0.5` ⇒ `/3.5`，Ref2VA `f=0.6` ⇒ `/3.6`，末尾补 0。单测显式断言 `pi_flow_raw_grid(4,"1.5") == T2VA sigmas`。合同来源：`inference.yml` > 文件名（含 `H3-T2VA` / `H3-Ref2VA`）> 拒（`neither H3-T2VA nor H3-Ref2VA`）。`subfolder: transformer_ref` ⇒ ref2va。
+  - **曲率头的语义**：head 输出是**该步的平均速度**，不是步首的斜率 ⇒ **只跑 Euler**，head 活跃时别的采样器不行。
+- **★★ K663 ESRGAN 三条通道约束 + 一条按名拒绝**（`esrgan-upscale` stage，新）：① **NN 布局判别**——上采样器是 pixel-shuffle（输出通道 4× 特征宽的上卷积）⇒ **直接按名拒**（是另一个网络）；② `i8_gemm` 的 stride-1 3×3 需 **out%16==0 且 in%4==0 且 h,w%8==0** 三者**同时**；③ HW conv 需 **in/out 通道都是 32 的倍数**；④ `VPIPE_ESRGAN_NO_HWCONV` **同时**关 HW conv 与 int8 op。首个 3ch 输入、末个 3ch 输出、所有最近邻上采样**永远**走 gather（不报错，只是慢）。
+  - `sage_attn` / `sage_pv8` **接受但忽略**（RRDB 无注意力，没有 QK/P×V 可量化）——与「拒绝」不同，这是**静默无效**。
+  - 许可 **CC-BY-NC-SA-4.0**（非商用 + 同许可）；UltraSharp 34 MB f16 / 磁盘 67 MB；画布 28 B/输出像素（1024 输入 → 4096 输出 ≈ 0.5 GB）。
+- **★★ K664 `dwd_output` 三态 + `defer_load`**：`auto` = draft 走 latent、其它 clip 走 features；`pixels` = 用适配器的 pixel head 出帧。**实测（M5 Max 64 GB，1280×704×39）**：latent 16 s / sharp 231 / resid 88；RelayVSR 4x 38 s / 75 / 34；UltraSharp 50 s / 62 / 30；**但「VAE 解 draft + UltraSharp」= 50 s / 379 / 91**（最锐、最不稳）。1440×2560×124 时 ring **u8 帧 27.6 GB vs f32 44.6 GB** ⇒ **24 GB 机器只有 u8 可能过，u8 是分界不是优化**。
+- **★★ K665 second pass 的判据 = `init_audio_latent` 是否接线**（不是「第二次 generate-video」）。接线 ⇒ 音轨按新网格首 sigma 重新加噪、与画面一起再去噪、写出，关键帧/pin/参考**全保留**；**不接线** ⇒ Open-H3-Regenerate-2K 那条（held 静音、无关键帧、无音轨）；接了但空 ⇒ **不出片**。系列按数量配对（跳过某段音轨会让后面**每段都错位**）。**guide 与 control 属第一遍**。
+  - 几步 LoRA 强度 1 配关键帧或 pin 时，第二遍会留 **32 像素一格（一 token）的网格**；lightx2v 的 4 步 FL2VA 件从 0.64 起、0.6 实测干净（单次单种子，未证明）。
+- **★★ K666 撞名判据（第 5 例）**：本机 dylib `MOSS` **93 命中**全是 MOSS-TTS / MOSS-Image（老族）⇒ **不能据此判 MOSS-SoundEffect v2.0 存在**；须量 `moss-sfx` / `metal-moss-sfx`。ACE-Music 须量 `ace-music`（连字符）。`defer_load` 1 命中属旧词。**这与「量 dylib 别量 launcher」同族：量对了文件，选错了词。**
+- **★ K667 feature 号是最短判据**：dylib 里 `xxx/N` 形态共 **57 个**，H3 侧只有 **2 个**（`minimax-h3-parts/1`、`minimax-h3-keyframes-with-references/1`）。上游 `2d1b8b16` 新增 5 个 H3 feature 号（`minimax-h3-pins/1`、`minimax-h3-pixel-upscale/1`、`minimax-h3-second-pass/1`、`minimax-h3-control-beside-conditions/1`、`minimax-h3-several-controls/1`）本机 **全 0**。⇒ 每次升级后 `grep -oE '\b[a-z0-9]+(-[a-z0-9]+)*/[0-9]\b'` 一次并 diff 即可。
