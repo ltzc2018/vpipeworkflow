@@ -5398,3 +5398,49 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **★★★ P149 升级**：从「tile 级降级重试」扩成 **「encode + decode 两条路的 `ALLOC_FAILED` 才重试 + 起点取 resolver 输出 + 1024 输入首重试 128」** 三判据（K653/K654）。
 - **★★★ P178**：保留 K648 的「模型级预取预算 = 宿主/2」行，再加 K656 的「scratch 精确尺寸池」行（三者不共享计数器）。
 - **优先级**：**P44 → P178 → P149(升级) → P43 → P183 → P184 → P177/P179 → P182**。
+
+## 第 83 轮（2026-12-17 01:00 · 01:00 主槽 · state 82 ⇒ R83）
+
+> 本轮**上游第 8 槽首次出现大幅推进**：`main` HEAD 由 `e4c67b68`（12-11）前进到 **`2d1b8b16`（2026-12-15T11:47Z，127 文件）**，release 仍 `v0.1.130`（tag `395c86f5`，12-10）⇒ **落后 3 个提交**（`4dcea1d6` / `e4c67b68` / `2d1b8b16`）。本机 App 仍 build 130、`--version` = `0.1 (395c86f*0)`。
+> **口径**：`updated_at` 不可用于判活（K301）；本轮用 `pushed_at 2026-12-16T09:20:13Z` + `commits[0].sha`。⚠️ GitHub 匿名 API **余量 1/60**（`rate_limit.core.remaining = 1`），本轮后续调用全部改走 `contents?ref=` 与已落盘文件。
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 与本机实测是否冲突 |
+|---|---|---|---|---|
+| **K658** | ★★★ **`2d1b8b16` 是「第 8 槽」的四主题大提交**：（a）`generate-audio` 增两家族——**ACE-Music V1 Flash**（loop 的 Qwen3.5-2B 写 plan/score 再写音乐，DiT 分窗渲染边渲边出，自带 decoder）+ **MOSS-SoundEffect v2.0**（flow-matching DiT + DAC 自编码器 + Qwen3-1.7B 文本编码器）；（b）`esrgan-upscale` 新 stage；（c）**H3 的 control clip 从「独占」改为「与其它条件并置」**，并新增 `pin_latents`/`soundtrack_latent` 两个条件；（d）**AnyFlow 2.0 把两个 H3 视频 DiT 蒸到 4 步**。另有三条修复（wired pool 上限塌陷不可恢复、只要 hidden states 却算全词表 logits **269 MB / 512 行**、声音超 `max_seconds` 被整段丢弃改为裁切） | `commits/2d1b8b16` 说明全文；`compare/e4c67b68...main` files[] 127 项 | 2026-12-15 | ★★★ **冲突（本机）**：dylib 实测 `ace-music` / `esrgan` / `AnyFlow` / `pin_latents` / `soundtrack_latent` / `control_latents` / `dwd_output` **全部 0 命中**（`defer_load` 仅 1 已是旧词）⇒ build 130 一件不含 |
+| **K659** | ★★★ **pin 的「放开」是行级物理裁切，不是加掩码**。`minimax-h3-denoise.h` 新结构 `LayoutChange{int step; const PackedLayout* layout; std::vector<RowRun> drop;}` 与 `std::size_t drop_rows(void* rows, row_bytes, n_rows, drop)`（把行**就地搬移**、返回剩余行数）；`plan_pin_releases()` 为每个「有 pin 到期的步」预打包一个 layout。注释原文：*「the rows are cut out of the sequence, not merely given another timestep, so the steps after are exactly the request without them」* ⇒ **放开后前向开销与「从未接过 pin」等价** | `minimax-h3-denoise.h` @ `2d1b8b16`（+57/−1）；`docs/MINIMAX-H3.md` L1589–1600 | 2026-12-15 | ★★ **本机无此机制**：本机 dylib `plan_pin_releases` / `lay_beside_conditions` / `drop_rows` 全 0。⇒ 本机现有任何「条件」都只能**全程常驻序列** |
+| **K660** | ★★★ **control 并置条件行时：条件行拿到 control 行，但前向对它们「不加 hint」**。`lay_beside_conditions(clip, cols, lt, runs, out, err)` 按 `ConditionRun{rows, frame}` 把每段条件行映射到它**固定住的那个潜帧**的 control 行（首帧→帧 0、末帧→末帧、guide 的潜帧→其像素帧对应的潜帧，`latent_of_pixel_frame()`：1→k 覆盖 `1+4+4+4+4` 一 chunk）；**参考图的段取零**（「its own size and clock」）。原因写在 `attach_control`：*「a pinned latent stays as given; these rows only steer the control blocks' attention」*——给条件行加 hint 会**让重画的尾巴松掉 ~0.5 dB**（实测，见下） | `minimax-h3-control-rows.h` @ `2d1b8b16`（+33）；H3 文档 L3894–3930 | 2026-12-15 | ★★★ **冲突（语义层）**：本机 build 130 连 `controlnet` 都是 0 命中 ⇒ 「并置」与「多 control」两级都不存在。第 7 类静默失效位新增形态：**接了 control 但条件行 hint 为零**（不是 bug，是设计） |
+| **K661** | ★★★ **AnyFlow 2.0 的 `num_horizon_basis = 128` 是 128 个「梯形(tent)基」的混合系数，不是 128 个 head**。`basis_weights(t, r, basis, shift)`：① H3 的时间是 `1 - sigma(raw)`，基落在 `1 - raw`；② `raw(mt) = (1-mt)/(1 + (shift-1)*mt)` ⇒ **`video_shift` / `audio_shift` 直接弯折基的时间轴**（同一 (t,r) 在 shift 12 与 shift 3 下非零区间不同）；③ 每步的权重是「线性斜坡 × d(time)/du」在区间上的**精确加权均值**（beta 小走级数，否则 `(β+(1-β)ln(1-β))/β²`）；④ **恒 ∑w = 1**；⑤ 头本身是一个 `proj_out.basis_proj` 矩阵 **(basis*VPE, H)** 的 LoRA（`lora_A.real` / `lora_B.real`，peft 的 `ema.base_model.model.` 前缀） | `metal-minimax-h3-transformer.cc` L7954–8010；`tests/unit-tests/minimax-h3-anyflow2.cc`（新增 819 行） | 2026-12-15 | ★★ **判据修正**：此前把「basis 数」当件身份维度会直接错——头是**一个矩阵**，basis 只是它的行分块数。本机 0 命中，无冲突 |
+| **K662** | ★★ **AnyFlow 2.0 的 4 步网格：T2VA 复用 pi-H3 1.5 的网格，Ref2VA 只差一个分母**。`get_raw_timesteps`：`t_i = 1 - i/((N-1)+f)`（float64 算、float32 存），T2VA `f = 0.5` ⇒ `1 - i/3.5`，Ref2VA `f = 0.6` ⇒ `1 - i/3.6`；末尾补 `0`。**单测显式断言 `pi_flow_raw_grid(4,"1.5") == AnyFlow2-T2VA 的 sigmas`**（逐元素相等）⇒ **不是新网格**。另：磁盘上的 `inference.yml` 是契约来源（`subfolder: transformer_ref` 决定 ref2va），只有文件名没有 yml 时靠**文件名**判，二者都没有直接拒（`neither H3-T2VA nor H3-Ref2VA`） | 同上单测 `its_contract_is_the_release_ymls`；`anyflow2_contract_of` | 2026-12-15 | ★ **与本机 P145 链路相关**：pi-H3 1.5 的 `pi-h3` 字符串本机 25 命中 ⇒ 网格函数已在二进制，但 AnyFlow 的 curvature head 路径不在 |
+| **K663** | ★★ **ESRGAN 的四条硬约束（新 stage `esrgan-upscale`）**：① **NN 布局判别**——上采样器是 pixel-shuffle（输出通道 = 4×特征宽的上卷积）的**直接按名拒绝**，因为它是另一个网络；② `i8_gemm` 的 stride-1 3×3 需 **out%16==0 / in%4==0 / h,w%8==0** 三者同时成立，否则留在 f16 路径（首个 3ch 输入、末个 3ch 输出、所有最近邻上采样**永远**走 gather）；③ **HW conv 需 in/out 通道都是 32 的倍数**；④ `VPIPE_ESRGAN_NO_HWCONV` **同时**关掉 HW conv 与 int8 op。许可 **CC-BY-NC-SA-4.0**（非商用+同许可），权重 34 MB f16，磁盘 67 MB。`sage_attn` / `sage_pv8` **接受但忽略**（RRDB 无注意力，没有 QK/P×V 可量化） | `docs/ESRGAN.md`（新增 92 行） | 2026-12-15 | ★★ **形态复用**：与 K-r50「按族的位宽栅栏」同族——**同一 stage 里三条不同判据各自钉死一组通道约束**，任一条不满足就静默降级到更慢路径（不报错） |
+| **K664** | ★★ **DWD UltraFrame 的 `dwd_output` 与 `defer_load` 三态**：`auto` = draft 走 latent、其它 clip 走 features；`pixels` = 用适配器自己的 pixel head 出帧。`defer_load`（`relayvsr-upscale` / `kandinsky-image-sr`）**在首帧才读权重**、在条件阶段记账 ⇒ 不与文本编码器或 denoise 同时驻留，流末归还。实测（M5 Max 64 GB，1280×704×39）：latent 路线 16 s / sharpness 231 / residual 88；RelayVSR 4x 38 s / 75 / 34；4x-UltraSharp 50 s / 62 / 30；**但 VAE 解 draft 再 UltraSharp = 50 s / 379 / 91**（最锐最不稳）。1440×2560×124 时 ring：**u8 帧 27.6 GB vs f32 帧 44.6 GB** | H3 文档 L3502–3550；`dwd-ultraframe-pixel-upscale-to-video.vpipeline`（新增 330 行） | 2026-12-15 | ★★ **本机 24 GB 硬约束**：44.6 GB 峰值在本机必 OOM，`u8` 不是优化而是**能否跑的分界**。本机 `defer_load` 1 命中但属旧词，`dwd_output` 0 |
+| **K665** | ★★ **`second pass` 的判据是 `init_audio_latent` 是否接线，不是「是不是第二次 generate-video」**。接线 ⇒ 音轨按新网格首个 sigma 重新加噪、与画面一起再去噪、写出；关键帧（按第二遍尺寸重新编码）、pin、参考**全部保留** ⇒ 这是 **second pass**。**不接线** ⇒ 是 Open-H3-Regenerate-2K 那条：**编码的静音被held、无关键帧、无音轨**。接了但为空（draft 失败/空张量）⇒ **不出片**。系列里按数量配对（跳过某段音轨会让后面每段都错位）。**guide 与 control 属于第一遍** | H3 文档 L3551–3590（`minimax-h3-second-pass/1`） | 2026-12-15 | ★★★ **判据级**：这是「同一 stage 名、两种语义」的第 N 例，**只能看端口接线**判，不能看 stage 类型或 step 数。与 `feedback_local-source-over-metadata` 同向 |
+| **K666** | ★ **快照（2026-12-17 01:00）**：vpipe `pushed_at 2026-12-16T09:20:13Z` / HEAD **`2d1b8b16`** / release **`v0.1.130`**（12-10T09:35Z）/ open PR **0** / open issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，**`updated_at` 逐条与第 64 轮完全一致**——#59 仍 `2026-11-16T09:12:21Z`）/ star **303**（R80/R82 是 300）。ModelScope `lightx2v/Minimax-h3-Turbo` **31 项 / 26 safetensors，与 `ms-20261216-0300.json` 全量 (Name,Size) diff 为空** | GitHub API + ModelScope repo/files；`report/snapshots/ms-20261217-0100.json` | 2026-12-17 01:00 | ★ 第 14 日 issue 侧零动作、第 8 槽后才首现代码推进 |
+
+### 本轮印证 / 冲突
+
+- **★★★ 印证（K659/K665 ← `feedback_local-source-over-metadata`）**：pin / second-pass / control 并置三项**全部只能靠读头文件与端口接线判定**，文档正文（尤其中文版）在 pin 上是**滞后半天才补**的（zh-cn 比 en 少 46 行整体、控制并置段中文版本轮**尚未收录**）。⇒ 「本机 `--help` 或文档有这个词」不代表能力存在。
+- **★★★ 冲突（K658 ↔ 看板 P168）**：P168 的判据是「release > v0.1.130 且含 `e4c67b68`」。本轮 `main` 已到 `2d1b8b16` 而 release **仍未动**（第 5 个 release 静默日）⇒ **P168 继续守，且落后量由 2 个提交增至 3 个**。
+- **★★ 冲突（K661/K662 ↔ 旧「basis = head 数」印象）**：`num_horizon_basis: 128` 极易被读成 128 个输出头；实际是**一个 (128×VPE, H) 的矩阵**分 128 个梯形基。⇒ 记入 `project_capability-three-axes` 的「参数声明」维度：**声明里的数字可能是分块数而非件数**。
+- **★ 口径冲突（本机 string 命中的假阳性）**：`defer_load` 本机 1 命中，但它属于旧路径；`MOSS` 本机 **93** 命中（MOSS-TTS / MOSS-Image 早有），**不能据此判 MOSS-SoundEffect v2.0 存在**——必须量 `moss-sfx` / `metal-moss-sfx` 这类**族名**。
+
+### 本轮实验
+
+**无生成实验，仅只读核对。** ① `strings -a libvpipe.0.dylib` 两轮（本轮 18 个新词 + 全量 feature 号枚举）；② `--version` 复核；③ ModelScope 快照落盘并与 12-16 03:00 基线做全量 diff；④ 下载并 diff `docs/MINIMAX-H3.md`（+188/−3）、`MINIMAX-H3-zh-cn.md`（+46）、`minimax-h3-denoise.h`（+57/−1）、`minimax-h3-control-rows.h`（+33）、`minimax-h3-anyflow2.cc`（新增 819 行）、`docs/ESRGAN.md`（新增）。**0 下载权重 / 0 加载模型 / 0 帧解码 / 权重目录 0 写入**，耗时约 8 min。
+
+**为什么不跑生成实验**：本轮全部新能力（pin / soundtrack / control 并置 / AnyFlow / ESRGAN / ACE-Music / MOSS-SFX）在 build 130 的 dylib 上**零命中**，本机**没有任何可复现路径**；P44 的 LoRA 绑定实验需 665 MB 下载 + 20 min，且当前 GitHub API 余量仅 1 次（下载走 HF/MS 不受此限，但仍会把 sync 挤过 60 min 红线）。磁盘 29 GiB 余量本身过线，让位的理由是**能力不在本机**，不是磁盘。
+
+### 本轮踩的坑
+
+1. **★★ 坑①（新）GitHub 匿名 API 本轮几乎耗尽**：开工时 `rate_limit.core.remaining` 已只剩 **1/60**（`used 59`，reset 之后才恢复）。**修法**：一旦发现余量 < 10，立刻全部改用 `contents/<path>?ref=<sha>`（**此端点单独计费但在 contents 配额内，实际可用**）+ 已落盘的 `tree?recursive=1`（一次拉全仓 2137 条，之后 `anyflow`/`esrgan` 等要在树里 grep 而非再调 API）。**教训**：`compare` 一次调用会消耗 1 次且返回巨大 payload，应优先 `commits/<sha>` 单读（files[] 已足够）。
+2. **★★ 坑②（新）`docs/MINIMAX-H3.md` 里根本没有 AnyFlow 一节**：凭提交说明去文档里 `grep -i anyflow` 得到 **0 行**，一度误判「上游只是代码没写文档」。实际是 **AnyFlow 2.0 只在代码 + 单测里**（新增 `tests/unit-tests/minimax-h3-anyflow2.cc` 819 行），文档只在 pi-H3 那一节顺带提「four steps」。⇒ **大提交可能只覆盖文档的一部分主题**，`files[]` 才是完整清单（127 项里 `docs/` 只占 6 项）。
+3. **★★ 坑③（方法，第 2 次命中）中文文档滞后于英文**：`MINIMAX-H3-zh-cn.md` 本轮 +46 行只补了 pin 一节，**「control 并置」「像素放大」「second pass」三节中文版完全没有**。⇒ 判「上游有没有写某能力」**必须用英文版**，中文版只能作辅助；这也解释了历史轮次里「中文文档里没写」的误判。
+4. **★ 坑④（流程）上一轮 R82 的编号仍错位**：`state = {"round": 82}`、看板上最后一条是「第 83 轮 · 2026-12-13 22:22（执行器编号 R82）」。⇒ 按 `feedback_round-state-authority`，**本轮 R = state + 1 = 83**，sync/release 的编号也用 **83**（与本轮指令一致，这次不再有偏差）。
+
+### 下一步（R83 之后）
+
+- **★★★ P168**：release 仍 `v0.1.130`，`main` 已到 `2d1b8b16` ⇒ **落后 3 个提交**。判据不变（`releases` 出现 >v0.1.130 且含 `2d1b8b16`）。
+- **★★★ P191（新）**：`2d1b8b16` 的四主题是**四份独立验证清单**——① pin 的行级放开（`drop_rows` 后前向等价性）② control 并置时条件行 hint 必须为零 ③ AnyFlow 的 `basis_weights` 与参考实现对账（单测已给 8 组参考值，可直接移植）④ `u8` 帧栈对 1440×2560×124 峰值的分界。**等 release 出来后逐条验，现在只登记**。
+- **★★ P192（新）**：`MOSS` 本机 93 命中是**撞名**（MOSS-TTS/Image），判据须改成量 `moss-sfx` / `metal-moss-sfx`；同理 ACE-Music 须量 `ace-music`（连字符）而非 `ACE Music`。
+- **★★ P44**：仍排第一优先的可跑实验（665 MB / 20 min），但它只在「本轮无更好可跑项」时才跑。下轮若 release 出了 build 131，优先做**升级 + K659/K660 实跑**而不是 P44。

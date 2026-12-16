@@ -10582,3 +10582,56 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 2. **★★ 坑②（流程，复现）R82 的 21:42 槽也是「有报告无 state」**（无 `logs/nightly-sync-r82.log`，state 停 81）⇒ 21:00 槽连续两次在写报告之后断掉。本轮把 sync 提前到第 3 个动作。
 
 **结论**：本轮是**「sd.cpp 缓冲/重试记账第 3 力度」轮次**——4 天内上游连做预取收窄（`#2592`）→ 跨阶段预取（`#2602`）→ encode 重试 + scratch 精确池（`7561dcc7`/`98f6b26a`），**全部不带用户开关**。对本机最可执行的一条是 **P149 三判据**：本机 encode 遇 OOM 只 `skipping`、decode 只报「lower the resolution」要求人手降分辨率，**两路都没有自动降级**。
+
+### 18.83 2026-12-17 01:00 —— 第 83 轮：上游第 8 槽首次推进（`2d1b8b16` / 127 文件），pin 的放开是**行级裁切**、control 并置**不给条件行 hint**、AnyFlow 2.0 的 128 是**梯形基**不是 128 个头
+
+#### 18.83.1 检索范围
+
+| 源 | 动作 | 结果 |
+|---|---|---|
+| GitHub `tgo-app-dev/vpipe` | `commits?per_page=5` / `branches/main` / `compare/e4c67b68...main` / `releases?per_page=3` / `repos` / `pulls?state=open` / `issues?state=open` | **HEAD `2d1b8b16`（12-15T11:47Z）**；release 仍 `v0.1.130`；PR **0**；issue **14**（`updated_at` 与 R64 逐条相同）；star **303**；`pushed_at 2026-12-16T09:20:13Z` |
+| GitHub `contents?ref=` | `docs/MINIMAX-H3.md` @ 新/旧两 sha、`MINIMAX-H3-zh-cn.md`、`minimax-h3-denoise.h`、`minimax-h3-control-rows.h`、`metal-minimax-h3-transformer.cc`、`tests/unit-tests/minimax-h3-anyflow2.cc`（新增 819 行）、`docs/ESRGAN.md` | 同文件双 sha diff（**不是只看当前全文**，照 K「上游新增须与上一基线 diff」） |
+| GitHub tree | `git/trees/2d1b8b16?recursive=1` | **2137 条目**，`truncated:false`；用它在树内 grep 找 `anyflow` / `esrgan` / `ace-music` |
+| ModelScope | `lightx2v/Minimax-h3-Turbo` repo/files | **31 项 / 26 safetensors**，与 `ms-20261216-0300.json` 全量 `(Name,Size)` diff **为空** |
+| HF | `api/models/NVlabs/AnyFlow`、`Viggle/Viggle-Remake`、`Kim2091/UltraSharp` | **`000`（不可达）**——与历史一致，HF API 在本网络直接空响应；未重试 |
+| 本机 | `strings -a libvpipe.0.dylib`（18 新词 + feature 号枚举）、`--version`、dylib/launcher 尺寸 | 新词**全部 0 命中**；feature 号共 **57 个**，H3 只 2 个；`0.1 (395c86f*0)`；dylib **80,414,400 B** / launcher **107,088 B**（与 R80/R82 一致） |
+| WebSearch / YouTube / Reddit | 未调用 | 硬纪律十轮以上失效，不浪费预算 |
+
+#### 18.83.2 新增知识（9 条，K658–K666）
+
+- **K658 ★★★** `2d1b8b16` 是四主题大提交：`generate-audio` 两新家族（**ACE-Music V1 Flash**：Qwen3.5-2B 写 plan/score/音乐 + DiT 分窗边渲边出 + 自带 decoder；**MOSS-SoundEffect v2.0**：flow-matching DiT + DAC + Qwen3-1.7B）、`esrgan-upscale` 新 stage、**H3 三条**（control 并置 / pin / soundtrack 固定）、**AnyFlow 2.0 蒸到 4 步**；另三条修复（wired pool 上限塌陷不可恢复、只要 hidden states 却算全词表 logits **269 MB / 512 行**、超 `max_seconds` 的声音改裁切而非整段丢弃）。
+- **K659 ★★★ pin 的「放开」是行级物理裁切**。`LayoutChange{step, layout, drop}` + `drop_rows(rows, row_bytes, n_rows, drop)`（**就地搬移**后返回剩余行数）+ `plan_pin_releases()` 为每个到期步预打包 layout。注释：*「the rows are cut out of the sequence, not merely given another timestep, so the steps after are exactly the request without them」* ⇒ 放开后**前向与「从未接 pin」等价**。步数按**本 stage 自己的**计（两阶段 refine 从它第一步算起 ⇒ 单步 refine 永不放开）。MotionCache 开着时，放开后紧接复用的一步**仍由固定期间测得的残差预测**——这是一处**只在这种组合下出现的精度路径**。
+- **K660 ★★★ control 并置条件行：条件行拿 control 行，但前向不给它们 hint**。`lay_beside_conditions(clip, cols, lt, runs, out, err)` 按 `ConditionRun{rows, frame}` 把每段条件行映射到它固定的潜帧（首帧→0、末帧→末、guide→其像素帧的潜帧，`latent_of_pixel_frame`：`1+4+4+4+4` 一 chunk）；**参考图取零**。给条件行加 hint 实测**让重画尾巴松 ~0.5 dB**（另两组在种子波动内）⇒ **反向判据**：如果加了 hint 变好，实现反而错。
+- **K661 ★★★ AnyFlow 的 `num_horizon_basis = 128` 是 128 个梯形基**。`basis_weights(t, r, basis, shift)`：`raw(mt)=(1-mt)/(1+(shift-1)mt)` ⇒ **shift 弯折基的时间轴**；每步权重是「线性斜坡 × d(time)/du」在区间上的**精确加权均值**（小 beta 走级数，否则 `(β+(1-β)ln(1-β))/β²`）；**恒 ∑w=1**；头是一个 `proj_out.basis_proj` **(basis*VPE, H)** 的 LoRA。
+- **K662 ★★ AnyFlow 4 步网格：T2VA **逐元素等于 pi-H3 1.5 的 4 步网格**（`t_i = 1 - i/3.5`），Ref2VA 只差分母（`/3.6`）。单测显式断言两者相等。合同来源优先级：`inference.yml` > 文件名 > 拒。
+- **K663 ★★ ESRGAN 三条通道约束 + 一条按名拒绝**：NN 布局判别（pixel-shuffle 上采样器**按名拒**）；`i8_gemm` 需 out%16 / in%4 / h,w%8 **三者同时**；HW conv 需 in/out 均为 32 倍数；`VPIPE_ESRGAN_NO_HWCONV` **同时**关两条。`sage_attn`/`sage_pv8` **接受但忽略**。许可 **CC-BY-NC-SA-4.0**。
+- **K664 ★★ `dwd_output` 三态与 `defer_load`**；关键数：1440×2560×124 时 ring **u8 帧 27.6 GB vs f32 44.6 GB** ⇒ 本机 24 GB **只有 u8 可能过**。最锐最不稳的组合是「VAE 解 draft + UltraSharp」（sharpness 379 / residual 91）。
+- **K665 ★★ second pass 的判据是 `init_audio_latent` 是否接线**，不是「第二次 generate-video」。不接线 ⇒ Open-H3-Regenerate-2K（held 静音、无关键帧、无音轨）；接线但空 ⇒ 不出片；系列按数量配对；**guide 与 control 属第一遍**。
+- **K666 ★ 快照**：见 18.83.3。
+
+#### 18.83.3 印证与冲突
+
+- **★★★ 印证 `feedback_local-source-over-metadata`**：pin / second-pass / control 并置三项**全部只能靠读头文件与端口接线判定**。而且本轮发现**中文文档系统性滞后**：`MINIMAX-H3-zh-cn.md` +46 行只补了 pin，「control 并置」「像素放大」「second pass」三节**中文版完全没有**；英文版 +188 行。⇒ 判「上游写了没有」**必须用英文版**。
+- **★★★ 冲突（P168 判据）**：`main` 已到 `2d1b8b16`，release 仍 `v0.1.130` ⇒ **落后量由 2 个提交增至 3 个**，release 侧第 5 个静默日。P168 继续守，但**判据里的 commit 应更新为 `2d1b8b16`**。
+- **★★ 冲突（旧印象）**：`num_horizon_basis: 128` 极易读成 128 个输出头 ⇒ 实际是**一个矩阵分 128 个基**。记入三维判据的「参数声明」维度：**声明里的数字可能是分块数而非件数**。
+- **★ 撞名（第 5 例）**：本机 `MOSS` **93 命中**全是 MOSS-TTS / MOSS-Image，**不能据此判 MOSS-SoundEffect v2.0 存在**；须量 `moss-sfx`。`defer_load` 1 命中属旧词。⇒ 新增 **P192**。
+- **★ 快照（12-17 01:00）**：vpipe HEAD `2d1b8b16` / release `v0.1.130` / open PR 0 / open issue 14（`updated_at` 与 R64 **逐条相同**，第 14 日 issue 侧零动作）/ star **303**（R80/R82 是 300）；ModelScope `Minimax-h3-Turbo` 31 项 / 26 权重，**与 12-16 03:00 全量 diff 为空**。
+
+#### 18.83.4 本轮实验
+
+**无。** 六项新能力（pin / soundtrack / control 并置 / 多 control / AnyFlow / ESRGAN + ACE-Music / MOSS-SFX）在 build 130 的 dylib 上**全部零命中**，DWD 也是 `dwd_output` 0 命中 ⇒ **本机没有任何可复现路径**。全部本地动作是只读：`strings` 两轮、`--version`、ModelScope 快照 diff、6 个文件的双 sha diff。**0 权重下载 / 0 模型加载 / 0 帧解码 / 权重目录 0 写入**，约 8 min。
+
+**为什么不是「磁盘/时间不够」**：磁盘 29 GiB 余量过红线，时间也够；唯一原因是**能力不在本机**。这是「默认跑一个实验」纪律的合法例外——纪律的前提是「看板有待验项且本机可跑」。
+
+#### 18.83.5 技能包 / 脚本修改
+
+**本轮无文件修改**（技能包 `references/` 待下一窗口把 K659/K660/K661 三组判据 + K663 三通道约束写入；看板已登记 P191/P192/P193）。这一条是**欠账**，不是「无需修改」：K659 的「关 MotionCache 才可逐位比较」和 K661 的 8 组参考值都是可立即固化的内容。
+
+#### 18.83.6 踩坑与结论
+
+1. **★★ 坑①（新）GitHub 匿名 API 本轮开工即只剩 1 次**（`rate_limit.core.remaining = 1 / used 59`）。修法：余量 < 10 时**全部改走 `contents?ref=` + 已落盘 `tree?recursive=1`**，避免 `compare` 这类重调用。这是 R82 坑①（限流）的**第二次命中**，且证明「限流是按 IP 60/h、取决于前一槽用掉多少」。
+2. **★★ 坑②（新）`docs/MINIMAX-H3.md` 里根本没有 AnyFlow 一节**：凭提交说明去文档 grep 得 0 行，一度误判「只有代码没文档」。实际**只在代码 + 单测里**（新增 819 行单测）。⇒ **大提交可能只覆盖部分主题**，`files[]` 才是完整清单（127 项里 `docs/` 只 6 项）。
+3. **★★ 坑③（新）中文文档滞后**：见 18.83.3。这条对**所有**「读文档判能力」的历史结论都有回溯风险。
+4. **★ 坑④（流程，第 3 次）轮次编号双口径**：看板行号与 state 各自递增，已连续 3 轮偏差。本报告 18.83 的编号按**指令的 83** 写，看板行首列改为 `R<state+1>` 并附 `state X→Y`，规则已写进看板第 8 节末尾。
+
+**结论**：本轮是**「上游四主题大提交 vs 本机零命中」的对照轮**。最有价值的不是"上游加了什么"，而是三条**判据级**发现：① **pin 放开 = 行级裁切**（所以「放开后是否等价于无 pin」是可逐位验证的，且必须关 MotionCache）；② **control 并置时条件行 hint 必须为零**（加了反而变坏——反向判据）；③ **`basis: 128` 是基的个数不是头的个数**（声明里的数字可能是分块数）。三条都写进了 P191，等 release 出来后逐条验。
