@@ -263,3 +263,47 @@ P18 的判决从「本机单点观察」升级为「**家族级共识**」。
 - **h3.c 对比的采样口径**：6 DiT 步、bf16 无量化、同 prompt 同 seed、h3.c 全 50 块无步复用。VPIPE 在 M5 上开 `i8_gemm`、M4 Pro 上开 `ane_ffn+ane_qkv`。**这对本实验室的意义**：官方性能口径用的是 6 步（Turbo LoRA 档），本机 P13b/P28 的 8 步 Ref2VA 静态夹具口径与其不同族，不可直接互比。
 - **7703614（2026-08-19）考古**：README 上最初一版 h3.c 对比表（M4 Pro 21m50s / Air 12m15s）为**旧口径**；当前 d347808 的表（17m43s / 13m7s / **新增 M5 Pro 24GB 行 5m29s vs 7m11s**）是最新实测。**引用 h3.c 数字必须写 commit/日期**——该表历史上至少刷新过一次。
 - 采样器/调度器机制本身无新增变化（第 20 轮第 8 节仍为最新判决）。
+
+---
+
+## 10. Pika H3 Flex 采样契约的**本机实跑确认**（2026-12-18 第 85 轮，P194 实验；本机 build 130 / `395c86f5`）
+
+> 来源：`~/AI-Models/vpipe-workspace/out/r85/p194-{a,b,c,d}.mp4` 四臂实跑 + `report/snapshots/r85-p194-verdict.json`。**这不再是读文档推断，是本机实测。**
+
+**四臂设置**（512×288×39 帧 / 6 步 / seed 42 / `i8_gemm:true` / base `local/MiniMax-H3-FL2VA-8bit` / adapter `Pika-Labs/Pika-H3-Flex/fl2va/adapter.safetensors` 2,767,274,120 B）：
+
+| 臂 | 开关 | sha256 前 8 | 字节 | 耗时 | 日志关键行 |
+|---|---|---|---|---|---|
+| A | 默认（contract 生效） | `da2be5ef` | 439,802 | 43.2 s | `h3-denoise: 6 steps RE-NOISED (x0 at each sigma, then fresh noise to the next)` |
+| B | `VPIPE_H3_RENOISE=0` | `9afcf107` | 439,722 | 39.4 s | **无** `h3-denoise:` 行（走 Euler，不走 re-noise） |
+| C | `--stage-cfg minimax-h3-model-config::lora_scale=0.0` | `607f2812` | **437,593** | ~40 s | contract 被**读取**但**不接管**（无 `runs 6 steps … steps: 6 is not used`） |
+| D | 完全不挂 `lora` | `63a86334` | **437,593** | ~40 s | 同上，无 contract 行 |
+
+**三条硬结论（全部实测）**：
+1. **contract 生效的证据是那一行 `runs 6 steps on its own grid … (`steps: 6` is not used while it is live)`** —— 有了它，pipeline 里写 `steps: 6` / `steps: 99` 都一样，**被忽略**。
+2. **`VPIPE_H3_RENOISE` 是真开关**：A vs B 六帧 `meanAbsDiff = 38.5–47.4 / 255`（不是噪声级差异，是**换轨迹**）。B 比 A 快 3.8 s（−9%）—— re-noise 每步多一次「降噪到 x0 再重新加噪」的换算。
+3. ★★★ **`lora_scale=0` 与「不挂 adapter」逐位相同**：C vs D 六帧 `max = 0`（全部 0 差异），且两文件**字节数完全相同 437,593**。⇒ **强度 0 = 层完全失效，不是「近似等于 base」**。这与 R84 从单测读到的 `sampling_contract()==nullptr` 一致，本轮给出**像素级 + 文件级双证**。
+
+**本机装配实测（build 130 日志逐字）**：
+- `runtime LoRA '…/fl2va/adapter.safetensors' -- 208 modules at scale 1, rank <= 384 (diffusers decomposition, qkv fused HERE for this DiT's flat grouping, 52 of 52 banded; matrix-core band tiles ready)`
+- `baked AdaLN for 6 steps (11 rows) -- 51 projections (13216 MB of weights) replaced by 101 MB of tables`（**AdaLN 烘焙把 13 GB 权重压成 101 MB 表**，这是 24 GB 机器能跑的前提）
+- `MiniMax-H3 footprint 21 GB (others 34 GB, less 12 GB the AdaLN bake retires) + 8 GB headroom -> STREAM blocks`
+- `adapter factors stream with their blocks -- 1268 MB spilled (200 projections), 25 MB held for the streamed block`
+
+**两条操作坑（本轮踩到）**：
+1. **`lora` 键解析的是 registry 名（`Pika-Labs/Pika-H3-Flex-fl2va`），不是磁盘路径**。磁盘实际布局是 `Pika-Labs/Pika-H3-Flex/{fl2va,ref2va}/adapter.safetensors`，**用 registry 名要么先 `prepare-` 落地，要么直接给绝对路径**。给绝对路径（本轮做法）可用。
+2. **pipeline 的相对路径 `hf_dir` 按工作目录解析**。在 `~/AI-Models/vpipe-workspace` 下跑正确；在 lab 目录下跑会得 `cannot open local/MiniMax-H3-FL2VA-8bit/transformer; inert` + `tokenizer.json file not readable`，**且退出码仍是 0**（静默失败，只有日志 ERROR）。⇒ **凡 CLI 跑 pipeline 必须 `cd ~/AI-Models/vpipe-workspace` 并检查日志里有没有 `inert`**。
+
+### Pika 契约三态的**第 1 态**补测（2026-12-18 第 85 轮，判据④）
+
+把 `adapter.safetensors` 复制到无 `manifest.json` 的目录（`/tmp/r85/nomanifest/`）后跑同一条 pipeline、**把 `steps` 设为 8**：
+
+| 观察 | 结果 |
+|---|---|
+| `states a sampling contract` 日志行 | **0 条** |
+| `h3-denoise: … RE-NOISED` 日志行 | **0 条** |
+| `steps: 8` 是否生效 | **生效** —— `baked AdaLN for 8 steps (15 rows)`，`138 MB` 表（6 步时是 `11 rows` / `101 MB`） |
+| 退出码 / 报错 | `0` / 无 |
+
+⇒ **三态全部实测闭环**：① 无 manifest → **静默走模型默认网格，`steps` 重新生效，不报错**；② 有且合法 → 接管网格，`steps` 被忽略；③ 有但不可跑 → 硬拒并点名。
+**副产物（AdaLN 烘焙的行数公式）**：`rows = 2 × steps − 1`（6 步 → 11 行 / 101 MB；8 步 → 15 行 / 138 MB）。**这个公式可直接用来反查「实际跑了几步」**——日志里若 `steps: 6` 但行数是 15，说明真跑了 8 步。

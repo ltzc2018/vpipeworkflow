@@ -1539,3 +1539,33 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
   - 几步 LoRA 强度 1 配关键帧或 pin 时，第二遍会留 **32 像素一格（一 token）的网格**；lightx2v 的 4 步 FL2VA 件从 0.64 起、0.6 实测干净（单次单种子，未证明）。
 - **★★ K666 撞名判据（第 5 例）**：本机 dylib `MOSS` **93 命中**全是 MOSS-TTS / MOSS-Image（老族）⇒ **不能据此判 MOSS-SoundEffect v2.0 存在**；须量 `moss-sfx` / `metal-moss-sfx`。ACE-Music 须量 `ace-music`（连字符）。`defer_load` 1 命中属旧词。**这与「量 dylib 别量 launcher」同族：量对了文件，选错了词。**
 - **★ K667 feature 号是最短判据**：dylib 里 `xxx/N` 形态共 **57 个**，H3 侧只有 **2 个**（`minimax-h3-parts/1`、`minimax-h3-keyframes-with-references/1`）。上游 `2d1b8b16` 新增 5 个 H3 feature 号（`minimax-h3-pins/1`、`minimax-h3-pixel-upscale/1`、`minimax-h3-second-pass/1`、`minimax-h3-control-beside-conditions/1`、`minimax-h3-several-controls/1`）本机 **全 0**。⇒ 每次升级后 `grep -oE '\b[a-z0-9]+(-[a-z0-9]+)*/[0-9]\b'` 一次并 diff 即可。
+
+---
+
+## TaoMate-H3 的 `taomate_kv` 四态与本机约束（2026-12-18 第 85 轮，build 130 dylib 逐字）
+
+> 来源：`strings -a Contents/Frameworks/libvpipe.0.dylib`（build 130 / `395c86f5`）。**此前知识库只记过 `taomate` 三态（auto/on/off），`taomate_kv` 从未记过。**
+
+**`taomate`（方法开关，三态）**：`auto`（默认，**按张量识别** adapter 是不是 TaoMate 的）/ `on`（不管拼写都按流式跑）/ `off`（当普通 LoRA 跑普通 denoise —— 原文：「which is not what it was trained for」）。
+
+**`taomate_kv`（clean-K/V 缓存落点，四态）**：
+| 值 | 语义 |
+|---|---|
+| `auto`（**默认**） | **落盘**：每提交一个 chunk 一个文件，每块的 K/V **提前一块**读回（两个几百 MB 的槽），`i8_gemm` 开则 8 位否则 bf16 |
+| `bf16` | 指定落盘宽度 = `memory` 里的精确数值 |
+| `int8` | 落盘 8 位（仿射 group=64，读写字节约减半；attention 只看 8 位 K/V） |
+| `memory` | 整块缓存放 RAM（**上游的做法**），无盘流量，但 **832×480 下约 17 GB** —— 24 GB Mac **每次前向都在换页** |
+
+**块级规模（决定性数字）**：`~19 GB @ 864×480` / `~48 GB @ 1376×768`。⇒ **24 GB 机器必须落盘（默认 auto 即对）**，`memory` 在本机是自毁选项。
+
+**方法本身**：base 模型先做**音轨**（audio-only pass 当 teacher），adapter 再以**每 5 秒 4 个 chunk ×（3 步 + 一次 commit）**出视频，每个 chunk 都 attend 前面已提交的干净 chunk 缓存。
+
+**四条硬约束（dylib 逐字）**：
+- **只做 text-to-audio-video**：keyframe / reference 输入**被忽略**（不是报错）；
+- **整 5 秒请求**，`steps` 与两个 shift **不生效**；
+- **两条边都必须是 32 的倍数**（否则拒）；
+- 只在 **480 / 768 / 1088 短边**验证过，其它尺寸「runs, untested」；
+- **`tensor_parallel` 不兼容**（`not with TaoMate's streaming`，clip 级跳过）；
+- **Dial 的 time curve 不兼容**（流式自己分 chunk，不与曲线混；给该行去掉 `time` 或设 `taomate: off`）。
+
+**registry 名**：`TaoLiveAIGC/TaoMate-H3`，`model_type: minimax-h3-lora`，`parent_model_type: minimax-h3-fl2va`，变体串「TaoMate 3-step streaming T2AV (TaoLiveAIGC)」。**本机磁盘无此权重**（`~/AI-Models` 下 0 命中）。
