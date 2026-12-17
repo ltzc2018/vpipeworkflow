@@ -72,3 +72,22 @@
 `model_dir_available` 是注册表 key 查找 + stat，裸 id 永远匹配不上 → 源找不到 → 静默 drain。
 
 **修法**：把 `quant-dit` 的 `src_model` 改成注册名 `Comfy-Org/MiniMax-H3-FL2VA`。
+
+---
+
+## H3 配置校验的全部失败位（2026-12-18，build 130 实测，全部 exit 0）
+
+`minimax-h3-model-config` 与 `scheduler-select` 的非法值**都不中止 pipeline**，只打一条 `[WARN] stage '<id>' invalid config: … skipping initialize/process`，然后**照常出片**。四条实测：
+
+| 违规 | 日志（逐字） |
+|---|---|
+| 表非严格下降 | `audio_sigmas: sigma 5 (0) is not below sigma 4 (0); the list must fall strictly (got "1,0.8,0.5,0.2,0,0,0")` |
+| 末位不是 0 | `audio_sigmas: the last sigma is 0.05; a schedule ends at exactly 0 (a list without it is a partial denoise, not taken)` |
+| 起点 > 1 | `sigmas: the first sigma is 1.2; at most 1 (got "1.2,...")` |
+| 类型不在白名单 | `type must be simple \| karras \| exponential \| boogu_v1 \| normal \| sgm_uniform \| beta \| linear_quadratic (got "cosine")` |
+| 音频/视频点数不等 | `denoise: the audio's 9 sigmas make 8 steps, the video's schedule 6 (the step count, 6): give both as many; skipping`（这条来自 `GenerateVideoStage`，**不产出 mp4**） |
+
+**★ 连带失效（最危险的一条）**：`minimax-h3-model-config` 里**任一个键非法 ⇒ 整个 stage 被丢弃**，即 `video_shift` / `audio_shift` / `condition_timestep` **全部不生效**，静默退回模型默认网格（日志里 `MiniMaxH3ModelConfigStage … shifts 12.0/3.0` 那行消失）。
+**唯一幸存者是 `lora`** —— 它走 transformer loader 的 LOAD-TIME 通路，不依赖该 stage（日志 `states a sampling contract` / `runtime LoRA …` 仍打印）。⇒ **写错一个 sigmas 键，LoRA 还在、shift 没了、片子看起来「正常」。**
+
+**点数规则**：`audio_sigmas` 的**点数 = 视频网格点数 = 步数 + 1**（6 步 → 7 点）。写成 6 点（= 步数）会被判「make 5 steps」而拒。

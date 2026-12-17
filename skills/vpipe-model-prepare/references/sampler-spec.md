@@ -307,3 +307,22 @@ P18 的判决从「本机单点观察」升级为「**家族级共识**」。
 
 ⇒ **三态全部实测闭环**：① 无 manifest → **静默走模型默认网格，`steps` 重新生效，不报错**；② 有且合法 → 接管网格，`steps` 被忽略；③ 有但不可跑 → 硬拒并点名。
 **副产物（AdaLN 烘焙的行数公式）**：`rows = 2 × steps − 1`（6 步 → 11 行 / 101 MB；8 步 → 15 行 / 138 MB）。**这个公式可直接用来反查「实际跑了几步」**——日志里若 `steps: 6` 但行数是 15，说明真跑了 8 步。
+
+---
+
+## 第 4 态：显式 `sigmas` REPLACE 采样契约（2026-12-18，本机 build 130 实测）
+
+优先级链已实测钉死：**`model config 的 sigmas` > `adapter 的 sampling contract` > `generate-video 的 steps`**。
+
+臂 O（`lora=Pika-Labs/Pika-H3-Flex/fl2va/adapter.safetensors` + `minimax-h3-model-config::sigmas="1,0.98,0.94,0.89,0.76,0.12,0"`）：
+
+```
+[WARN] pika-flex-fl2va-v1 on lora slot 0 states a 6-step sampling contract with fresh noise each step;
+       the model config's sigmas REPLACE it (6 steps, stepped by Euler unless the sampler port names
+       another -- `dmd` is its re-noising step)
+[INFO] h3-denoise: 6 steps by Euler, the default, on the video's sigmas as given [...]
+```
+
+⇒ **不只是换网格**：`RE-NOISED` 语义一并被退回 Euler。想让 Pika 契约的 re-noise 生效，**不要写 `sigmas`**。
+
+**反例对照（契约接管时写 audio 表）**：`audio_sigmas` 不替换契约，只换音频侧网格 —— 臂 N 日志 `RE-NOISED …, as pika-flex-fl2va-v1's sampling contract asks, on pika-flex-fl2va-v1's grid, the audio's sigmas as given`。

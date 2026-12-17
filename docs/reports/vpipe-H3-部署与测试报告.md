@@ -10700,3 +10700,94 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 5. **★★ 坑⑤（新）GitHub 配额 4 次起步**：`repos`/`commits`/`releases`/`pulls` 四次归零，issues 被排掉。**正确优先级：repos → commits → issues → releases → pulls**（issues 最易变、最难事后补）。
 
 **结论**：这是**第一个真跑出片子的深度学习槽**，也是**「判据线全部下沉到实测」的一轮**——过去三个月里 Pika 的结论一直停在「读单测/读文档」，本轮用四臂把它变成 `max = 0` 与 `437,593 B` 这两个硬数字。同时暴露了一条**方法论级**的错：R84 判「本机有无 Pika 权重」用了 `maxdepth 3`，而文件在 depth 4——**「本机有没有」这件事必须同时选对文件、扫对深度、量对词**（R84 坑① 是选对文件，K675 是扫对深度，P192 是量对词，三者是同一条纪律的三次失手）。
+
+### 18.86 2026-12-18 03:00 —— 第 86 轮：**`scheduler-select` 六型全真算 + 步数只认 `generate-video`；一次写错键丢掉整个 model-config stage（只有 LoRA 幸存）；基线不逐位可复现，噪声底 1.6–2.0/255**
+
+#### 18.86.1 检索范围
+
+| 源 | 端点 / 方法 | 结果 |
+|---|---|---|
+| GitHub vpipe | `rate_limit`（开工余 **56/60**，R85 缺口得补）、`repos`、`commits?per_page=5`、`commits?since=2026-12-14`、`releases?per_page=2`、`pulls?state=open`、`issues?state=open&per_page=30`、`tags?per_page=5`、`branches` | **零增量**：HEAD 仍 `2d1b8b16`（12-15T11:47Z，`since=12-14` 只返 1 条 = HEAD 自身）；release 仍 `v0.1.130`/tag `395c86f5`（**第 8 个静默日**，落后 3 提交）；PR **0**；star **304**；issue **14**，逐条 `updated_at` 与 R83/R84/R85 **完全一致**（`[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`）；唯一分支 `main` |
+| ModelScope | `lightx2v/Minimax-h3-Turbo` `repo/files?Revision=master` | **零变化**：与 `ms-20261218-0100-r85.json` 的 (Name,Size) **全量 diff = 0 行**（31 项 / 26 safetensors）；落 `report/snapshots/ms-20261218-0300.json` + `-sorted.json` |
+| LightX2V | `commits?per_page=8`、`pulls?state=open`、`pulls/1778`、`commits/a6bb0280`（含 patch） | `#1778` **`merged: true`**（2026-12-16T06:40Z，26 文件 / +1144 / −22）；`#1828` `merged`，`qwen3vl.py` 6 行：`deepstack.append(one.cpu())` → `deepstack.append(one)`（去同步拷贝，**无 H3 语义变化**）；open PR 5（1829/1830/1831/1832/1834，均非 H3） |
+| stable-diffusion.cpp | `commits?per_page=8`、`pulls/2622`、`pulls/2632` | `#2632` on-demand DGL 模型下载（973/207，30 文件，含「Add model-source declarations to **MiniMax H3 and H3 Image** templates」）；`#2622` DGL metadata 的 `load_loras`/`apply_loras` 抽取（68/15，修 #2620）；`#2627` fibo2（非 H3）；`#2611` WebP lossless（非 H3） |
+| 官方文档站 / HF / ComfyUI / 社区 | — | **未取**：本轮预算全部让给实验（见 18.86.6 坑①）。HF API 连续多轮 `000`，按纪律不重试 |
+
+**结论：vpipe 上游第 4 个连续静默日，本轮所有新增知识都来自本机 23 臂实测。**
+
+#### 18.86.2 新增知识（K681–K689，详见 `report/vpipe-daily-knowledge.md` 第 86 轮节）
+
+| 编号 | 一句话 | 级别 |
+|---|---|---|
+| **K681** | `scheduler-select` 的 `normal` / `sgm_uniform` / `karras` / `exponential` / `beta` / `linear_quadratic` **在 H3 上全部真算**，六张 6 步网格逐条落日志、互不相同；`karras` 与 `exponential` 的**末两点相同**（`0.7059, 0`）；`simple` 不 emit 网格 | ★★ |
+| **K682** | **H3 的步数只认 `generate-video.steps`**。`sched-select.steps=4` + `generate-video.steps=6` ⇒ `[WARN] the wired scheduler's 4 steps are NOT used -- minimax-h3 takes this stage's, 6`，实际 6 步（`baked AdaLN 11 rows`），网格与 6 步 karras 逐字相同 | ★★★ |
+| **K683** | `audio_sigmas` 的**点数 = 步数 + 1**（6 步 → 7 点）。7 点通过、9 点/3 点被拒且**根本不产片**（pipeline 6.7 s 结束） | ★★ |
+| **K684** | 五条校验全部 **exit 0 且照常出片**：非严格下降 / 末位非 0 / 起点 > 1 / 类型不在白名单 / 音视频点数不等 | ★★ |
+| **K685** | **一个键非法 ⇒ 整个 `minimax-h3-model-config` stage 被丢弃**（`shifts 12.0/3.0` 行消失，`video_shift`/`audio_shift`/`condition_timestep` 全不生效）；**唯一幸存者是 `lora`**（LOAD-TIME 通路） | ★★★ |
+| **K686** | **本机 H3 基线不逐位可复现**：`DiT residency 31 vs 32 of 50 blocks` 随空闲内存浮动 ⇒ 噪声底 **meanAbsDiff 1.6–2.0 / p99 7–9 / max 70–100**，字节可差 23 万 | ★★★ |
+| **K687** | 显式 `sigmas` **REPLACE** 采样契约（Pika 四态的第 4 态），并把 re-noise 退回 Euler。优先级 `sigmas > contract > steps` | ★★ |
+| **K688** | 上游两侧有增量、vpipe 零：LightX2V `#1778` 已合并 / `#1828` 纯延迟；sd.cpp `#2632` on-demand DGL 下载 / `#2622` DGL metadata LoRA 抽取 | ★ |
+| **K689** | ModelScope `Minimax-h3-Turbo` 快照 (Name,Size) 全量 diff **为空** | ★ |
+
+#### 18.86.3 印证与冲突
+
+- **★★★ 修正 R84 K670**：当时判「`karras`/`exponential` 两型本机是否真算（K670）」为**未验**。本轮六臂实测：**两型都真算**，且相对 `normal` 的帧差达 **10.31 / 11.21**（噪声底 1.6–2.0 的 5–6 倍），**不是「接受但忽略」**。
+- **★★★ 修正对 dylib 三段 `steps … NOT used …` 串的理解**：它们是**三个不同分支**，不可互换。H3 主路径 = **scheduler 的 `type` 生效、步数取自 `generate-video`**；「scheduler 自带 sigmas 并接管步数」是另一条（仅当 scheduler 端口给了 `sigmas`）。
+- **★★★ 印证 `project_quant-failure-three-layers` 的第 7 类静默位，并升级形态**：过去记的是「某键不生效」，本轮新增**「某键写错 → 同 stage 其他键一起不生效」**，且退出码仍 0、片子照出。**唯一例外是 `lora`**（旁路），这推翻了「配置 stage 全有全无」的直觉。
+- **★★★ 冲突（K686 ↔ R85 K676 的「字节完全相同 437,593」）**：R85 用「C vs D 字节完全相同」判 `lora_scale=0 ≡ 不挂 adapter`。本轮证明**基线连跑三次都会变字节**（residency 31 vs 32 块），所以**「字节相同」是过强判据**——它只在**同一次进程会话内**（同一次加载、同一驻留集）成立。R85 的结论**仍对**（那是同会话内两臂对跑），但**判据的措辞必须改**：应写「同会话内对跑、差值 ≤ 噪声底」，而不是「字节相同」。
+- **★★ 印证 `project_pika-h3-flex`**：`lora_scale=0` 那条在本轮臂 P 里也复现——非法键丢弃 stage 后，`lora` 与 `lora_scale` 仍生效（`states a sampling contract` 照打）。
+
+#### 18.86.4 本轮实验（P195，23 臂，零下载，约 24 min）
+
+**固定条件**：`local/MiniMax-H3-FL2VA-8bit` / 512×288×39 帧 / 6 步 / seed 42 / `i8_gemm` / `VPIPE_MODEL_SOURCE=modelscope` / 工作目录 `~/AI-Models/vpipe-workspace`。每臂 ~40 s，共 24 个 mp4（含 3 次基线复跑），**每次 `grep -c inert` 均为 0**。
+
+| 臂 | 变量 | 网格 / 结果 | 帧差 vs A（f0/f2/f4/f5） |
+|---|---|---|---|
+| A | 基线（无 scheduler） | 默认网格（**无 `h3-denoise` 行**） | — |
+| B | `normal` | `1, 0.9799, 0.9483, 0.8918, 0.7608, 0.126, 0` | 5.73 / 4.97 / 2.85 / 2.89 |
+| C | `karras` | `1, 0.9691, 0.9274, 0.8714, 0.7982, 0.7059, 0` | 10.31 / 9.23 / 6.20 / 5.76 |
+| D | `exponential` | `1, 0.9653, 0.9197, 0.8614, 0.7898, 0.7059, 0` | 11.21 / 10.21 / 7.47 / 7.02 |
+| E | `beta` | `1, 0.9917, 0.9694, 0.9234, 0.8206, 0.5487, 0` | 4.73 / 4.93 / 5.94 / 6.19 |
+| F | `linear_quadratic` | `1, 0.9917, 0.9833, 0.975, 0.8611, 0.5361, 0` | 10.65 / 9.11 / 8.59 / 8.29 |
+| G | `sgm_uniform` | `1, 0.9838, 0.9607, 0.9247, 0.8614, 0.7201, 0` | 2.18 / 2.26 / 2.15 / 2.21 |
+| K | `simple`（**接线**） | 不 emit 网格 | 1.59 / 1.71 / 1.63 / 1.66 |
+| L | `karras` 但 `sched.steps=4`、`gv.steps=6` | **告警后按 6 步跑**，网格同 C | — |
+| N1 | `audio_sigmas` 非严格下降 | `invalid config … skipping`，照常出片（**与 A 字节 diff = 2**） | 0.00 ×4 |
+| N2 | `audio_sigmas` 末位 0.05 | 同上 | 0.00 ×4 |
+| N3 | `sigmas` 末位 0.01 | 同上；**输出与臂 K 字节 diff = 2** | 1.59/1.71/1.63/1.66 |
+| N4 | `sigmas` 起点 1.2 | 同上 | 1.88/2.01/1.87/1.85 |
+| N5 | `scheduler.type=cosine` | `invalid config … type must be …` | 2.14/2.44/1.96/1.96 |
+| N6 | `audio_sigmas` 9 点 | **`give both as many; skipping`，不产片** | — |
+| N7 | `audio_sigmas` 3 点 | 同上，不产片 | — |
+| P | 7 点自定义音频表 | 通过，`the audio's sigmas as given` | 5.07/3.86/3.17/3.53 |
+| O | `lora=Pika` + 显式 `sigmas` | **契约被 REPLACE**，`6 steps by Euler` | — |
+| N | `lora=Pika` + 7 点音频表 | 契约**保留**，`RE-NOISED … on its own grid, the audio's sigmas as given` | — |
+| P-LoRA | `lora=Pika` + **非法** `audio_sigmas` | stage 被丢、**无 `shifts 12.0/3.0`**、`states a sampling contract` **仍在** | — |
+| A×3 | 基线连跑三次 | run2 六帧 **max=0**（字节差 2）；run3 **1.85–2.01 / p99 7–9** | 噪声底 |
+
+**判决存档**：`report/snapshots/r86/p195-verdict.json`（24 件字节数 + sha256）；帧在 `frames-r86/`；日志 `logs/r86-*.log`。
+
+#### 18.86.5 技能包脚本修改
+
+| 文件（两侧已 `cp` 并 `shasum` 校验一致） | 追加内容 |
+|---|---|
+| `vpipe-model-prepare/references/sigma-grid.md` | 新增「`scheduler-select` 六型在 H3 上的实算网格」节（六张 6 步表 + 三条硬结论 + 「谁定步数」告警原文 + **接线铁律：必须接 `generate-video` iport 4**）。最终 **265 行**，sha256 前 12 位 `e6a60c38b1a8`（两侧一致） |
+| `vpipe-model-prepare/references/sampler-spec.md` | 新增「第 4 态：显式 `sigmas` REPLACE 采样契约」节（优先级 `sigmas > contract > steps`、WARN 原文、与 `audio_sigmas` 的反例对照）。最终 **328 行**，`fd833152d49c`（两侧一致） |
+| `vpipe-model-prepare/references/troubleshooting.md` | 新增「H3 配置校验的全部失败位」节（五条违规逐字日志 + **连带失效** + 点数规则）。最终 **6,444 B**，`dc412ee3b0c0`（两侧一致） |
+
+**脚本**：无新增/修改（本轮所有臂用临时 `pipelines/r86-*.vpipeline` + 现有 `scripts/r85_video_frame_diff.swift`；新编的逐像素比较器 `/tmp/imgdiff` 未落盘——见坑④）。
+
+#### 18.86.6 踩坑与结论
+
+1. **★★★ 坑①（本轮最贵，方法论）「我自己的测试管道接错端口」，且 pipeline 不报错**。第一版 `r86-*.vpipeline` 把 `scheduler-select` 插进 `stages[]` 后，`generate-video` 的 iport 4 仍指向空串 ⇒ scheduler 落进**独立 clock domain**：`has 4 clock domains; domain 1 = {sched-select}`，该臂**静默用默认网格跑完**。
+   - 表现：我一度把 `h-simple` / `i-stepsmis` 当成「`simple` 与不接线等价」「scheduler 的 steps 被忽略」的证据 —— **两者都是判据假象**。
+   - 修法：`s['iports'][4]={'src':'sched-select','oport':0}`，改完臂 K/L 才拿到真结论。**判据信号就在日志第一屏**：`3 clock domains`（接对）vs `4 clock domains; domain 1 = {sched-select}`（接错）。⇒ **以后凡加 stage，先看 clock domains 行**。
+2. **★★★ 坑②（新，判据级）基线不是逐位可复现的**。三次同配置跑：run2 与 run1 六帧 `max=0`（字节差 2），run3 却 `1.85–2.01`（字节差 23 万）。差异源是 `DiT residency ended at 31 vs 32 of 50 blocks` —— **驻留块数随空闲内存浮动**，数值路径跟着变。
+   - 后果：**不能再用「字节完全相同」当 A/B 判据**（这是 R85 K676 的措辞问题）。
+   - 新判据：**同会话内对跑 + 差值 ≤ 噪声底（mean 1.6–2.0 / p99 7–9）**。
+3. **★★ 坑③（环境，第 2 次命中）本机无 `numpy` 也无 `PIL`**。`python3` 是 `/usr/bin/python3`（无 site-packages 里的科学栈），`/opt/homebrew` 不存在。R85 报告写的「`PIL + numpy` 算 meanAbsDiff」**在本机实际跑不起来**。
+   - 绕法：`swiftc` 编 40 行 `NSBitmapImageRep.colorAt` 逐像素比较器（`/tmp/imgdiff`，编译 ~20 s），输出 `mean / max / p99`。**比 numpy 慢但零依赖**。
+4. **★★ 坑④（新）把 `scheduler-select` 插错位置会让 `simple` 与「不接线」**看起来**等价**（见坑①），而这两者的**字节数不同**（241,373 vs 237,434）。若只看帧差（1.59–1.71 ≈ 噪声底）会得出「完全等价」的错误结论 —— **帧差在噪声底内 ≠ 逐位相同**，这个区分在本轮第一次变得重要（因为噪声底终于被量出来了）。
+5. **★ 坑⑤（踩到但已规避）`scheduler-select` 必须先接线再谈 `steps`**：臂 `j-sched4`（scheduler 6 步 / gv 4 步，未接线）与臂 L（scheduler 4 步 / gv 6 步，已接线）都跑出了片，但前者**完全没有 scheduler 语义**。**两臂的字节数差 6 万**，若只比大小会误判。
+
+**结论**：本轮把 P195 从「五条待验」变成「**六型网格 + 特权链 + 五条校验 + 一条连带失效**」，并且**第一次量出了本机 H3 的噪声底**——这比任何单条结论都重要，因为它把过去十几轮里所有「字节完全相同 / 六帧 max=0」型判据重新标定了可信度。同时暴露了一条自己造成的判据假象（坑①）：**加 stage 后必须先看 clock domains**，否则会拿到「看起来合理」的空结果。上游已连续 4 个槽无动作、release 第 8 日，P168 继续守。

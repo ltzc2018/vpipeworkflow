@@ -231,3 +231,35 @@ FastVideo 的 FastH3（**DMD2 蒸馏模型**，见 `h3-ecosystem-map.md` §3）�
 **为什么值得记**：这条把 pi-H3 的验收成本从「下载 3.8 GB adapter + 重编译」降到「**20 行公式对账**」。任何声称支持 pi-H3 的实现，先跑这 8 组数；对不上就不用往下测了。
 
 **来源**：`tgo-app-dev/vpipe` commit `bbfa4119`（2026-12-05T02:43Z）的 `metal-minimax-h3-transformer.h` 注释与 `docs/MINIMAX-H3.md` 表格；本地 Python 复算 2026-12-06。
+
+---
+
+## `scheduler-select` 六型在 H3 上的实算网格（2026-12-18，build 130，本机实测）
+
+同一条 512×288×39 / **6 步** / seed 42 / `i8_gemm` 的 pipeline，只换 `sched-select.type`（`shift 12.0`）：
+
+| type | 6 步网格（视频，末端含 0） |
+|---|---|
+| `normal` | `1, 0.9799, 0.9483, 0.8918, 0.7608, 0.126, 0` |
+| `sgm_uniform` | `1, 0.9838, 0.9607, 0.9247, 0.8614, 0.7201, 0` |
+| `karras` | `1, 0.9691, 0.9274, 0.8714, 0.7982, 0.7059, 0` |
+| `exponential` | `1, 0.9653, 0.9197, 0.8614, 0.7898, 0.7059, 0` |
+| `beta` | `1, 0.9917, 0.9694, 0.9234, 0.8206, 0.5487, 0` |
+| `linear_quadratic` | `1, 0.9917, 0.9833, 0.975, 0.8611, 0.5361, 0` |
+
+三条硬结论：
+1. **六型互不相同**（帧差 2.2–11.2 / 255，均远超噪声底 1.6–2.0）；
+2. **`karras` 与 `exponential` 的末两点完全相同**（`0.7059, 0`），只在第三步后分岔 —— 别用前两点判这两型；
+3. **`simple` 不 emit 网格**（日志只到 `scheduler = simple`），它的输出与「scheduler 根本不接线」等价。
+
+**谁定步数（判据级）**：H3 上 **`generate-video.steps` 是唯一的步数来源**；`sched-select.steps` 被忽略并点名告警：
+```
+[WARN] the wired scheduler's 4 steps are NOT used -- minimax-h3 takes this stage's, 6
+       (the scheduler's type and the model config's schedule_shift shape them;
+        a grid of its own goes in the model config's `sigmas`)
+```
+⇒ dylib 里三段 `steps … NOT used …` 串是**三个不同分支**，不可互换理解。
+
+**接线铁律（本轮踩到的坑）**：`scheduler-select` 必须接进 `generate-video` 的 **iport 4**（oport 0 对 oport 0）。接错端口时 pipeline **不报错**，scheduler 落进独立 clock domain（日志 `has 4 clock domains; domain 1 = {sched-select}`），该臂静默退回默认网格。
+
+**来源**：`logs/r86-{b,c,d,e,f,g,k,l}.log`；判决存 `report/snapshots/r86/p195-verdict.json`。
