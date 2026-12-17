@@ -30,6 +30,11 @@ MODEL="custom-local:deepseek-v4.1-flash"   # K146: -1017 别名上游无渠道(5
 MODEL_FALLBACK="hy4flash-free"             # P42: WorkBuddy Hy4 flash 免费档（credits x0，12月免费期），主模型 403 额度耗尽时自动切换
 PROMPT_FILE="$LAB/scripts/p39_sop_prompt.md"
 LOG_DIR="$LAB/logs"
+# ★ 2026-12-17 修复「看门狗静默僵死」误杀根因：CLI trace 目录已迁移到
+#   ~/.codebuddy/traces（12-05 后 ~/.workbuddy/traces 不再有新内容），
+#   旧版只查 workbuddy → has_trace 恒空、trace_end 恒等不到。
+#   CLI stdout 仅在退出时 flush，run log 增长也救不了长静默的工具活。
+TRACE_ROOTS="$HOME/.codebuddy/traces $HOME/.workbuddy/traces"
 
 ARG1="${1:-01:00}"
 ARG2="${2:-check}"
@@ -113,24 +118,34 @@ run_cli() {
     for i in $(seq 1 270); do   # 270*20s = 90min，与硬超时对齐
       sleep 20
       local dt sz
-      dt=$(grep -rl -- "$sid" "$HOME/.workbuddy/traces/" 2>/dev/null \
-        | while read -r tf; do grep -q '"type":"trace_end"' "$tf" 2>/dev/null && echo "$tf"; done \
-        | head -1)
+      dt=""
+      for d in $TRACE_ROOTS; do
+        [ -d "$d" ] || continue
+        dt=$(grep -rl -- "$sid" "$d" 2>/dev/null \
+          | while read -r tf; do grep -q '"type":"trace_end"' "$tf" 2>/dev/null && echo "$tf"; done \
+          | head -1)
+        [ -n "$dt" ] && break
+      done
       if [ -n "$dt" ]; then
         echo "[watchdog $(date '+%H:%M:%S')] 检测到 agent trace_end，终止 CLI 进程" >> "$RUN_LOG"
         pkill -f "codebuddy -p.*$sid" 2>/dev/null
         exit 0
       fi
-      # 进展判定：run log 增长 或 本 session 已产生 trace（agent 起来了）
+      # 进展判定：run log 增长 或 本 session 已在任一 trace 根产生 trace（agent 起来了）
       sz=$(stat -f %z "$RUN_LOG" 2>/dev/null || echo 0)
-      local has_trace=$(grep -rl -- "$sid" "$HOME/.workbuddy/traces/" 2>/dev/null | head -1)
+      local has_trace=""
+      for d in $TRACE_ROOTS; do
+        [ -d "$d" ] || continue
+        has_trace=$(grep -rl -- "$sid" "$d" 2>/dev/null | head -1)
+        [ -n "$has_trace" ] && break
+      done
       if [ "$sz" -gt "$last_size" ] || [ -n "$has_trace" ]; then
         stagnant=0; last_size="$sz"
       else
         stagnant=$((stagnant + 1))
       fi
       if [ "$stagnant" -ge "$STALL_TICKS" ]; then
-        echo "[watchdog $(date '+%H:%M:%S')] ★ 静默僵死：${stagnant}0s 无 trace 且 run log 无增长，终止 CLI 触发重试" >> "$RUN_LOG"
+        echo "[watchdog $(date '+%H:%M:%S')] ★ 静默僵死：$((stagnant * 20))s 无 trace 且 run log 无增长，终止 CLI 触发重试" >> "$RUN_LOG"
         pkill -f "codebuddy -p.*$sid" 2>/dev/null
         exit 0
       fi

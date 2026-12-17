@@ -103,7 +103,9 @@ cp -R "$LAB"/pipelines/. "$REPO/pipelines/" 2>/dev/null
 
 # 2.3 报告 → docs/reports/（含两份主报告 + SOP + 知识台账 + 轮次状态）
 mkdir -p "$REPO/docs/reports"
-for f in "vpipe-H3-部署与测试报告.md" "vpipe-后续计划任务.md" "vpipe-daily-knowledge.md" \
+# ★ 2026-12-17 修正：现行看板是 v2（R83 起 worker 只改 v2），旧清单里没有它
+#   ⇒ R83 的 v2 修订从未入库。补入复制清单。
+for f in "vpipe-H3-部署与测试报告.md" "vpipe-后续计划任务.md" "vpipe-后续计划任务-v2.md" "vpipe-daily-knowledge.md" \
          "vpipe-夜间自动任务SOP.md" "vpipe-upstream-issues.md" "vpipe-能力与速度总表.md" \
          "vpipe-流水线手册.md" "pipelines-inventory.tsv" \
          ".auto-round-state.json"; do

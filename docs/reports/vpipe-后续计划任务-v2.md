@@ -1,0 +1,321 @@
+# vpipe 后续计划任务清单 · v2（权威看板）
+
+> **制定时间**：2026-12-12 22:40 · **取代**：`report/vpipe-后续计划任务.md`（518 KB / 1815 行 / 第 1–78 轮追加史）——**旧文件整份转历史，不再更新**，K1–K634 与 P1–P167 的论证仍在其中。
+> **依据三源**：① `v0.1.110 → v0.1.130` 的 release notes 原文 + `/compare`（20 commits / 300 files）；② `tgo-app-dev/vpipe` 全仓档案（`git/trees/main?recursive=1` 2080 条目 + `/tmp/vpipe` depth-1 克隆实读）；③ 旧看板未结案项（P44 / P97 / P105 / P111 / P119–P167）。
+> **④ 2026-12-13 人工深度复盘**：通读 README（784 行）/ EXAMPLES（475 行）/ `docs/STAGE-COMMANDS.md`（404 行）/ `docs/MODEL-MEMORY.md`（2884 行）/ `docs/PLUGINS.md`（2324 行）+ `docs/pipelines/` 190 件 + 15 篇模型文档 ⇒ **修正 P177 / P178 口径，新增 P185 / P186，记于第 7 节**。
+> **⑤ 2026-12-13 19:40 调度收敛**：4 槽 automation 全 PAUSED，唯一调度器 = launchd `com.vpipe.nightly` 的 **01:00 主槽 + 03:00 补偿槽**；见第 5 节。
+> **机器**：Mac mini M5 Pro / 24 GB / 15 核 / macOS 27.2
+> **轮次编号延续旧看板**：`report/.auto-round-state.json` 当前 = `{"round": 80, "last_run": "2026-12-13 19:40"}`（R79 于 01:31:12 闭环；**R80 为 19:40 手动补跑**），下一轮 = **R81**。
+
+---
+
+## 0.1 本机能力实测快照（2026-12-13 · 探活脚本 `scripts/p188_flag_probe.sh`）
+
+> 口径说明：**「有标志」≠「有实现」≠「本构造生效」**。下表按三级判，第三级（reject 串）此前从未做过，是 K642 的教训。
+
+| 标志 / 能力 | `--help` | dylib 符号（下划线形态） | 本机构造是否生效 | 实测输出 |
+|---|---|---|---|---|
+| `--gpu-info` | 有 | `VPIPE_NO_MATRIX_CORES` 1 / `VPIPE_FORCE_MATRIX_CORES` 1 | ✅ | `matrix_cores:true`，gate 三连（apple10 / macOS≥26.2 / 两个 env 均 false）；**0.03–0.09 s**，3 次稳定 |
+| `--list-views` | 有 | `views` 17 | ✅ | **恰好 3 个**：`preview` / `compare-image` / `create-mask` |
+| `--list-models` | 有 | — | ✅ | **222 行 / 33 家族**：model 144 + supplement 76 + dataset 2；Top5 = MiniMax 62 / Qwen 56 / DeepSeek 15 / Gemma 11 / Qwen-Image 10 |
+| `--gpu-thermal [MS]` | 有 | `os_thermal_state` 1 | ✅ | **一次性 JSON（不是流式）**：`verdict/window_ms/clock_mhz/ceiling_mhz/gpu_active_pct/temp_c/gpu_power_w/os_thermal_state` |
+| `--plugin PATH` | 有 | — | ✅ | 无参 → `vpipe: --plugin needs a path`（exit≠0） |
+| `--wired-pool-mb` | 有 | `wired_pool_mb` 4 + **`wired_pool_mb: rejected -- no model manager in this build`** | ⚠️ **本构建可能被拒** | 未跑（需 model manager）；见 P178 前置 |
+| `--swap-allowance-mb` | 有 | `swap_allowance_mb` 3 + **同款 reject 串** | ⚠️ 同上 | 未跑 |
+| `--memory-cap-mb` | 有 | `memory_cap_mb` 1（**无 reject 串**） | 待测 | 未跑 |
+| `--ssd-streaming` | 未见 | `ssd` 186（**全为 dflash.metal 内联元数据，属撞名**） | ❓ | 见 P182 |
+
+**两条硬口径**：
+1. **连字符标志在 dylib 里存成下划线**——`grep "gpu-thermal"` 恒 0 是假阴性（R80 坑①）；
+2. **`--gpu-thermal` 只看 `verdict` + `os_thermal_state`**，`clock_mhz` 是瞬时采样（空载 619–1598/1620 跨度 2.6×，R80 K643）。
+
+---
+
+## 0. 版本基线（2026-12-12 实测，非引用）
+
+| 位置 | 值 | 证据 |
+|---|---|---|
+| 已装 App | **build 130**（2026-12-13 00:45 装好并验收） | `Info.plist CFBundleVersion = 130`；`Helpers/vpipe --version` = **`0.1 (395c86f*0)`**（升级前是 `0.1 (9db5dd7*0)`）；`spctl` = accepted / Notarized Developer ID |
+| `v0.1.110` tag | `9db5dd7` | `git ls-remote --tags` |
+| `v0.1.130` tag | **`395c86f5`**（提交 2026-12-08T07:33Z，发布 2026-12-10T09:35Z）——**R84 仍是最新 release**（**第 6 个静默日**） | `git ls-remote --tags` + commits API（R83 实读 releases?per_page=3） |
+| `main` HEAD | **`2d1b8b16`**（2026-12-15T11:47Z）——**R83 首次推进、R84 未动**，取代 R75–R82 一直守的 `e4c67b68`；**比 release 新 3 个提交**（`4dcea1d6` / `e4c67b68` / `2d1b8b16`） | commits API；**R84 用 `commits?since=2026-12-15T00:00Z` 只返回 1 条（=HEAD 自身）证否了 `pushed_at 12-16T09:20:13Z` 暗示的新提交**；127 文件 / 四主题（K658） |
+| 本地源码树 | **两棵树并存**：`repo/vpipe` @ `d72c22f`（2026-11-20，落后 main **13 个提交**，只作旧档）；`/tmp/vpipe` @ **`e4c67b68`**（**R83 起落后 main 1 个提交**，复盘用的现行树；如需最新须重取 `2d1b8b16`） | `git log -1`（两树各一） |
+| appcast | 3 条目（130 / 110 / 109），`sparkle:shortVersionString=0.1`，Ed25519 签名内嵌 `sparkle:edSignature`，deltas `130←110 / ←109 / ←104` | `appcast.xml` 4,980 B |
+| 110 与 130 之间 | **无任何中间 release** | releases API（27 条全枚举） |
+| GitHub | star **303（R84 实读，未变）** / fork 31 / open issue **14**（集合 R79–R83 逐项一致 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，`updated_at` 与第 64 轮**逐条完全相同**）/ open PR **0** / Apache-2.0 / **无 docs 站**（`has_pages:false`） | repos + issues API（R83 实读） |
+| dylib 旋钮面 | **`VPIPE_H3_*` = 78 个**（13 `NO_` / 9 `VVAE_` / 5 `ANE_` / 4 `TP_` / 3 `LORA_` / 3 `FVAE_` / 3 `AVAE_` / 2 `TUNE_` / 2 `TRAIN_` / 2 `NOISE_` / 2 `MMA_` / 26 单件；诊断类 13）；**`TP_BANDS`/`TP_LAG` 跨 5 族共享**（FIBO2/FLUX3/H3/KREA2/MAGI2）+ 无前缀通用三件 `VPIPE_TP_WHOLE_READ`/`_TRACE`/`_FAKE` | R82 K650/K651（`strings -a` 全量 `sort -u`） |
+| **dylib feature 号面** | **build 130 = 75 个 / build 110 = 37 个**（正则 `^[a-z][a-z0-9._-]*/[0-9]+$` + `sort -u`；R83 报的 57 是**正则口径不可比**的旧数，见 K673 坑③）；**H3 侧 8 个**：`minimax-h3-parts/1`、`minimax-h3-keyframes-with-references/1`、**`sigmas-as-run/1`**、`h3-attn-tile/1`、`h3-dit-route/1`、`h3-vvae-tile/1`、`h3-vvae-c3/1`、`tensor-parallel-pi-h3/1` | **R83 起（K658）**是最短判据，比逐词 grep 可靠；**R84 修订（K669/K673）**：数量必须连正则一起写，否则跨轮不可比；`sigmas-as-run/1` 是 110→130 的新增项 |
+
+**第 84 轮 · 2026-12-17 03:00 补偿深度学习槽 · 判决**：上游 vpipe **零代码增量**——`main` HEAD 仍 **`2d1b8b16`（12-15T11:47Z）**（`commits?since=2026-12-15` **只返回 1 条，即 HEAD 自己**，显式证否 `pushed_at 12-16T09:20Z` 的新提交嫌疑），release 仍 **`v0.1.130`**（tag `395c86f5`，**第 6 个 release 静默日**，落后 3 个提交），open PR **0**，issue **14**（`updated_at` 与 R64/R83 逐条相同），star 303。**本轮增量全在「本机 build 130 到底已经有什么」这条被忽视的轴上**（K667–K674，8 条）：① ★★★ **本机早已带 Pika H3 Flex 与 sampling contract，且从 `aa754686`（tag v0.1.109，10-31）起就有 10 周**——`pika` dylib 6 命中、`PrunaAI` 6 命中，而知识库这两词在「本机能力」语境 **0 命中**（K667）；② ★★★ **sampling contract 的三态边界**：manifest 缺失→静默走默认、合法→接管网格、不可跑→**六种具名硬拒**；契约决定 partition（`transformer`→fl2va / `transformer_ref`→ref2va），强度 0 时 `sampling_contract()==nullptr` 且前向与 base 逐位相同，`VPIPE_H3_RENOISE=0` 是 A/B 闸（K668）；③ ★★★ **P159 判据被推翻**：build 130 有 **5 处** `audio_sigmas`（4 条是配置面）+ feature 号 **`sigmas-as-run/1`**，build 110 备份 **0 命中**（K669）；④ ★★ `scheduler-select` 110→130 从「惰性」变成 H3 真读，且**从四型扩到六型**（新增 `karras` / `exponential`）（K670）；⑤ ★★ `minimax-h3-model-config` 完整键面 + 四条校验语义，其中 **`condition_timestep` 与 packing 侧「条件行保留比例」必须手对齐**（同名不同 key 的第 7 类静默失效位）（K671）；⑥ ★★ P-H3-Image = FL2VA DiT + PrunaAI 适配器作 `base_lora`（冻结在下层槽，metadata 记 `vpipe.base_adapter`）（K672）；⑦ ★★ Dials 时间曲线的精确成本式（每 k 步多一次前向，**每条曲线各算一次**）与 `audio:"protect"`（K673）；⑧ ★ sd.cpp `#2615` 把 pinned host memory 从「预留」改成「按需注册 + OOM 卸载重试一次」，`#2625` 的 Pika DGL 模板 6 步 σ 表与 vpipe 的 knots 在 shift 12 下**逐位相同**（K674）。**本轮无实验**（可跑项需 2×2.58 GiB 下载且磁盘仅剩 29 GiB；零下载项需 6 min 短片，会让 sync 越过 60 min 红线）⇒ **新增 P194/P195/P196，P159 改判**。
+
+**第 83 轮 · 2026-12-17 01:00 深度学习槽 · 判决**：上游**第 8 槽首次推进**——`main` HEAD 由 `e4c67b68` 前进到 **`2d1b8b16`（2026-12-15T11:47Z，127 文件）**，release 仍 **`v0.1.130`**（落后 **3 个提交**，第 5 个 release 静默日），open PR 0，star 303 ⇒ **P168 继续守**。本轮增量是**近年最大的一次 H3 能力面扩张**（K658–K666）：① **pin（`pin_latents`/`pin_frames`/`pin_steps`）的「放开」是行级物理裁切**（`drop_rows` 就地搬移、`LayoutChange` 逐步换 layout），不是加掩码 ⇒ 放开后前向与「从未接过 pin」等价（K659）；② **control 与关键帧/参考/guide 并置**，条件行取对应潜帧的 control 行、**参考图取零**，且**前向对条件行不加 hint**（加 hint 会让重画尾巴松 ~0.5 dB）——这是第 7 类静默失效位的新形态（K660）；③ **AnyFlow 2.0** 的 `num_horizon_basis=128` 是 **128 个梯形基**不是 128 个头，shift 直接弯折基的时间轴，∑w 恒 = 1（K661），其 4 步网格 **T2VA 与 pi-H3 1.5 逐元素相同**、Ref2VA 只差分母 0.6 vs 0.5（K662）；④ ESRGAN 三条通道约束 + NN 布局按名拒绝 + `sage_*` 接受但忽略（K663）；⑤ `dwd_output`/`defer_load` 与 **u8 帧栈 27.6 GB vs f32 44.6 GB** 的分界（K664）；⑥ **second pass 的判据是 `init_audio_latent` 是否接线**，不接线就是 Open-H3-Regenerate-2K（K665）。**本机 build 130 对这六项全部零命中**（dylib 实测；feature 号只有 2 个 H3 项）⇒ **无实验可跑，本轮仅知识同步**。
+
+**第 82 轮 · 2026-12-13 21:42 深度学习槽 · 判决**：上游**第 6 槽未动**（HEAD `e4c67b68` / release `v0.1.130` / PR 0）⇒ **P168 继续守**。本轮增量集中在两处：① **sd.cpp 权重预取一对提交**（`#2592` 收窄到「只下一个有参数的段」且**净删 111 行**、`#2602` 扩到「跨阶段 + 双 slot + 三条固定常数」）⇒ **P178 对账表必须新增「模型级预取预算 = 可用宿主内存/2」一行**，因为它与 `--wired-pool-mb` **不共享计数器**；② **P166 收口**：`VPIPE_H3_*` 全量 **78 个**已枚举（此前一直只报「≥20 个」），13 个 `NO_` + 0 个白名单开关 = K635 的穷举级验证。**无生成实验**（新知识主体在 CUDA 侧，本机无复现路径；P44 留待下轮）。
+
+**第 83 轮 · 2026-12-13 22:22 深度学习槽 · 判决（执行器编号 R82，state 81 ⇒ 按 state+1 取 R83）**：上游**第 7 槽未动**（HEAD `e4c67b68` / release `v0.1.130` / PR 0 / star 300）⇒ **P168 继续守**。增量全在 sd.cpp 的 12-13 三条：① `7561dcc7` 把**分配失败缩 tile 重试从 decode 扩到 encode**（函数改名 `prepare_vae_tiling_retry`，只对 `ALLOC_FAILED`，起点取 **tiling resolver 实际产出**——强制 tiling 的 VAE 即使关掉 `--vae-tiling` 也是 256 px）⇒ **P149 升级为双路三判据**，本机 dylib 实量两路都**没有**自动缩 tile（encode 只有 `skipping`）；② `98f6b26a` 是纯 H3 提交，modulation 表由「按 (t,r) 去重追加」改为**固定 4 行** ⇒ **推翻「行数=件身份」判据**（K655）；③ `786ac39b` 纯日志降噪。**无实验**（执行限定 + 新知识在 CUDA 侧）。
+
+**引擎二进制口径（K621 再次确认）**：真引擎是 `Contents/Frameworks/libvpipe.0.dylib`——build 110 时 **59,152,016 B**，build 130 时 **80,414,400 B**（+21 MB，与新模型一致）；`Contents/Helpers/vpipe` 只是 launcher（build 110 时 107,088 B），`otool -L` 显示它链 `@rpath/libvpipe.0.dylib`（rpath = `@executable_path/../Frameworks`）。**所有「本机有没有」的判断一律量 dylib。**
+
+### build 130 的能力字符串（2026-12-13 实测，取代上一节的 110 基线）
+
+| 字符串 | 命中 | 判定 |
+|---|---|---|
+| `keyframes_with_references` | **4** | ✅ P162a 第 2 条判据通过（属 `395c86f5`） |
+| `minimax-h3-parts` | **1** | ✅ 同上 |
+| `controlnet` / `control_latent` / `two_stage_mode` | **0 / 0 / 0** | ✅ P162a 第 3 条判据通过（tag 映射无误，仍等 P168） |
+| `relayvsr` | **191** | ✅ P173 可跑 |
+| `rife` | **143** | ✅ P174 可跑（`temporal-resample` 的 method） |
+| `qwen4-35b-a3b` | **31** | ✅ P172 可跑（110 时是 0） |
+| `kandinsky-image-sr` | **34** | ✅ P171 可跑（需 7.7 GB 下载） |
+| `pi-h3` | **25** | ✅ P36 / P145 链路已入二进制 |
+| `hyperflow-h3-flash` | **4** | ✅ P169 可跑 |
+| `dials` | **14** | ✅ P170 可跑 |
+| `beat-track` | **1** | ✅ P175 可跑 |
+| `magi2` / `inkling` | **427 / 430** | ✅ P176 的六件其实**已在二进制里**（不只是登记） |
+| `pi_flow` | **0** | ⚠️ P145 的旧判据（`grep pi_flow`）在 dylib 上仍为 0 ⇒ pi-H3 走的是别的符号名，P145 验收口径须改用 `pi-h3` 一族 |
+
+### CLI 未用标志（build 130 `--help` 实测存在）
+
+`--plugin PATH`（可重复）、`--gpu-info`、`--gpu-thermal [MS]`（默认 600）、`--list-views`、`--list-models`、`--launch-stage <type>` + `--stage-cfg KEY=VAL`。
+`--gpu-info` 实跑输出：`{"cpu":"Apple M5 Pro","macos":"27.2","metal_valid":true,"matrix_cores":true,"matrix_cores_gate":{"device_family_apple10":true,"macos_26_2_or_newer":true,"env_VPIPE_NO_MATRIX_CORES":false,"env_VPIPE_FORCE_MATRIX_CORES":false}}` ⇒ **P177 的「标志是否存在」已结案，剩「实测各标志的输出含义」**。
+
+### build 110 的能力基线（`strings -a libvpipe.0.dylib` 计数）
+
+| 字符串 | 命中 | 含义 |
+|---|---|---|
+| `controlnet` / `control_latent` | **0 / 0** | H3 官方 ControlNet 未落地（属 `e4c67b68`） |
+| `two_stage_mode` / `dwd-ultraframe` | **0 / 0** | DWD UltraFrame 两级接线未落地（属 `4dcea1d6`） |
+| `keyframes_with_references` | **0** | 属 `395c86f5`，**build 130 应命中** |
+| `relayvsr` / `relayvsr-upscale` / `kandinsky-image-sr` / `beat-track` / `rife` / `pi-h3` / `pi_flow` / `minimax-h3-dials` / `dials` | **全 0** | v0.1.130 的 8 项新模型在 build 110 全部缺席 |
+| `hyperflow-h3-flash` | **0** | 但 `hyperflow` 命中 **12** ⇒ HyperFlow 家族早已在，130 加的是 H3 Flash 这一支 |
+| `qwen4-35b-a3b` | **0** | 但 `qwen4` 命中 **252** ⇒ Qwen4 家族在，35B-A3B 这一档是新增 |
+| `temporal-resample` | **3** | stage 早已在 ⇒ RIFE 是给它加 `method`，不是新 stage |
+
+---
+
+## 1. P162 结案判定：从「阻断」降为「部分解除」
+
+旧看板（第 73–78 轮）把 **P162 = 升到 ≥ `e4c67b68`** 列为唯一阻断项，理由是 DWD UltraFrame / Vidu S3 / Ideogram 4.6 / `reference_image_upscale` / fast-VAE epilogue 五条全部不可用。
+
+**本次实升只到 `395c86f5`（build 130），落后 main 2 个提交**：
+
+| 提交 | 日期 | 内容 | build 130 是否覆盖 |
+|---|---|---|---|
+| `395c86f5` | 12-08 | Keyframes and a guide beside MiniMax-H3's references, its parts apart | ✅ **是**（= release v0.1.130） |
+| `4dcea1d6` | 12-10 | Vidu S3 / Ideogram 4.6 / H3 refine / **DWD UltraFrame 两级接线** | ❌ 否 |
+| `e4c67b68` | 12-11 | **H3 官方 ControlNet Union 2.0** + pose / depth / edge 三视觉阶段 | ❌ 否 |
+
+**⇒ P162 拆成两半**：
+- **P162a（2026-12-13 00:45 已验收通过 ✅）**：升 build 130。三条判据实测——
+  1. `Helpers/vpipe --version` = **`0.1 (395c86f*0)`** ✅（升级前 `0.1 (9db5dd7*0)`）；
+  2. dylib `strings` 命中 `keyframes_with_references` = **4**、`minimax-h3-parts` = **1** ✅；
+  3. `controlnet` / `control_latent` / `two_stage_mode` = **0 / 0 / 0** ✅（tag 映射无误）。
+  安装方式：`~/Downloads/VpipeManager-0.1.130-with-ffmpeg.dmg`（SHA-256 `fa8501bf20ce8f8c8efd23f2c3e9d7786f3479b45c4b2d8bf86b5b29e28ae6a9`，51,415,059 B）→ `ditto` 到 `/Applications`；**build 110 整份备份在 `~/Downloads/vpipe-app-backup-110/Vpipe Manager.app`**（92 MB，可回滚）。Gatekeeper `spctl` = accepted / Notarized Developer ID。
+  ⚠️ 下载路由教训：GitHub 资源 CDN 当晚完全卡死（直连与 7897 代理都 SYN_SENT，`gh-proxy.com` 50 min 只走 0.8 MB），**可用路是 `api.github.com/repos/tgo-app-dev/vpipe/releases/assets/859594464` + `Accept: application/octet-stream`**（≈17 KB/s，支持 `-C -` 续传，中途 (18) 断两次后自动续完）。
+- **P168（新，★★★ 阻断型，最高优先）**：等上游发 **≥ `e4c67b68`** 的 release 再升一次。不升则 K587–K604 的 12 条能力（DWD UltraFrame / Vidu S3 / Ideogram 4.6 / `reference_image_upscale` / fast-VAE epilogue / ControlNet / 三视觉阶段）全部「读得到跑不了」。检索口径照 K301/K436：用 `pushed_at` + `commits[0].sha`，**不用 `updated_at`**。
+
+---
+
+## 2. v0.1.130 新能力本机验收清单（全部新登记）
+
+release body 逐字（结尾逗号是原文）：
+```
+- new models since the last release
+  - MiniMax H3: added HyperFlow H3 Flash, pi-H3, H3 dials(MATLOWAI/H3-Dials)
+  - Upscaling: RelayVSR, Kandinsky-ImageSR-2
+  - Language: Qwen4-35B-A3B, 
+  - Misc.: frame interpolation with RIFE, beat tracking
+```
+
+| P | 能力 | 仓内证据 | 本机判据 | 优先级 |
+|---|---|---|---|---|
+| **P169** | **HyperFlow H3 Flash** | `docs/MINIMAX-H3.md`：flow map 蒸馏到**更小** DiT（13.7B FL2VA / 13.9B Ref2VA vs ~31B），4/6/8 步；ComfyUI int8 ConvRot 单文件 ~16 GB | `dit_dir` = `VideoRebirthAI/hyperflow-h3-flash-{fl2va,ref2va}-int8-convrot`；本机 11-14 已有 `hyperflow-ref2va-panda.log` / `prepare-hyperflow.log` 可作旧对照 | ★★★（130 后第一件事） |
+| **P170** | **H3-Dials**（MATLOWAI） | 免训练 steering 方向向量（motion / villainy flavours / dramatic light / storm / ink wash / impact frame…），经 `dial_dir` + `dials` JSON 载入；新源 `minimax-h3-dials.cc` | dylib 应命中 `minimax-h3-dials` / `dial_dir`；零下载判据先做 | ★★ |
+| **P171** | **Kandinsky-ImageSR-2** | `docs/KANDINSKY-IMAGE-SR.md`：一步 4B Kandinsky 5 DiT，x1/x2/x4 图像修复，`kandinsky-image-sr` stage，7.7 GB | 需 7.7 GB 下载；磁盘红线 ≥15 GiB | ★★ |
+| **P172** | **Qwen4-35B-A3B** | `docs/QWEN4.md`：稀疏 MoE 视觉语言模型，35B 总 / ~3B 激活，256 routed experts + n-gram embedding；bf16 114 GB；chat pipeline 四格式（bf16 / GGUF / MLX-4bit / W8），int8 prefill tier | **与本机 Splash `local/qwen4`（`~/splash-models/Qwen4-oQ3e`）是同一模型** ⇒ 可做 vpipe vs Splash 双引擎对照 | ★★★（零额外下载即可对照） |
+| **P173** | **RelayVSR** | `docs/RELAYVSR.md`：4×/2× 视频超分，5B one-step keyframe diffusion DiT（Wan-2.2-TI2V-5B 形状）跑每第 15 帧 + 32M 小 RGB decoder 跑全帧，`relayvsr-upscale` stage（metal-compute） | **本机早已是一等公民**：`~/AI-Models/vpipe-workspace/pipelines/p29-relayvsr-x2.vpipeline`（`scale 2 / window 16 / i8_gemm true`）⇒ 本项实为 **P143 结案**（周期 = `window − 1` = 15，是分块参数不是缺陷） | ★★（零下载） |
+| **P174** | **RIFE 帧插值** | `docs/RIFE.md`：Practical-RIFE，暴露为既有 `temporal-resample` stage 的 `rife` method | dylib 基线 `temporal-resample` 已命中 3 ⇒ 只需验 `method=rife` 分支 | ★ |
+| **P175** | **beat tracking** | `docs/BEAT-TRACK.md`：CPU `beat-track` stage，C++ 复现 librosa 的 DP beat tracker（零 Python），`common/beat-keys.h` | 零模型、零下载；24 GB 机器上最便宜的一项 | ★ |
+| **P176** | **release notes 未列但同批落地的六件** | `493bea89`(12-02) Inkling 2 Mini + MAGI-2 量化；`fa556eb8`(12-03) DeepSeek-V4.1 GGUF + vision projector；NVFP4 权重；Fibo 2.0 @ 4 MP；Open-H3-Regenerate-2K-IC；`docs/MAGI2.md` 423 行 + ~20 magi2 源文件；`docs/INKLING2.md` | 只登记不下载（照 P113 口径） | ★ |
+| **R79 判决行 · 2026-12-13 01:00 深度学习槽** | **上游第 4 槽未动（HEAD `e4c67b68` / release `v0.1.130` / open PR 0），本机仍是 build 130 可用的最新版** ⇒ P168 继续等，**不升级**。本轮新增 6 条知识（K635–K640），其中**只有 3 条触及本机**：K635（dylib 注意力是 6 个 `NO_*` 关断阀、**无白名单**，新读出 `NO_STEEL_ATTN`）、K638（pinned 占比高 ⇒ 子进程 write 慢 **90×**，给 P178 加一列）、K639（NVFP4 无标定 = `input_scale=1` + 不读 `calib.pt`）。**K636（sd.cpp Spark-Attn）被 `dsv41_spark_attn` 撞名排除，不得写入本机能力。** 新登记 **P183 / P184**。无实验。 |
+
+---
+
+## 3. 仓档案带来的新可调面（旧看板完全没有的一层）
+
+| P | 项 | 证据 | 说明 |
+|---|---|---|---|
+| **P177** | **CLI 未用标志实测（口径已修正，2026-12-13）** | `apps/vpipe/main.cc:106-174` 的 `kUsage`（与 `--help` 一致）；**`docs/STAGE-COMMANDS.md` 不是 flag 清单**——它是 stage 命令通道协议（C++/Python/Web API）。flag 全集以 `main.cc` + `apps/web-ui/main.cc` 源码为准 | CLI 全集：`--launch` `--launch-stage` `--stage-cfg` `--config` `--plugin` `--list-models` `--list-views` `--gpu-info` `--gpu-thermal` `--memory-cap-mb` `--swap-allowance-mb` `--wired-pool-mb` `--version`；**其中 `--memory-cap-mb` / `--swap-allowance-mb` / `--wired-pool-mb` / `--list-views` / `--gpu-info` / `--gpu-thermal` 在 README 与 EXAMPLES 均未出现 ⇒ 是 P177 的纯增量**。web-ui 另有 `--bind` `--port` `--show-qr` `--tls` `--emit-connection-json` `--expose-native-file-system` `--os-sandbox` `--white-list-path`（后四个并入 P179）。零下载。**2026-12-13 进展**：build 130 的 `--help` 已确认标志全在，`--gpu-info` 实跑通过（见第 0 节）⇒ 剩「`--gpu-thermal` / `--list-views` / `--plugin` / `--memory-cap-mb` / `--wired-pool-mb` / `--swap-allowance-mb` 的输出含义与实测」。`STAGE-COMMANDS.md` 另给 REST 入口 `POST /api/pipelines/:id/stages/:sid/command`（L386）与 generate-image 的 `stop_images`/`batch_status`（L366-380）、train-lora 的 `save`/`preview`（L354-359）⇒ 与 P179 Web UI 一并实测 |
+| **P178** | **内存口径对账（★★★ 最高，零下载；口径已按 `docs/MODEL-MEMORY.md` 精确化）** | `wired_pool_pct` 默认 **75**＝**上限而非预留**（mlock 被拒即塌缩；`VPIPE_WIRED_POOL_PCT` 可覆盖；0=关，L1686-1692）；`--wired-pool-mb` 绝对值**取代** pct（L1822）⇒ 24 GB 上默认上限 **18432 MB**；`swap_allowance_mb` 默认 **4096**，CLI 可调、运行时可调，语义是「单次 forward 允许挤出的他人匿名内存」，**不预留**（L2023-2050）；`--memory-cap-mb` 默认 **0=关**（L2009-2018） | 与 Splash `--max-memory 20G`（governor charged 19.17/20 GiB、headroom 0.83 GiB、swap 2509/3072 MB）是**同一台 24 GB 机器的两套口径**：vpipe 意图上限 ≈ 18 GB wired + 4 GB 可置换 = **~22 GB**，比 Splash 20G 膝**激进约 2 GB** ⇒ 对账表须含「对齐建议：vpipe 侧 `--wired-pool-mb 16384` + 默认 4096 ≈ 20 GB」。A/B 工具三个：`VPIPE_RAM_LIMIT_MB`（L519）/ `VPIPE_WIRED_POOL_ENFORCE=1`（L1892）/ `VPIPE_MOE_EXPERT_CACHE_MB`（L2368）。idle policy `destroy/park/keep/auto`（L2432-2451），**`park` 仅 diffusion-conditioner 真实现，其余 stage 落到 `auto`**（L2446），`auto` 在首个 `process()` 才解析（L2461）。24 GB 实测锚点：Krea-2 1024² 进程 14.5 GB、H3 832×480×39 15.9 GB + VAE 4.7 GB、Qwen3.5-9B 8.4 GB 权重（L2593-2598）；thrashing 十步诊断（L2845-2884，第 9 条用 `vmmap -summary` footprint 而非 RSS） |
+| **P179** | **Web UI 实测** | `apps/web-ui/`（自带 `vpipe-web-ui` 二进制，内嵌资源，HTTP + OpenSSL TLS） | 端口 **9876**，`--bind / --port / --config / --tls / --show-qr`，8 位 access key（`X-Auth-Key`），QR 另带 ~70-bit secret；视图 `pipeline-manager / composer / hls-video / database / file-browser / io-workspace / log / profiler / plugins / settings` + 手机布局。Bonjour `NSBonjourServices` = `_http._tcp / _rtsp._tcp / _onvif._tcp`；ONVIF WS-Discovery **先探 mDNS** ⇒ 无 key 时浏览静默为空。`--tls` 在非 localhost 下是 WebCodecs 必需 |
+| **P180** | **`docs/MODEL-MEMORY.md` 落地（~2850 行，24 GB 机器主文档）** | Copied vs Mapped 驻留、declarations/phases、由图推导的 memory plan、block streaming、wired pool、**parking**（交给内核当 purgeable）、removable pool、memory cap、swap allowance、expert cache、idle policy `destroy/park/keep/auto`、「Diagnosing a box that is thrashing」 | 与 Splash 的 `--idle-release off` / `--max-memory` 是同一问题域的两种实现 ⇒ 抽成一份「本机内存策略对照」 |
+| **P181** | **README 实测行对照本机** | M5 Pro MacBook Pro 16"/24 GB = MiniMax H3 **5 min 29 s**（vs h3.c 7:11）；Krea-2 1024×1024 8 步 = **35 s on M5 Pro 20 GPU cores 24 GB**（16 GB Air 81 s）；H3 在 16/24 GB 机器需 `--ssd-streaming` 跑 h3.c；16 GB 是地板（weight streaming + 4-bit prep）；FFmpeg 运行时 `dlopen`；Metal toolchain 可选（运行时编译回退） | 本机是 **M5 Pro mini 24 GB**，不是 MacBook ⇒ 时间行不可直接搬，但 `--ssd-streaming` 是**必查项**（见 P182） |
+| **P182** | **`--ssd-streaming` 在本机是否启用** | 同上 README 句 | 零下载，读现有 pipeline JSON + 一次 H3 生成日志即可判 |
+| **P183** | **`NO_STEEL_ATTN` 等 6 个注意力关断旋钮的实测意义（R79 新，零下载）** | dylib 实读 `VPIPE_H3_*ATTN*` 共 6 个：`ATTN_BQ` / `FUSED_ATTN` / `FVAE_NO_NAX_ATTN` / `NO_ATTN_NAX` / `NO_ATTN_TILE_AUTOTUNE` / **`NO_STEEL_ATTN`**（K635，首个新读出项） | 与 LightX2V 的「4 选 1 白名单 fail-loud」（K625）对照：本机是「默认全开 + N 个 NO_ 逃生阀」⇒ **记一份「关哪个旋钮会让哪类 shape 变慢/变错」的表**。只读 + 一次 8 帧短片即可（预算 ≤20 min） |
+| **P184** | **NVFP4「无标定」形态识别（R79 新，K639）** | 上游 `#1797` 的 `nvfp4_dynamic_activation_scale`：`input_scale = ones`、`gemm_mult = 1/weight_global_scale`、**不读 `calib.pt`** | **先读本机 `resolve_nvfp4_` 是否有「`weight_global_scale` 在而 `input_global_scale`/`input_absmax` 不在」的分支**；无则 P131 补具名判据（不是直接放行）。**纯读，零下载** |
+
+---
+
+## 4. 继承的未结案 P（按主题归并，取代旧看板 40+ 行散记）
+
+> 完整论证在旧文件对应轮次；此处只留**执行顺序与前置**。
+
+### A. 量化 / 件头具名拒族（★ 合并成一次编译最划算）
+- **P105 ★★★ 未消费张量报告**（根因修，挡 K391/K430/K434/K446/K457 五类；另需报「`base_file` 与本基座不符」）
+- **P120 ★★★ `quantize` 重跑同一输出目录会改写源**（`model-quantizer.cc:148-155` 是 `std::ofstream(path, trunc)` 原地截断；**连续五轮因预算搁置**）
+- **P124 ★★★ `smooth_scale` 具名拒**（BF16 `[K]` 不在 `fp8::is_aux_name` 白名单 ⇒ `scan()` 既不当 weight 也不当 aux）
+- **P131 ★★★ `payload` / `scale` / `scale2` 与 `.zeropoint` 具名拒**（AX8860 NVFP4 容器；`resolve_nvfp4_` 只找 `.weight`）
+- **P111 ★★ `convrot_w4a4` 具名报错分支**（ComfyUI 白名单三项之一）
+- **P136 ★ 量化件里 `lora_up`+`lora_down`+`rank` 三件套具名拒**（sfumato NVFP4 的 SVD 残差 r=32）
+- **P132 ★★ `scale` dtype 放宽到 U8-as-E4M3**（⛔ 必须先 P131；`fp8-layout.cc:245` 硬要求 `F8_E4M3`）
+- **P126 ★★ `pre_quant` 的倒数位**（⛔ 必须先 P124）
+- **P133 ★★ 第 8 种 AdaLN 具名判据**（`[6,50,6,3,5376]` 按层形态）
+- **P135 ★★ alpha 取舍写进日志 + 换槽体检单** / **P134 ★ alpha 合理性 warn**（`v<=0` 或 `|v/rank|>4`，不 fail）/ **P134b ★ 2-D 且 N==1 的单行权重不量化**
+- **P125 ★★★ NVFP4 件丢平滑的本机复现**（12.5 GB，磁盘 ≥30 GiB；⛔ P124 → P126；只在源码版二进制上做）
+- **P127 ★ `convrot_w4a4` 与 SVDQuant 四元组的族别收窄**（三家 group = 256 / **16** / 无）
+
+### B. TP / 双机
+- **P97 ★★★ 本机 TP 逐位一致基线**（先建基线，否则 P122 改了无法判）
+- **P122 ★★ H3 TP 求和改 CPU 等待**（⛔ 先 P97；本机 `:12629` 把 wait 编进 command buffer）
+- **P128 ★★ H3 TP 的 checkpoint 身份校验**
+- **P123 ★★ `partition_of_model_type` 补 `-dit` 两型**（`:369-371` 只两型 ⇒ `-dit` 落空分区，`resolve_dit_dir` 对空分区偏好错）
+
+### C. 生命周期
+- **P121 ★★ `model-remove` 按件删 + `record_repo_dir`**（`:193` `fs::remove_all(lp)`，`safe_to_delete_` 只挡空/根/`.`；建议先 P120）
+
+### D. 上游能力复现（等 P168 或本机可编）
+- **P158 ★★★ `keyframes_with_references` 三入口复现**（本机 grep = 0；需 ref2va pipeline + 一张参考图 + 一段 22 帧 guide）→ **build 130 后优先级上升**
+- **P159 ★★ `audio_sigmas` 输入缺失对账**（本机只有 `StepReport`，无 config 入口）
+- **P160 ★★ `minimax-h3-parts/1` 三键「不回退」语义对齐**（`text_encoder_dir`/`video_vae_dir`/`audio_vae_dir`；`text_encoder_dir` 优先于 `encoder_dir`）→ **build 130 覆盖**
+- **P145 ★★★ pi-H3 1.5 契约落地**（1.5 与 1.0 header 完全一致，只能靠 `audio_proj_out.bias` 64 字节 SHA-256 区分；⛔ 需快进到 `bbfa4119` 并重编译 → **build 130 已含 `bbfa4119`**）
+- **P146 ★★ `adaln_t_table` 重算 vs 读盘对照校验**（本机 `curve_grid` 是现算）
+- **P164 ★ Canny 复现**（`edge-detect`，零模型 18 B/像素，逐字节等 `cv2.Canny`）→ 属 `e4c67b68`，等 P168
+- **P165 ★★ 本机流式分块与 LightX2V 四常量对齐**（chunk=5 / sink=1 / latest=2 / audio_latest=9）
+- **P167 ★★ `#1795` 的 pad 是否真被 mask**（K633 ↔ K630 冲突结清：SP pad=1 时 video L2 1.90e-2 / audio 1.99e-2）
+
+### E. 可观测性（零下载，24 GB 机器最实用的一族）
+- **P144 ★★ `i8_gemm` 静默 fallback 可观测性**（sd.cpp #2524 已把 INT8 dot fallback 限制在 BLAS 不支持该 shape）
+- **P147 ★★★ AppleDouble 伴生文件守卫**（上游 `common/fs-scan.h` 的 `is_appledouble(p)` = `._` 前缀；exFAT/FAT32/网络共享每文件旁都有；本机 28 处全无防护）
+- **P148 ★★ pi-H3 覆盖件的「常驻 vs 峰值」记账**（DWD 解码 3.1 GB vs VAE 5.8 GB，但覆盖件 2.2 GB + AdaLN ~175 MB + pixel head 1.1 GB 都要常驻）
+- **P149 ★★★（R83 升级）H3 的 tile 级降级重试 —— encode + decode 双路**（sd.cpp `#2541` decode 四态分类；`7561dcc7` R83 扩到 **encode**，函数改名 `prepare_vae_tiling_retry`）。**三判据**：①只对 `GGML_STATUS_ALLOC_FAILED` 重试，其它执行失败不重试；②**起点 = tiling resolver 实际产出**（强制 tiling 的 VAE 即使 `--vae-tiling` 关掉也是 256 px ⇒ 1024 输入首重试直接 128×128，K654）；③每次空间重试必须变小到最小尺寸。**本机现状（dylib 实量）**：encode 侧只有 `image upload alloc failed; skipping` / `conditioning-clip alloc failed; skipping` 两条**跳过**，decode 侧有 `exact tiled decode: alloc failed` 与 `GPU decode ran out of memory at a level boundary (lower the resolution)`，**两路都没有自动缩 tile**
+- **P166 ✅ 已结（2026-12-13 R82）** dylib 旋钮清单 —— **`VPIPE_H3_*` 全量 78 个**已枚举（K650）：13 `NO_` / 9 `VVAE_` / 5 `ANE_` / 4 `TP_` / 3 `LORA_` / 3 `FVAE_` / 3 `AVAE_` / 2 `TUNE_` / 2 `TRAIN_` / 2 `NOISE_` / 2 `MMA_` / 26 单件 + 诊断类 13。**副产物 K651**：`TP_BANDS`/`TP_LAG` 是跨 5 族共享的预取族，另有通用 `VPIPE_TP_WHOLE_READ`/`_TRACE`/`_FAKE` ⇒ 判「本机有无预取能力」应查 `TP_` 族而非 `H3_TP_`。**剩余动作仅「搬进技能包 references」**
+- **P189 ★★（R82 新）** **权重预取的宿主内存预算与 `--wired-pool-mb` 是否叠加** —— sd.cpp `#2602`（K648）给模型级预取设「可用宿主内存 / 2」上限且**显式声明不占设备内存、不驱逐权重**；本机 `TP_LATE_PREFETCH` / `TP_BANDS` / `TP_LAG` 是否等价未知。**零下载**：跑一次 H3 短片，同时读 `MetalMiniMaxH3Transformer: block ... resident` 日志与系统内存压力，看宿主峰值是否越过 wired pool。**前置 P178**
+- **P190 ★（R83 新）** **scratch 缓冲的「精确尺寸池」记账是否在本机存在** —— sd.cpp `98f6b26a`（K656）把扩展计划 scratch 在 dispatch 时 take、在池可缩时 return，条件含「权重已 ready」。本机 Metal 无 scratch 池概念，`resident` 日志里 `{} MB idle` 就是同目的的另一面。**零下载**：与 P178 合并跑，只读日志对账。**前置 P178**
+- **P191 ★★★（R83 新）`2d1b8b16` 四主题的逐条验证（等 release 后做，现在只登记判据）** —— ① **pin 行级放开**：给定 `pin_frames="12,60"` / `pin_steps="4,0"`，验「放开步之后的 forward 与从未接 pin 的请求**逐位相同**」（`drop_rows` 语义的直接后果，K659；用同一 seed 跑两次反而会因 MotionCache 残差不同，必须先关 MotionCache）；② **control 并置的条件行 hint 必须为零**：接 control + 一张参考图，验参考行对应的 control 行**全零**、且**不因加 hint 变好**（K660，加 hint 会让重画尾巴松 ~0.5 dB——这是**反向判据**，变好反而是实现错）；③ **AnyFlow `basis_weights` 对账**：单测已给 8 组 `(t,r,shift) → first/last/w0/w1/wlast` 参考值（`tests/unit-tests/minimax-h3-anyflow2.cc` 的 `cases[]`），可直接移植成独立校验程序，**无需权重**；④ **u8 帧栈分界**：1440×2560×124 时 f32 帧 44.6 GB / u8 27.6 GB（K664）⇒ 本机 24 GB **只有 u8 可能过**，判据是「u8 下 ring 峰值 < wired pool」。**①③④ 零下载；② 需 controlnet 权重**
+- **P192 ★★（R83 新）撞名族名的正确判据** —— `MOSS` 本机 **93** 命中全是 MOSS-TTS / MOSS-Image（老族），**不能据此判 MOSS-SoundEffect v2.0 存在**；须量 `moss-sfx` / `metal-moss-sfx` / `moss-soundeffect`。同理 ACE-Music 须量 `ace-music`（连字符）而非 `ACE Music` / `ACE-MUSIC`。**这是 K621「量 dylib 别量 launcher」的同族错误：量对了文件，选错了词。** 零成本，与 P166 清单合并维护
+- **P193 ★（R83 新）本机 feature 号面基线** —— dylib 共 **57 个 `xxx/N` 形态**，H3 侧只有 **2 个**（`minimax-h3-parts/1`、`minimax-h3-keyframes-with-references/1`）。用途：判「上游某 feature 号本机有没有」只需一条 `grep`，比逐词 grep 文档更可靠。**每次升级后重跑并 diff**
+
+### F. 旧实验（未跑）
+- **P44 ★★★ `_lite_r32` 绑定只跑**（665 MB，20 min；K564 修正选件：diffusers 原件优于 comfyui 镜像件；K588 给了新理由——无 alpha 件走「缺键 ⇒ 1.0」分支，顺带验日志）
+- **P161 ★★ ReFrame 修补 LoRA 只跑绑定**（596 MB，kohya 扁平拼写，200 模块全 rank 32 / alpha 32.0 ⇒ mul ≡ 1.0）
+- **P143 ★★★ RelayVSR 脉动周期改判**（零成本把负面判决翻正；复用 `p29-armB` 124 帧输出与 `p29_results.json`）
+- **P140 ★★ Video VAE 缝的可量化判据**（tela `seam_grad_ratio` + `blend_tiles_2d` 羽化，INT8 对 FP16 PSNR 45.0 → ≥57.5 dB）
+- **P163 ★ `latent-upscale` 默认归一化 vs ComfyUI LMS upscaler `normalization: release`**（该仓当前 401，只能记「发布者自述」）
+
+### 执行顺序（v2 定案）
+
+```
+P162a 验收 ✅（2026-12-13 00:45 三条判据全通过，见第 1 节）
+  → P188 标志面实测 ✅（R80 完成，见第 0.1 节）
+  → P178 内存口径对账（零下载，★★★；**R80 K642 新增前置：先跑 p188_flag_probe.sh 确认本构建有无 model manager，否则 --wired-pool-mb 直接 reject，A/B 会测到「什么都没发生」**；仍须含 K638 的「pinned 占比 ⇒ 子进程慢路径」一列）
+  → P43 --gpu-thermal verdict 三态枚举（R80 新，需一次真实负载）
+  → P183 注意力关断旋钮表（零下载，R79 新）
+  → P166 dylib 旋钮清单补全（R79 已补 3 项，仍未全量 sort -u）
+  → P184 NVFP4 无标定形态识别（纯读，R79 新）
+  → P177 剩余项（web-ui 的 --emit-connection-json / --os-sandbox / --white-list-path，并入 P179）
+  → P182 --ssd-streaming 是否启用（零下载；**R80 附注：`grep ssd` 的 186 条全是 dflash.metal 元数据，属撞名，不能当依据**）
+  → P172 Qwen4-35B-A3B 双引擎对照（零额外下载，与 Splash local/qwen4 同模型）
+  → P173 RelayVSR/P143 脉动改判 + P160 parts 不回退 + P159 audio_sigmas（build 130 已覆盖，零下载）
+  → P193 feature 号基线（零成本，R83 新；每次升级后 diff）
+  → P192 撞名族名判别（零成本，R83 新；与 P166 清单合并）
+  → P191 ①③④（零下载，**但要等 release 出 build 131 才能真跑①②**；③ 现在就能跑）
+  → A 族一次编译（P105 → P120 → P124/P131/P111/P136 → P132/P126/P133 → P134/P134b/P135）
+  → P44 _lite_r32 绑定只跑 → P161 → P147 AppleDouble 守卫
+  → P168（等上游 ≥ `2d1b8b16` 的 release；**R83 起 release 落后 3 个提交**）→ P191 ② / P164 / P165 / P167 / P145 复现
+  → 其余（B / C / D / E 族按前置链）
+```
+
+---
+
+## 5. 调度（2026-12-13 19:40 收敛：单主槽 + 补偿槽）
+
+| 项 | 旧 | 新 |
+|---|---|---|
+| automation | 4 个（00:30 / 02:30 / 04:30 / 06:30），**全 PAUSED** | **保持 PAUSED**（prompt / rrule 原样，回滚只需把 `status` 改回 `ACTIVE`） |
+| launchd | `com.vpipe.nightly`，单条 `StartCalendarInterval{Hour:1,Minute:0}` | **数组双槽**：`{1:00}` 深度学习主槽 + **`{3:00}` 补偿槽**（覆盖 01:00 静默僵死的 6 h 空窗） |
+| 执行器 | `scripts/p39_headless_runner.sh --launchd-- check` | 不变；槽位推断加 `03) SLOT="03:00"` |
+| SOP | 标题「每日 4 轮共用」 | **单槽 01:00 + 补偿槽 03:00**；SOP 第 9.3 节记录收敛 |
+| 轮次 | round 79 | 延续为 **80**（R80 = 19:40 手动补跑，已 `release`）；禁止手工改，只能 `nightly_guard.sh release` |
+| 收尾两步 | 第 5 步 `nightly_sync.sh` + 第 6 步 `release` | **仍不可省略**（没有 sync 的轮次 = 白跑） |
+
+**为什么补偿槽必要**：R79 日志 `p39-run-0100-20261213-010005.log` 显示 attempt 1 / attempt 2 **均在 240 s 无 trace 时被 watchdog 终止**（第二次仍闭环成功）⇒ 「01:00 可能整天空转」。
+
+**★ 2026-12-17 看门狗误杀根因已修（代码级）**：12-16/12-17 六次「静默僵死」全部是**假阳性**。
+- 根因①：CLI trace 目录已迁移 `~/.workbuddy/traces` → **`~/.codebuddy/traces`**（旧目录 12-05 00:47 后无新内容），看门狗 grep 死目录 ⇒ `has_trace` 恒空。证据：12-17 03:00 attempt 1 被杀于 03:12:07，其 trace `~/.codebuddy/traces/78192/trace_4e2ab88d….jsonl` 显示 span 活跃到 03:10:27。
+- 根因②：CLI stdout 仅退出时 flush，健康跑全程 run log 零增长（R83 attempt 2 ~11 min 无一字节），「log 增长」这条进展通道形同虚设。
+- 修复（`scripts/p39_headless_runner.sh`，备份 `.bak-20261217`）：watchdog 的 trace_end / has_trace 两检查改遍历 `TRACE_ROOTS="$HOME/.codebuddy/traces $HOME/.workbuddy/traces"`；僵死秒数标签由 `${stagnant}0s`（虚报 240s）改为 `$((stagnant * 20))s`（真实 480s）。实测新目录 grep 单遍 ~0.7 s，20 s tick 无压力。
+- 修复后判定逻辑：agent 一旦写出 trace 即视为进展，只有「两目录均无该 session trace 且 log 无增长」持续 480 s 才 kill——这才是 P43 本意。
+- 遗留观察：03:00 槽 R84 预演留下**孤儿看板内容**（§8 已有「第 84 轮 · 判决」K667–K674，但无 sync 日志、state 仍 83）；今晚 01:00 槽将按新规则跑 R84，需人工决定是先 `nightly_sync.sh`+`release 84` 闭环孤儿内容，还是让 R84 覆盖重写。
+
+**运维命令**：
+
+```bash
+# 看调度是否在岗（唯一判活口径）
+launchctl print gui/$(id -u)/com.vpipe.nightly | grep -E "state|Hour|Minute"
+# 看今天是否真的跑过
+cat vpipe-lab/report/.auto-round-state.json
+ls -lt vpipe-lab/logs/p39-run-*.log | head -3
+tail -3 vpipe-lab/logs/p39-run-<最新>.log     # 找 "✅ 闭环成功"
+
+# 手动补跑（不占轮次编号的是「续作」，占的是新轮次）
+bash vpipe-lab/scripts/p39_headless_runner.sh 01:00 check
+# 只探标志面（零下载零生成，<10 s）
+bash vpipe-lab/scripts/p188_flag_probe.sh
+```
+
+---
+
+## 6. 本文件自身的维护纪律
+
+- 每轮（R79 起）**只改本文件**：更新第 0 节基线表、把新 P 登记进第 2/3/4 节、改执行顺序。
+- K 编号知识仍追加到 `report/vpipe-daily-knowledge.md`（只追加）；主报告仍追加 `report/vpipe-H3-部署与测试报告.md` 第 18 节。
+- 旧文件 `vpipe-后续计划任务.md` **冻结为历史**，不再写入（保留 518 KB 全史 + `.bak-20261127-1400`）。
+- 新 P 编号从 **P168** 起（旧看板最大 = P167）；P168–P184 已在第 1–3 节占用，**人工复盘新增从 P185 起**（见第 7 节）。
+- **人工深度复盘同样只改本文件**：修正口径写回原 P 行、新增项登记进第 7 节、重排第 4 节执行顺序；不新开轮次状态（`.auto-round-state.json` 仍由 nightly 独占）。
+
+---
+
+## 7. 2026-12-13 人工深度复盘（docs 通读后的修正与新登记）
+
+### 7.1 已落地的修正
+1. **P177 口径修正**：`docs/STAGE-COMMANDS.md`（404 行）**不是 CLI flag 清单**，是 stage 命令通道协议（C++/Python/Web API）。flag 全集以 `apps/vpipe/main.cc` + `apps/web-ui/main.cc` 为准；`--memory-cap-mb` / `--swap-allowance-mb` / `--wired-pool-mb` / `--list-views` / `--gpu-info` / `--gpu-thermal` 在 README 与 EXAMPLES **均未出现** ⇒ 确属 P177 纯增量。已改第 3 节 P177 行。
+2. **P178 精确化**：`wired_pool_pct=75` 是**上限非预留**（mlock 被拒即塌缩，`VPIPE_WIRED_POOL_PCT` 可覆盖，0=关，L1686-1692）；`--wired-pool-mb` **取代** pct（L1822）⇒ 24 GB 默认上限 **18432 MB**；`swap_allowance_mb=4096` 语义是「单次 forward 允许挤出的他人匿名内存」，**不预留**（L2023-2050）⇒ vpipe 意图上限 ≈ **22 GB**，比 Splash 20G 膝激进约 2 GB；对齐建议 `--wired-pool-mb 16384`。idle policy 的 **`park` 仅 diffusion-conditioner 真实现**，其余 stage 落 `auto`（L2446）。已改第 3 节 P178 行。
+3. **双源码树注记**：`repo/vpipe` @ `d72c22f`（11-20，落后 main **12 个提交**，只作旧档）；`/tmp/vpipe` @ `e4c67b68`（与上游一致，复盘现行树）。已改第 0 节基线表。
+4. **磁盘预算冲突**：README L247 称 H3 量化峰值 **~155 GB**，`docs/MINIMAX-H3.md` L155 称 **~180 GB** ⇒ 看板一律按 **180 GB** 做磁盘预算（当前余量 74 GiB ⇒ H3 prepare 需先清理或走 `--ssd-streaming`）。
+
+### 7.2 新登记
+| P | 项 | 证据 | 说明 | 优先级 |
+|---|---|---|---|---|
+| **P185** | **`docs/pipelines/` 里 24 GB 可直接跑的一批** | `docs/pipelines/` 190 件（`prepare-*` 约 60 件 = 下载+量化+注册，其余为运行谱）：`qwen35-9b-chat.vpipeline`（9B 4-bit，7.7 GB 磁盘，~19.7 tok/s）、`krea-2-text-to-image.vpipeline`（12B bf16，35 s，峰值 ~14.5 GB）、`z-image-turbo-text-to-image.vpipeline`（8 步蒸馏）、`lfm3-vl-2b-chat`（2B bf16 轻量 VLM）、`minimax-h3-text-to-video.vpipeline`（33B，峰值 18.2 GB，需先 prepare，留 155–180 GB 磁盘）、`rife-frame-interpolation` / `beat-track` / `bs-roformer-separate-vocals`（轻量媒体工具）、`flashvsr-upscale-1920x1088` / `relayvsr-upscale`（视频超分）、`depth-pro2-*` / `rtmw-pose-*` / `sapiens-pose-*` / `canny-edges`（`e4c67b68` 新增视觉控制条件流水线） | 与本机 85 条自写 pipeline 对照：**先挑零下载或低下载的跑**（rife/beat-track/relayvsr-upscale 本机 dylib 已命中），H3 类受 180 GB 磁盘约束 ⇒ 磁盘预算写进每项 | ★★（与 P173/P174/P175 合并执行最划算） |
+| **P186** | **插件面评估（`docs/PLUGINS.md` 2324 行）** | tensor-parallel 传输插件（5b，多 Mac 拆 DiT）、far-memory（5c，另一台机器 DRAM 当专家缓存二级）；`--plugin` / `VPIPE_PLUGINS` / `<work-dir>/plugins/` **三加载路径，目录不自动扫描**（L1929-1943）；Plugin 面板只 Load/Disable **无 Unload**（L1968）；`model-sources/1` 可注册内部镜像（L1535）；`vpipe --list-models --plugin` 可列插件模型（L1487） | 单机 24 GB 用不上 TP/far-memory，但 **far-memory 是把 35B+ MoE 搬进来的入口** ⇒ 与 P172（Qwen4-35B-A3B）联动评估；另评估 `model-sources/1` 能否把本机 modelscope 镜像注册成内部源 | ★ |
+| **P187** | **EXAMPLES 环境变量与 stage 命令入口** | `VPIPE_MODEL_SOURCE=modelscope` 国内镜像（L156）；`HF_TOKEN` / `MODELSCOPE_API_TOKEN`（L148-166）；`text-chat` 的 `max_new_tokens` / `disable_thinking`（L305）；`sampler-select` 挂在 in-port 1（L309）；VAD 流式转写 `pcm_buffer_s=30` / `max_segment_s=12`（L432） | 本 SOP 已在 runner 环境注入 `VPIPE_MODEL_SOURCE=modelscope` ⇒ 补全 `HF_TOKEN`/`MODELSCOPE_API_TOKEN` 的用途说明，并把 `disable_thinking` 等可调项登记进技能包 references | ★（纯读） |
+| **P188 ✅ 已结（2026-12-13 R80）** | **CLI 标志面实测** | `scripts/p188_flag_probe.sh`（8 段，<10 s，零下载） | ✅ `--list-views`（3 视图）/ `--list-models`（222 行 33 家族）/ `--gpu-thermal`（一次性 JSON，7 字段）/ `--plugin`（无参报错）全部实跑通过，输出结构已固化进 **第 0.1 节**。**副产物 K642**：`wired_pool_mb`/`swap_allowance_mb` 有构建级 reject 串 ⇒ 直接改 P178 前置 | ✅ |
+| **P43** | **`--gpu-thermal` 的 `verdict` 三态枚举（R80 新）** | R80 空载 8 次全为 `idle`；字段名暗示还有 `hot`/`throttled` 一类取值，但**无文档** | 需一次真实负载（≥8 步 H3 短片 = 22 帧）才能采到非 idle 取值；**同时可验证 K643**（负载下 `clock_mhz` 是否被钉在 ceiling）。预算 ≤20 min | ★★ |
+---
+
+## 8. 轮次执行记录（v2 起）
+
+> 旧看板第 1–78 轮的逐轮行冻结在 `vpipe-后续计划任务.md`（518 KB）；此处只记 R79 起。
+
+| 轮 | 时间 | 槽 | 上游 | 新增知识 | 本机动作 | 实验 | 结论 |
+|---|---|---|---|---|---|---|---|
+| **R79** | 12-13 01:00 | 01:00 主槽 | HEAD `e4c67b68` 未动；star 295 | K635–K640（6 条） | 只读 `strings`（`NO_STEEL_ATTN` 等 6 个注意力关断阀） | 无 | 注意力是「默认全开 + N 个 NO_ 阀」无白名单；`spark` 命中去重为 `dsv41_spark_attn` 撞名 |
+| **R80** | 12-13 19:40 | 手动补跑 | HEAD `e4c67b68` **第 5 槽**未动；release 仍 `v0.1.130`；star **300**；PR 0 | K641–K646（6 条） | **`p188_flag_probe.sh` 8 段全跑**（<10 s，零下载） | 无 | **P188 结案**（标志面输出结构入第 0.1 节）；**K642 改 P178 前置**；调度收敛为 01:00 + 03:00 双槽 |
+| **R81** | — | — | — | **（空洞：state 已推进到 81，但无知识/看板/sync 日志）** | 无 | 无 | **R82 开工时发现**：知识库最后一条是 R80、`logs/nightly-sync-r81.log` 不存在 ⇒ *state 推进 ≠ 报告闭环*（`feedback_round-state-authority` 的镜像） |
+| **R82** | 12-13 21:42 | 21:00 深度学习槽 | HEAD `e4c67b68` **第 6 槽**未动；release `v0.1.130`；star 300；PR 0；LightX2V 12-11 起无 H3 增量 | K647–K652（6 条） | `strings` 全量 `VPIPE_H3_*`（78）+ `TP` 族归属 + ModelScope 快照落盘 | 无 | **P166 收口**（78 个全枚举）；**K648 给 P178 加「预取预算行」并新开 P189**；GitHub 匿名 API 限流 ⇒ 改走网页 atom（坑①） |
+| **R83** | 12-13 22:22 | 21:00 深度学习槽（执行器编号 R82） | HEAD `e4c67b68` **第 7 槽**未动；release `v0.1.130`；star 300；PR 0；sd.cpp 12-13 三条新提交（`7561dcc7`/`98f6b26a`/`786ac39b`） | K653–K657（5 条） | `strings` 只读核对 encode 侧 tile 重试（0 命中）+ `VPIPE_H3_*`=78 复核 | 无 | **P149 升级为 encode+decode 双路三判据**（K653/K654）；**K655 推翻「modulation 行数=件身份」判据**；**R82 槽同样未推进 state（坑③第二例）** |
+
+**R80 唯一改变执行路径的结论**：P178 原来是「直接跑 A/B 三个环境变量」，现在**必须先验本构建有没有 model manager**——dylib 里 `wired_pool_mb: rejected -- no model manager in this build` 与 `swap_allowance_mb:` 同款拒载串说明「标志存在」到这层才算数。这是本实验室第 4 次「标志/符号存在 ≠ 生效」失误（前三次：K621 量错二进制、K636 子串撞名、R79 坑① grep 上下文）。
+| **R83（第 83 轮 / state 82→83）** | **12-17 01:00** | **01:00 主槽** | **`main` HEAD 首次推进：`e4c67b68` → `2d1b8b16`（12-15T11:47Z，127 文件）**；release 仍 `v0.1.130`（**落后 3 个提交**，第 5 个静默日）；open PR 0；open issue 14（`updated_at` 与 R64 逐条相同）；star **303** | **K658–K666（9 条）** | ① `strings` 本轮 18 个新词（**全部 0 命中**）+ **全量 feature 号枚举 57 个**；② `--version` 复核仍 `0.1 (395c86f*0)`；③ ModelScope 快照落盘 `ms-20261217-0100.json` 并与 12-16 03:00 做 (Name,Size) diff（**空**）；④ 下载并 diff 6 个文件（H3 英/中文档、denoise.h、control-rows.h、anyflow2 单测 819 行、ESRGAN.md） | **无**（六项新能力在 build 130 上零命中，无复现路径） | **P168 继续守但落后量增至 3**；新增 **P191**（`2d1b8b16` 四主题验证清单）/ **P192**（撞名族名判据：`MOSS` 93 命中是 TTS/Image）/ **P193**（feature 号基线 57 个，H3 只 2 个）；**K659 pin 是行级裁切** + **K660 control 并置不加 hint** 是两个判据级发现 |
+
+**轮次编号说明（连续 3 轮偏差，本轮定规则）**：本轮开工 `state = {"round": 82}` ⇒ 按 `feedback_round-state-authority`（R = state + 1）本轮取 **R83**，`nightly_sync.sh` / `nightly_guard.sh release` 均用 **83**。但看板上一行（12-13 22:22 那槽）**也自称 R83**——因为当时它按「表内行号」编号、而 state 只到了 82，于是自述的数字比 state 大 1，这一偏差又被本轮沿用了一次。**两条并存口径已连续 3 轮冲突（12-13 21:42 / 12-13 22:22 / 12-17 01:00）**。⇒ **本轮起固定：表内首列一律写 `R<state+1>`，不再用「上一行 +1」；并在括号里附 `state X→Y`。** 判「上轮是否真收尾」仍只认 `report/.auto-round-state.json`。
