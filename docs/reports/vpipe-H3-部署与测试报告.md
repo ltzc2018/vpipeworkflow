@@ -10635,3 +10635,68 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 4. **★ 坑④（流程，第 3 次）轮次编号双口径**：看板行号与 state 各自递增，已连续 3 轮偏差。本报告 18.83 的编号按**指令的 83** 写，看板行首列改为 `R<state+1>` 并附 `state X→Y`，规则已写进看板第 8 节末尾。
 
 **结论**：本轮是**「上游四主题大提交 vs 本机零命中」的对照轮**。最有价值的不是"上游加了什么"，而是三条**判据级**发现：① **pin 放开 = 行级裁切**（所以「放开后是否等价于无 pin」是可逐位验证的，且必须关 MotionCache）；② **control 并置时条件行 hint 必须为零**（加了反而变坏——反向判据）；③ **`basis: 128` 是基的个数不是头的个数**（声明里的数字可能是分块数）。三条都写进了 P191，等 release 出来后逐条验。
+
+### 18.85 2026-12-18 00:48 —— 第 85 轮：**Pika H3 Flex 首次真跑，四判据全过**（契约三态闭环）；本机 Pika 权重早已在盘 34 天（R84 判错）；TaoMate-H3 的 `taomate_kv` 四态
+
+#### 18.85.1 检索范围
+
+- **GitHub `tgo-app-dev/vpipe`**：`repos`（`pushed_at 2026-12-16T09:20:13Z` / star **304** / fork 31 / open_issues 14 / default `main`）→ `commits?per_page=5`（HEAD 仍 **`2d1b8b16`** 12-16T08:24:23Z）→ `releases?per_page=3`（**`v0.1.130`** / `v0.1.110` / `v0.1.109`，**第 7 个静默日**）→ `pulls?state=open`（**0**）。**开工余量 4/60，四次调用后归零**，`issues` 逐条未取（口径缺口）。
+- **sd.cpp**：`commits/master.atom` 20 条，最新 `2026-12-17T15:13:01Z`（`chore: update frontend for DGL run cancellation`）；12-14 至 12-17 的新面为 `#2627`（fibo2 参考图缩放恢复）、`#2624`（DGL 作业预览）、DGL 模板改动触发构建。**H3 侧无新提交**。
+- **ModelScope** `lightx2v/Minimax-h3-Turbo`：31 项 / 26 safetensors / 75,804,462,395 B，与 `ms-20261217-0300.json` 全量 `(Name,Size)` diff **空**；落盘 `report/snapshots/ms-20261218-0100-r85.json`。
+- **本机**：`strings -a` dylib（build 130，80,414,400 B）批量族名 35 词扫描；`--list-models`（222 项）；`--version` = `0.1 (395c86f*0)`；`Info.plist CFBundleVersion = 130`；**磁盘普查**（`~/AI-Models` 全深）。
+- 未调用：WebSearch（纪律）、YouTube/Reddit（不可达）。
+
+#### 18.85.2 新增知识（K675–K679）
+
+见 `report/vpipe-daily-knowledge.md` 第 85 轮表。五条摘要：
+
+- **K675 ★★★** Pika 两件适配器本机 **2026-11-14** 就在（`Pika-Labs/Pika-H3-Flex/{fl2va,ref2va}/adapter.safetensors`，各 2,767,274,120 B，合计 5.2 GB）——**R84 的「0 字节」是 `find -maxdepth 3` 漏了一层**。
+- **K676 ★★★** P194 三判据实测全过（A/B/C/D 四臂）+ **K680** 第 4 判据（无 manifest）与 `rows=2×steps−1` 公式（臂 E）。
+- **K677 ★★** TaoMate-H3：`taomate_kv` 四态（**默认 `auto` = 落盘**，`memory` 在 24 GB 上每次前向换页）、块级 **19 GB@864×480 / 48 GB@1376×768**、六条硬约束（只 T2AV / 整 5 s / `steps` 无效 / 32 倍数 / 仅 480-768-1088 短边 / TP 与 Dial 曲线不兼容）。
+- **K678 ★** `--list-models` 222 项 / 33 家族；Pika、TaoMate 已注册；**P-H3-Image 拆成 33B 全量 + 4B「no-dit」两条**；`category: supplement` 正好是「覆盖件」标记。
+- **K679 ★** feature 号真值 **76**（R84 的 75 漏 `h3-dit/1`，它在 dylib 里**尾随空格**）；H3 侧 8 个固定名单含 `h3-dit/1`。
+
+#### 18.85.3 印证与冲突
+
+- **★★★ 冲突（K675 ↔ R84 K667 备注）**：Pika 权重「0 字节」是错的，**盘上已 34 天**。根因 `maxdepth 3` vs 实际 depth 4。与 R84 坑①（量错 dylib/launcher）**同族**：判「本机有没有」既要选对文件，也要扫对深度。
+- **★★★ 印证（K676/K680 ← K668 + `feedback_local-source-over-metadata`）**：contract 三态**本轮全部实测闭环**——第 1 态（无 manifest → 静默默认，臂 E）、第 2 态（合法 → 接管，臂 A）、第 3 态（强度 0 → 失效，臂 C vs D）。
+- **★★ 冲突（K677 ↔ K95）**：K95 说 TP + TaoMate 是「拒绝」，dylib 原文是 **`not with TaoMate's streaming … skipping`（clip 级跳过 streaming，退回普通 LoRA）**，并提示可用 `taomate: off` 显式这么做。⇒ K95 的「拒绝」应读作「跳过 streaming 方法」。
+- **★ 口径缺口**：issues 逐条 `updated_at` 未取（配额耗尽）。R86 必补，否则「issue 零变化」没法证否。
+
+#### 18.85.4 本轮实验（**跑了，P194 四臂**）
+
+设备：Mac mini M5 Pro / 24 GB。base `local/MiniMax-H3-FL2VA-8bit`（65 GB）。adapter `…/Pika-H3-Flex/fl2va/adapter.safetensors`。统一 512×288×39 帧 / 6 步 / seed 42 / `i8_gemm:true`。**零下载。**
+
+| 臂 | 开关 | 产物 | 字节 | sha256 前 8 | 耗时 | 关键日志 |
+|---|---|---|---|---|---|---|
+| A | 默认 | `out/r85/p194-a-renoise.mp4` | 439,802 | `da2be5ef` | 43.2 s | `h3-denoise: 6 steps RE-NOISED (x0 at each sigma, then fresh noise to the next) … on pika-flex-fl2va-v1's grid` |
+| B | `VPIPE_H3_RENOISE=0` | `out/r85/p194-b-euler.mp4` | 439,722 | `9afcf107` | 39.4 s | **无** `h3-denoise:` 行 |
+| C | `lora_scale=0` | `out/r85/p194-c-scale0.mp4` | **437,593** | `607f2812` | ~40 s | contract **被读但不接管** |
+| D | 无 `lora` 键 | `out/r85/p194-d-base.mp4` | **437,593** | `63a86334` | ~40 s | 无 contract 行 |
+
+- **判据①（contract 接管）PASS**：`pika-flex-fl2va-v1 on lora slot 0 -- its sampling contract runs 6 steps on its own grid, fresh noise each step ("steps: 6" is not used while it is live)`。
+- **判据②（renoise 是真 A/B）PASS+**：A vs B 六帧 `meanAbsDiff` **38.5–47.4 / 255**、`p99` 198–216、`max` 238–243；B 快 **9%**。
+- **判据③（强度 0 ≡ 无 adapter）PASS**：C vs D 六帧 **`max = 0`（全部逐位相同）**，且**两文件字节数完全相同 437,593**。
+- **判据④（无 manifest = 静默默认）PASS**（补测，臂 E）：adapter 复制到 `/tmp/r85/nomanifest/`（无 `manifest.json`），`steps: 8`。结果：`states a sampling contract` **0 条**、`h3-denoise:` **0 条**、`baked AdaLN for 8 steps (15 rows)` / 138 MB、**退出码 0 / 零报错**、产物 440,316 B（`143acc4f`）。⇒ **`steps` 重新生效**，契约三态全部实测闭环。
+  副产物：**AdaLN 烘焙行数 `rows = 2 × steps − 1`**（6 步 11 行/101 MB；8 步 15 行/138 MB）⇒ 可用日志行数**反查实际跑了几步**。
+
+**本机装配日志四个数**：`208 modules at scale 1, rank <= 384`（diffusers 分解，qkv 在此 DiT 的 flat 分组下现场融合，52/52 banded）；`baked AdaLN for 6 steps (11 rows)`：**13,216 MB → 101 MB**；`footprint 21 GB (others 34 GB, less 12 GB the AdaLN bake retires) + 8 GB headroom → STREAM blocks`（DiT 流 50 blocks）；`adapter factors … 1268 MB spilled (200 projections)`。⇒ **24 GB 能跑 Pika 6 步，靠的是 AdaLN bake（13.2 GB→101 MB），不是量化。**
+
+**帧对比方法（本机无 ffmpeg 的绕法）**：`swiftc` 编一个 30 行 AVFoundation 取帧器（`AVAssetImageGenerator` / `maximumSize` 256×144 / `tolerance .zero`），六帧抽 PNG，`PIL+numpy` 算 `meanAbsDiff / max / p99`。编译一次 ~20 s，每片 1 s。
+
+#### 18.85.5 技能包 / 脚本修改
+
+1. `~/.workbuddy/skills/vpipe-model-prepare/references/sampler-spec.md` —— **新增第 10 节**「Pika H3 Flex 采样契约的本机实跑确认」：四臂表、三条硬结论、本机装配四个数、两条操作坑（registry 名 vs 磁盘 / `hf_dir` 按工作目录）。
+2. `~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md` —— **新增 TaoMate-H3 一节**：`taomate` 三态 + `taomate_kv` 四态表、块级 GB 数、六条硬约束、registry 名。
+3. 新增快照：`report/snapshots/r85-p194-verdict.json`（四臂判决）、`report/snapshots/r85-feature-tokens.json`（76 个 feature 号基线）、`report/snapshots/ms-20261218-0100-r85.json`（ModelScope 零变化）。
+4. **脚本**：`/tmp/r85/extract.swift`（AVFoundation 取帧器）**未进 `scripts/`**——是欠账。R86 应把它挪成 `scripts/r85_video_frame_diff.swift` + 一个 `r86_framediff.sh` 包装（无 ffmpeg 环境下这是唯一的帧对比通路）。
+
+#### 18.85.6 踩坑与结论
+
+1. **★★★ 坑①（新，代价最大）`hf_dir` 相对路径按工作目录解析，跑错目录「退出码 0 + 全静默」**。在 `vpipe-lab/` 下跑得 `cannot open local/MiniMax-H3-FL2VA-8bit/transformer; inert` + `tokenizer.json file not readable`，pipeline `ran for 0.58 ms` 就结束，**exit 0**。必须 `cd ~/AI-Models/vpipe-workspace` 且**检查日志有无 `inert`**。
+2. **★★ 坑②（新）`lora` registry 名 ≠ 磁盘布局**：registry `Pika-Labs/Pika-H3-Flex-fl2va` ↔ 磁盘 `Pika-Labs/Pika-H3-Flex/fl2va/adapter.safetensors`。本轮用绝对路径绕过（P197 待查 `prepare-pika-h3-flex` 是否是落地器）。
+3. **★★ 坑③（新）macOS 无 `setsid`，`ps` 受限**：`command not found: setsid`、`operation not permitted: ps`。⇒ 纪律里的「后台 setsid」在 macOS **不成立**；本轮改前台 `timeout N` 串行（每臂 40 s）。
+4. **★ 坑④（复现）无 `ffmpeg`**：App 的 Frameworks 里也没有。改 Swift/AVFoundation。
+5. **★★ 坑⑤（新）GitHub 配额 4 次起步**：`repos`/`commits`/`releases`/`pulls` 四次归零，issues 被排掉。**正确优先级：repos → commits → issues → releases → pulls**（issues 最易变、最难事后补）。
+
+**结论**：这是**第一个真跑出片子的深度学习槽**，也是**「判据线全部下沉到实测」的一轮**——过去三个月里 Pika 的结论一直停在「读单测/读文档」，本轮用四臂把它变成 `max = 0` 与 `437,593 B` 这两个硬数字。同时暴露了一条**方法论级**的错：R84 判「本机有无 Pika 权重」用了 `maxdepth 3`，而文件在 depth 4——**「本机有没有」这件事必须同时选对文件、扫对深度、量对词**（R84 坑① 是选对文件，K675 是扫对深度，P192 是量对词，三者是同一条纪律的三次失手）。

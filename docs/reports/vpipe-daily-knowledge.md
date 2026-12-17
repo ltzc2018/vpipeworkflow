@@ -5491,3 +5491,65 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **★★ P159 改判**（K669）：从「能报不能设」改为「配置入口在、待验四态」。
 - **★★ P196（新）**：**`condition_timestep` 与 packing 侧「条件行保留比例」的配对**（K671④）—— 两处同名不同 key，只读一次 `grep -rn condition_timestep` 本机版即可确认是否也需要手对齐。
 - **★★★★ P168 不变**：release 仍 `v0.1.130`（第 6 个静默日），落后 3 个提交。
+
+## 第 85 轮（2026-12-18 00:48 · 01:00 主槽 · state 84 ⇒ R85）
+
+> **本轮是本实验室第一个「真跑出片子」的深度学习槽。** 上游 vpipe **零代码增量**：`main` HEAD 仍 **`2d1b8b16`（12-15T11:47Z）**，release 仍 **`v0.1.130`**（tag `395c86f5`，**第 7 个 release 静默日**，落后 3 个提交），open PR **0**，star **304（+1）**。
+> **口径缺口（必须记）**：开工时 GitHub 匿名配额只剩 **4/60**，`repos` + `commits` + `releases` + `pulls` 四次调用后 `remaining = 0`，**issues 逐条 `updated_at` 未取到**（只看得到 `open_issues_count = 14`）。R86 必须补。
+> **本轮知识增量 5 条（K675–K679），其中 2 条推翻历史结论，3 条来自「量 dylib / 量磁盘 / 真跑」三条 R84 判据线上的执行。**
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 与本机实测是否冲突 |
+|---|---|---|---|---|
+| **K675** | ★★★ **Pika H3 Flex 的两个适配器本机早在 2026-11-14 就有，R84 的「本机 0 字节 Pika 权重」是错的**。磁盘实况：`~/AI-Models/vpipe-workspace/models/Pika-Labs/Pika-H3-Flex/fl2va/adapter.safetensors` = **2,767,274,120 B**，`ref2va/adapter.safetensors` **同尺寸**，加 LICENSE/NOTICE 合计 **5.2 GB**，mtime 2026-11-14 11:18。两个适配器的 `manifest.json` 齐全（1034 / 1040 B），`sha256` 各为 `8ed6115d…9327` / `eef684ba…61b5`。**R84 的判据错在「`find ~/AI-Models -maxdepth 3`」——Pika 在 `vpipe-workspace/models/Pika-Labs` 下，比 maxdepth 3 深一层** | `ls -laR` + `du -sh`；`cat manifest.json` | 2026-11-14（文件）/ 2026-12-18（发现） | ★★★ **冲突（R84 K667 的备注）**：R84 写「本机 0 字节 Pika 权重（`~/AI-Models` 下无 `Pika-Labs`）」，实际**有**且已躺 34 天。**根因是 maxdepth 太浅**，与 R84 坑①（量错文件）同族：**判「本机有没有权重」不能只扫一层** |
+| **K676** | ★★★ **P194 三条判据本机全部实测通过（Pika H3 Flex 首次真跑）**。四臂 512×288×39 / 6 步 / seed 42 / `i8_gemm` / base `local/MiniMax-H3-FL2VA-8bit`：<br>**A 默认** 439,802 B / 43.2 s / `h3-denoise: 6 steps RE-NOISED (x0 at each sigma, then fresh noise to the next), as pika-flex-fl2va-v1's sampling contract asks`；<br>**B `VPIPE_H3_RENOISE=0`** 439,722 B / 39.4 s / **无该行**；<br>**C `lora_scale=0`** 437,593 B / contract 被读但不接管；<br>**D 无 lora** 437,593 B。<br>① **contract 接管**：日志 `pika-flex-fl2va-v1 on lora slot 0 -- its sampling contract runs 6 steps on its own grid, fresh noise each step ("steps: 6" is not used while it is live)` ⇒ pipeline 里的 `steps` 被忽略；<br>② **renoise 是换轨迹**：A vs B 六帧 `meanAbsDiff` **38.5–47.4 / 255**（p99 198–216），不是噪声级；且 B 快 **9%**；<br>③ **`lora_scale=0` ≡ 不挂 adapter**：C vs D 六帧 **max = 0**（全零差异）+ **字节数完全相同 437,593** ⇒ **强度 0 是层彻底失效，不是近似**。 | `out/r85/p194-{a,b,c,d}.mp4` + `logs/r85-p194-*.log` + `report/snapshots/r85-p194-verdict.json`；帧抽取用本机 Swift/AVFoundation（无 ffmpeg） | 2026-12-18 01:01–01:04 | ★★★ **印证 K668**（R84 从单测读到的 `sampling_contract()==nullptr` 与「前向逐位相同」），本轮给出**像素级 + 文件级双证**。**无冲突** |
+| **K677** | ★★ **TaoMate-H3 在 build 130 里是一整块未记录的能力面，`taomate_kv` 四态是决定性旋钮**。`auto`（**默认，落盘**：每提交一个 chunk 一个文件，每块 K/V **提前一块**读回，两槽各几百 MB，`i8_gemm` 开则 8 位否则 bf16）/ `bf16`（= `memory` 的精确数值）/ `int8`（仿射 group 64，读写字节减半）/ `memory`（整块进 RAM，**832×480 约 17 GB，24 GB Mac 每次前向换页**）。块级规模：**`~19 GB @ 864×480` / `~48 GB @ 1376×768`** ⇒ **24 GB 机器必须落盘，默认 auto 就是对的选择**。方法本身：base 先做**音轨**（audio-only teacher），adapter 再 **每 5 秒 4 chunk ×（3 步 + 一次 commit）**出视频，每 chunk attend 前面已提交的干净 chunk。**六条硬约束**：只做 T2AV（keyframe/reference **被忽略**不报错）、整 5 秒请求、`steps` 与两个 shift **不生效**、两边必须 32 倍数、只在 **480/768/1088 短边**验证过、`tensor_parallel` 与 Dial time-curve **均不兼容** | `strings -a` dylib（build 130）`TaoMate-H3` 全 20 条 + `taomate_kv` 描述串；`--list-models` registry 条 `TaoLiveAIGC/TaoMate-H3` | 2026-12-18 | ★★ **补白**：知识库此前只有 K95（TP rank 语义）与「2.5 GB 可下」；**`taomate_kv` 四态、块级 GB 数、六条硬约束从未记过**。本机**无权重**（`~/AI-Models` 0 命中）⇒ 只能读串 |
+| **K678** | ★ **`--list-models` 是比 `strings` 更省的一层能力面：222 项 / 33 家族**（model 144 + supplement 76 + dataset 2；Top5 = MiniMax 62 / Qwen 56 / DeepSeek 15 / Gemma 11 / Qwen-Image 10）。关键三条：<br>① **Pika 两条**：`Pika-Labs/Pika-H3-Flex-fl2va`（`parent_model_type: minimax-h3-fl2va`）与 `…-ref2va`（`parent: minimax-h3-ref2va`），均 `model_type: minimax-h3-lora`, `category: supplement`；<br>② **TaoMate 一条**：`TaoLiveAIGC/TaoMate-H3`，变体串「TaoMate 3-step streaming T2AV (TaoLiveAIGC)」；<br>③ **P-H3-Image 拆两条**：`PrunaAI/P-H3-Image`（**33B 全量** diffusers bf16，`model_type: p-h3-image`，inputs text+image → outputs image）与 `PrunaAI/P-H3-Image-no-dit`（**4B「encoder + connector + VAE，DiT 是 FL2VA 在 PrunaAI adapter 下」**），另有 LoRA 条 `PrunaAI/P-H3-Image-Comfy`（rank 128）。⇒ **K672 的「本体 = FL2VA + 适配器」在 registry 里被显式建模成两个条目** | `vpipe --list-models` 全 222 项 JSON（59.2 KB） | 2026-12-18 | ★ **新面**：registry 的 `category: supplement` 字段**正好标记「覆盖件」vs「整体件」**，与 `project_capability-three-axes` 的「最外层先查有没有 `blocks.0`」互为独立判据 |
+| **K680** | ★★★ **Pika 契约三态的第 1 态补测通过，且顺带得到 AdaLN 烘焙的行数公式**。把 `adapter.safetensors` 复制到**无 manifest** 的目录跑同一条 pipeline 并把 `steps` 设为 **8**：`states a sampling contract` **0 条**、`h3-denoise:` **0 条**、`baked AdaLN for 8 steps (15 rows)` / **138 MB** 表、退出码 0、零报错 ⇒ **无 manifest = 静默走模型默认网格且 `steps` 重新生效**。**公式：`rows = 2 × steps − 1`**（6 步 → 11 行 / 101 MB；8 步 → 15 行 / 138 MB）⇒ **可用日志行数反查「实际跑了几步」**：若写 `steps: 6` 但行数是 15，说明跑了 8 步（本轮 A 臂正是 11 行，E 臂 15 行，与各自 `steps` 一致） | `logs/r85-p194-e.log` + `out/r85/p194-e-nomanifest-steps8.mp4`（440,316 B / `143acc4f`） | 2026-12-18 01:10 | ★★★ **补齐 K668 的三态**（此前只测到第 2/3 态，K676）。**无冲突**，且给出一个**零成本反查量** |
+
+| **K679** | ★ **feature 号计数再修正：真值 76 个（R84 的 75 漏了一个），且 H3 侧仍恰好 8 个**。**漏的是 `h3-dit/1`**——它在 dylib 里**尾随一个空格**（字节取证：`…\nh3-dit-route/1\ntiles\ntune_m\nh3-dit/1 \n fmt=\n…`），所以 `strings -a … \| grep -oE "^[a-z][a-z0-9._-]*/[0-9]+$"` **恒漏它**（`$` 不匹配尾部空格）。可靠量法：`strings -a … > f; python: strip() 每行后 match ^…$; 再剔除 4 个短串 {b/6, e/6, q/5, u/3}` ⇒ **76**。另：`grep -c -x 'h3-dit/1'` 返回 **0** 也印证了尾部空格（`-x` 是全行相等）。**H3 侧 8 个固定名单**：`h3-attn-tile/1`、`h3-dit-route/1`、**`h3-dit/1`**、`h3-vvae-c3/1`、`h3-vvae-tile/1`、`minimax-h3-keyframes-with-references/1`、`minimax-h3-parts/1`、`tensor-parallel-pi-h3/1`（**R84 的名单缺 `h3-dit/1`**） | `strings -a` + 字节偏移取证（offset 1,139,382）+ 双口径对账 | 2026-12-18 | ★ **坑③第三例**（R83 少报 57、R84 报 75、本轮 76）：**凡报 `xxx/N` 形态数量，必须同时写「是否 strip()」与「是否剔除短串」**，否则跨轮永远对不上。基线已落盘 `report/snapshots/r85-feature-tokens.json` |
+
+### 本轮印证 / 冲突
+
+- **★★★ 冲突（K675 ↔ R84 K667 备注）**：「本机 0 字节 Pika 权重」**是错的**。Pika 两件 5.2 GB 从 **2026-11-14** 起就在盘上，比本轮的 P194 早了 34 天，也比 R84 的判断早。根因：`find -maxdepth 3` 只到 `models/Pika-Labs`，而实际文件在 `models/Pika-Labs/Pika-H3-Flex/fl2va/`（depth 4）。
+- **★★★ 印证（K676 ← K668 / `feedback_local-source-over-metadata`）**：Pika contract 的「三态」（无 manifest → 静默默认 / 合法 → 接管网格 / 不可跑 → 硬拒）**第 2 与第 3 个态本轮都被实测到**：A 走了接管（`steps` 被忽略），C 走了「读到了但不接管」（强度 0）。**第 1 个态（无 manifest）仍未测**——D 臂是「不挂 adapter」，不是「挂了但无 manifest」。⇒ **P194 只算了 3 条判据，第 4 条（无 manifest 静默默认）待补**。
+- **★★ 冲突（K677 ↔ K95）**：K95 只说「TaoMate 进 TP rank 之前拒绝 adapter，现在当普通 LoRA 切分，**streaming 模式仍拒绝**」；本轮 dylib 串给出**更精确的语义**：不是「拒绝」，而是 `tensor_parallel: not with TaoMate's streaming (taomate: off runs its adapter as a LoRA){}; skipping`——**clip 级跳过 streaming、退回普通 LoRA**，且**提示你可以用 `taomate: off` 显式这么干**。⇒ K95 的「拒绝」应读作「跳过 streaming 方法」。
+- **★ 口径缺口（本轮重要）**：GitHub 配额开工即 4 次，**issues 逐条 `updated_at` 未取**。R86 必须补齐——`feedback_round-state-authority` 的同族风险：**少取一项就不会知道它变了**。
+
+### 本轮实验
+
+**跑了。P194 四臂，共 4 次生成，每次 ~40 s（合计 2 min 45 s 净生成 + 启动开销），零下载。**
+
+| 臂 | 命令要点 | 产物 | 字节 | sha256 前 8 |
+|---|---|---|---|---|
+| A | 默认（contract 生效） | `out/r85/p194-a-renoise.mp4` | 439,802 | `da2be5ef` |
+| B | `VPIPE_H3_RENOISE=0` | `out/r85/p194-b-euler.mp4` | 439,722 | `9afcf107` |
+| C | `--stage-cfg minimax-h3-model-config::lora_scale=0.0` | `out/r85/p194-c-scale0.mp4` | 437,593 | `607f2812` |
+| D | 移除 `lora` 键 | `out/r85/p194-d-base.mp4` | 437,593 | `63a86334` |
+
+**本机装配日志（build 130 逐字，值得记的四个数）**：
+- `runtime LoRA … 208 modules at scale 1, rank <= 384 (diffusers decomposition, qkv fused HERE for this DiT's flat grouping, 52 of 52 banded; matrix-core band tiles ready)`
+- `baked AdaLN for 6 steps (11 rows) -- 51 projections (13216 MB of weights) replaced by 101 MB of tables`
+- `footprint 21 GB (others 34 GB, less 12 GB the AdaLN bake retires) + 8 GB headroom -> STREAM blocks`；`DiT streams its 50 blocks`
+- `adapter factors stream with their blocks -- 1268 MB spilled (200 projections), 25 MB held`
+- `21 GB` 的来历：33 GB 权重 + adapter 2.7 GB − 12 GB 被 bake 退役 ⇒ **24 GB 机器能跑 Pika 6 步，靠的是 AdaLN bake 而不是量化**
+
+**帧对比方法（本机无 ffmpeg 的绕法，值得固化）**：`swiftc` 编一个 30 行 AVFoundation 取帧器（`AVAssetImageGenerator`，`maximumSize` 缩到 256×144，`tolerance = .zero`），六帧抽样到 PNG，`PIL + numpy` 算 `meanAbsDiff / max / p99`。**编译 1 次 ~20 s，之后每片 1 s。**
+
+### 本轮踩的坑
+
+1. **★★★ 坑①（新，代价最大）pipeline 的 `hf_dir` 相对路径按「工作目录」解析，且在 lab 目录下跑会「退出码 0 + 全流程静默失败」**。第一次在 `vpipe-lab/` 下跑，日志是 `cannot open local/MiniMax-H3-FL2VA-8bit/transformer; inert` + `tokenizer.json file not readable` + `AudioVaeDecodeStage … inert`，**但 `exit code = 0`**，整条 pipeline `ran for 0.58 ms` 就结束。⇒ **必须 `cd ~/AI-Models/vpipe-workspace` 再跑，且必须检查日志里有没有 `inert`**。这是第 7 类静默失效位在「运行入口」上的新形态。
+2. **★★ 坑②（新）`lora` 的 registry 名 ≠ 磁盘布局**：registry 是 `Pika-Labs/Pika-H3-Flex-fl2va`，磁盘是 `Pika-Labs/Pika-H3-Flex/fl2va/adapter.safetensors`。直接写 registry 名会解析成不存在路径。**本轮用绝对路径绕过**（登记为 P197）。
+3. **★★ 坑③（新）macOS 没有 `setsid`，`ps` 也受限**：`setsid ... &` 直接 `command not found`，`ps aux` 返回 `operation not permitted`。**本轮改为前台 `timeout N` 串行跑**（每臂 40 s，风险低）。⇒ 技能包里的「后台 setsid」纪律在 macOS 上**不成立**，应改成「前台 timeout + 短任务」或 `launchctl`。
+4. **★ 坑④（复现）无 `ffmpeg`**：`which ffmpeg` 空，`Vpipe Manager.app/Contents/Frameworks/` 里也没有。改用 Swift/AVFoundation（见上）。
+5. **★★ 坑⑤（新）GitHub 配额 4 次起步**：`repos` + `commits` + `releases` + `pulls` 四次即归零（`used 60`）。⇒ **开工第一件事应是 `rate_limit` 读余量并排优先级**（本轮已经这么做了，但排的是「先 repos/commits/releases/pulls」，把 issues 排掉了）。正确顺序：**repos → commits → issues → releases → pulls**（issues 最容易变且最难补）。
+
+### 下一步（R85 之后）
+
+- **★★★ P168**：release 仍 `v0.1.130`（第 7 个静默日），落后 `2d1b8b16` 3 个提交。判据不变。
+- **★★★ P194 补第 4 判据**：**「有 adapter 但无 manifest」必须静默默认网格且不报错**（K668 三态的第 1 态）。做法：把 `fl2va/manifest.json` 临时改名（或复制 adapter 到无 manifest 的目录），跑同一条 pipeline，验：① 无 `states a sampling contract` 日志；② `h3-denoise` 行回到默认格式；③ **`steps` 重新生效**（设 8 步应真跑 8 步）。**零下载，2 min。**
+- **★★ P197**：`prepare-pika-h3-flex.vpipeline` 是否就是 registry 名 → 磁盘布局的落地器（零下载，1 min）。
+- **★★ P195**（R84 登记，未跑）：`audio_sigmas` 两表长度配对 + `scheduler-select` 六型。**零下载 ~15 min**，可一次覆盖。
+- **★ P198**：`taomate_kv` 实跑前置是 TaoMate 权重（2.5 GB），登记不跑。
+- **★★ 口径补**：issues 逐条 `updated_at` 本轮未取，R86 补。
