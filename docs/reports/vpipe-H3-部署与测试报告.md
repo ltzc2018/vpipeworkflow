@@ -10920,3 +10920,52 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 3. **★ 坑③（表述）换 audio σ 连画面一起换**（K696）：不能写成「给同一段画面换配音」，因果错误——audio σ 改的是联合去噪的共享轨迹。
 
 **结论**：本轮把 P202 从「★★ 待验」变成「**3 臂零下载结案**」：第一次给出 audio 路径波形级证据（网格真改音轨，效应无穷倍于=0 的噪声底），补齐「换 σ 轨迹 = 换场景」家族第 4 入口（audio_sigmas），并量出 audio=0 / video=1 帧的跨流噪声底不对称。上游主仓第 6 槽静默但 star +1，卫星仓增量均非 H3 模型层；托管 API 新增分辨率档仅作生态背景。P168 继续守；下一个最该跑 P197（registry 名 vs 磁盘布局，零下载 1 min）。
+
+### 18.89 2026-12-19 01:00 —— 第 89 轮（01:00 主槽）：**P197 结案——`prepare-pika-h3-flex` 是「落地 + models-DB 登记」器而非目录/软链创建器；registry 名 `Pika-H3-Flex-fl2va` 确实能解析（真因是相对 `local_path` 依赖 cwd），修正记忆 gotcha#2**
+
+#### 18.89.1 检索范围
+
+- **GitHub `tgo-app-dev/vpipe`**（repos / commits?since=2026-12-15 / releases?per_page=3 / issues open / pulls open）：HEAD 仍 `2d1b8b16`（12-15T11:47Z，第 7 连续静默槽）；release 仍 `v0.1.130`（tag `395c86f5`，**第 11 个静默日**，落后 3 提交）；open PR **0**；star **307（与 R88 持平）**；issue **14**（集合与 `updated_at` 与 R83–R88 逐条一致）。开工配额 56/60。
+- **ModelScope `lightx2v/Minimax-h3-Turbo`**：31 项 / 26 safetensors / 75,804,462,395 B，与 R87/R88 全量 (Name,Size) diff **空**。
+- **卫星仓**：`tgo-app-dev/valtz`（无新，HEAD a4e51d2301 12-17）；`ModelTC/LightX2V`（HEAD a013679e 12-18 #1839；open PR `#1842` LoRA 键归一化 / `#1825` audio Snake 融合 / `#1834` MP4 faststart）；`leejet/stable-diffusion.cpp`（**12-18 三条新提交** `#2639`/`#2638`/`#2637`，全在 weights/residency/prefetch）。
+- **本机源码/DB**：`repo/vpipe` @ `d72c22f`（model-fetch-stage.cc / model-registry.cc / minimax-h3-model-config-stage.cc + 单测）；LMDB `~/AI-Models/vpipe-workspace/data.mdb`。
+- YouTube/Reddit 不可达（沿用既往），社区侧无新增 H3 一手证据。
+
+#### 18.89.2 新增知识（K699–K704，6 条，详见 `vpipe-daily-knowledge.md` 第 89 轮）
+
+- **K699 ★★★ P197 结案**：`prepare-pika-h3-flex` = 下载落地（`base/hf_path`=`./models/Pika-Labs/Pika-H3-Flex/`）+ models-DB 登记（variant 名键、`local_path` 指仓库根、`local_subdir` 选子目录）。**不建 `-fl2va/` 目录、不建软链**。
+- **K700 ★★★ 修正记忆**：registry 名 `Pika-Labs/Pika-H3-Flex-fl2va` **能解析**（实测 208 modules at scale 1、contract `pika-flex-fl2va-v1`、`inert=0`）。原「解析到不存在目录」把**相对 `local_path` + 错 cwd** 误记成 registry 名不可用；绝对路径降为 cwd-无关保险。
+- **K701 ★ `lora` 解引用全链 + 双 picker**：sandbox→literal file→`resolve_model`(registry key/目录)→记录 pinned 文件优先→裸目录多点名拒绝；`lora` 字段同时挂 model picker 与 file browser。
+- **K702 ★ sd.cpp 12-18 三条**：`#2639` reclaim planner 加 `has_backing`/`matches_prefetch`、`#2638` 减 segment 间同步、`#2637` libc++ 修复——与 K686 噪声底同族、本机无复现。
+- **K703 ★ LightX2V**：`#1842` LoRA default/bare A/B 键归一化（静默跳过 adapter，同「LoRA 换槽六项体检」）、`#1825` Snake/SnakeBeta 融合含 `minimax_h3/audio_vae.py`、`#1834` MP4 faststart 仍 open。
+- **K704 ★ 主仓第 7 槽静默 + ModelScope diff 空 + 快照保存 bug 修复**（R87/R88 `ms-files.json` 存了 API 外壳，本轮摊平 `Data.Files`）。
+
+#### 18.89.3 印证与冲突
+
+- **结案（K699 ← R85 P197 待验两轮）**：prepare 的判据从「有没有生成目录」升级为「LMDB 记录 `local_path`/`local_subdir` 指向何处」。
+- **修正（K700 ↔ 记忆 `feedback_vpipeline-run-gotchas` 第 2 条）**：registry 名可用；原文把 cwd/相对路径问题误记成「registry 名本身不可用」。**与 `getcha#1`（`hf_dir` 相对路径依赖 cwd）同源**。
+- **补充（K701）**：record's pinned file wins 是「同 repo 多 variant 共享目录」的防串料机制，与「LoRA 换槽六项体检」互补。
+- **生态无冲突（K702/K703）**：均非 H3 模型层、本机不可复现。
+
+#### 18.89.4 本轮实验
+
+**跑了。P197 两段式，零下载，约 1 min。** 工作目录 `~/AI-Models/vpipe-workspace`，`VPIPE_MODEL_SOURCE=modelscope`。
+
+| 检查 | 动作 | 结果 |
+|---|---|---|
+| ① 落地器语义 | `--launch prepare-pika-h3-flex.vpipeline` | 两 stage `already registered ... Done.`，`ran 3.14 ms`，不建 `-fl2va/` 目录 |
+| ② registry 名解析 | `--launch pika-t2v-preview-fast.vpipeline`（`lora:"Pika-Labs/Pika-H3-Flex-fl2va"`） | `runtime LoRA '.../Pika-H3-Flex/fl2va/adapter.safetensors' 208 modules at scale 1`、contract `pika-flex-fl2va-v1`、`inert=0` |
+
+产物：`logs/r89/p197-prepare.log`、`logs/r89/p197-gen-registryname.log`、`report/snapshots/r89/p197-verdict.json`、`report/snapshots/r89/gh-*.json`、`ms-files.json`。
+
+#### 18.89.5 技能包脚本修改
+
+- 无脚本改动。知识与判据写入 `vpipe-daily-knowledge.md` 第 89 轮与看板 v2；「registry 名可用、绝对路径为保险、ModelScope 快照存 `Data.Files`」三条并入技能包 LoRA/检索口径说明（追加式）。
+
+#### 18.89.6 踩坑与结论
+
+1. **★ 坑①（工具超时）** `pika-t2v-preview-fast` 整跑 >120 s，前台被 Bash 默认 120 s SIGTERM，停在 vae-decode 11/12；但 P197 要的 LoRA 绑定/contract 证据在 generate 之前已完整落盘，不影响判决。⇒ 前台跑整片须设 `timeout≥300000ms` 或转后台。
+2. **★ 坑②（快照格式）** ModelScope 快照旧版存了 API 外壳 `{RequestId/Code/Message/Success/Data}`，须摊平 `Data.Files` 再 diff，否则假报「31 项全 REMOVED」。
+3. **★ 坑③（源码树）** `/tmp/vpipe` 已被系统清空（R89 实测不存在），改用 lab 内 `repo/vpipe @ d72c22f` 做静态核对（相关逻辑未变）。
+
+**结论**：P197 从「★★ 待验两轮」→「**四路证据零下载结案**」：prepare 是「落地 + DB 登记」，registry 名在 cwd=workspace 下可解析，绝对路径只是保险。上游主仓第 7 槽静默、star 持平、ModelScope 零变化；sd.cpp residency/prefetch 与 LightX2V LoRA 键归一化有卫星增量（均非 H3 模型层）。P168 继续守；下一候选 P198（需 TaoMate adapter）或 P191 ③（零下载）。

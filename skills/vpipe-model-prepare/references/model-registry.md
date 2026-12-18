@@ -209,3 +209,15 @@ $VPIPE --list-pipelines | head -50        # 列出可用流水线
 | `minimax-h3-vae` | **11.0 GB** | `subdir FL2VA`, `only:[video_vae,audio_vae]` | `inside: [FL2VA, Ref2VA]` |
 
 **三种「模型记录 ↔ 权重」形态**：① 整分区下载（旧，各带 TE+VAE = 144 GB×2）；② pieces 三条记录共享件只下一份（引擎侧）；③ **`generate_at: asked`**（默认 `release`，stage `valtz`）：**只写分区配置、零权重跑 prompt/Favor/Custom，DiT 下载推迟到生成时**。24 GB 本机 66 GB DiT 无法常驻 ⇒ 配置先行可直接用于「无下载知识同步」。⚠️ 本机若照抄，`model-remove` 的 `fs::remove_all` 会连带删共享件（K426），必须先改按记录 pin 的 files 删。
+
+---
+
+## 2026-12-19 更新（第 89 轮 · 来源：源码 `model-fetch-stage.cc` / `model-registry.cc` + LMDB `data.mdb` + 实跑 prepare/generate）
+
+**registry 名 vs 磁盘布局（P197 结案，K699–K701）——「落地器」的准确语义**：
+
+- **`prepare-pika-h3-flex` 不建 `Pika-H3-Flex-fl2va/` 目录、也不建软链**。它做两件事：① **下载落地**到 `base/hf_path`（=`./models/Pika-Labs/Pika-H3-Flex/`，`fl2va`/`ref2va` 两子目录各一 `adapter.safetensors`）；② **按 variant 名登记一条 models-DB 记录**（键 `Pika-Labs/Pika-H3-Flex-fl2va` / `-ref2va`），记录的 `local_path` 指向**仓库根**，由 `local_subdir`（fl2va/ref2va）选子目录。源码判据：`model-fetch-stage.cc:644 local_dir = base / hf_path`；`local_subdir_()` 在 `:46`。
+- **registry 名可以直接写进 `lora`，能解析**（不要再用「registry 名不可用」的旧口诀）。`resolve_adapter_file(session, ref)` 顺序：① sandbox `confine_path`（web-ui 文件浏览器写 `/loras/x.safetensors`）→ ② `fs::is_regular_file(ref)` 直取 host 路径 → ③ `resolve_model(ref)`（**registry key 或目录**皆可）→ ④ **记录自己 pin 的 `.safetensors` 优先**（两记录可共享一个 `local_path`，靠 `files` 区分 variant，避免串料）→ ⑤ 裸目录仅 1 个 `.safetensors` 才算、多个点名拒绝。
+- **真正的坑是「相对 `local_path` 依赖 cwd」**：记录里 `local_path: ./models/Pika-Labs/Pika-H3-Flex` 是**相对路径** ⇒ 必须 `cd ~/AI-Models/vpipe-workspace` 再跑（与 `hf_dir` 等相对路径同源）。**绝对路径只是 cwd-无关的保险，不是必需**。
+- 实测（第 89 轮）：`lora: "Pika-Labs/Pika-H3-Flex-fl2va"` → `runtime LoRA '.../Pika-H3-Flex/fl2va/adapter.safetensors' -- 208 modules at scale 1`、`states a sampling contract (pika-flex-fl2va-v1)`、`grep -c inert`=0。
+- **ModelScope 快照口径**：存 `d['Data']['Files']` 摊平成 `{Path:Size}`，**不要存整个响应外壳**（R87/R88 存成 `{RequestId/Code/Message/Success/Data}` ⇒ 跨轮 diff 会假报「全 REMOVED」）。

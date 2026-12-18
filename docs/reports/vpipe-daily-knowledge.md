@@ -5671,3 +5671,49 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 ### 本轮结论
 
 P202 从「★★ 待验」变成「**3 臂零下载结案**」：第一次给出 audio 路径波形级证据（网格真改音轨，效应无穷倍于=0 的噪声底），并补齐「换 σ 轨迹 = 换场景」家族的第 4 种入口（audio_sigmas）。同时量出**音轨噪声底=0 / 视频帧噪声底=1**的跨流不对称。上游主仓第 6 槽静默但 star +1、valtz/LightX2V/sd.cpp 有卫星增量（均非 H3 模型层）；托管 API 新增分辨率档仅作生态背景。P168 继续守；下一个最该跑 P197（registry 名 vs 磁盘布局，零下载 1 min）。
+
+## 第 89 轮（2026-12-19 01:00 · 01:00 主槽 · state 88 ⇒ R89）
+
+> 上游 vpipe **第 7 个连续静默槽**：`main` HEAD 仍 **`2d1b8b16`（12-15T11:47Z）**（`commits?since=2026-12-15` 只返 1 条 = HEAD 自身），release 仍 **`v0.1.130`**（tag `395c86f5`，**第 11 个 release 静默日**，落后 3 提交），open PR **0**，fork **31**，star **307（与 R88 持平）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]` 与 R83–R88 逐条一致）。**开工配额 56/60。**
+> **本轮是「P197 结案槽」：把 registry 名 vs 磁盘布局这条从 R85 挂了两轮的 ★★ 待验，用「读源码 + 读 LMDB + 跑 prepare + 跑一次生成」四路证据一次钉死，并顺手推翻了一条存进记忆的过强表述。** 增量 6 条（K699–K704）。
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 与本机实测是否冲突 |
+|---|---|---|---|---|
+| **K699** | ★★★ **P197 结案：`prepare-pika-h3-flex` 是「下载落地 + models-DB 登记」器，不是目录/软链创建器**。它把文件落到 `base/hf_path`（=`./models/Pika-Labs/Pika-H3-Flex/`，fl2va/ref2va 两个子目录各一 `adapter.safetensors`），并按 **variant 名**登记一条 LMDB 记录（`Pika-Labs/Pika-H3-Flex-fl2va` / `-ref2va`），记录里的 `local_path` 指向**仓库根** `./models/Pika-Labs/Pika-H3-Flex`、由 `local_subdir`（fl2va/ref2va）选子目录。**不生成 `Pika-H3-Flex-fl2va/` 目录，也不建软链。** 判据实测：`--launch prepare-pika-h3-flex` → 两 stage 各打 `already registered; set overwrite_existing=true to refresh. Done.`，`ran for 3.14 ms`，**零下载**；源码 `model-fetch-stage.cc:644 local_dir = base / hf_path` | 源码 `repo/vpipe/stages/model-fetch-stage.cc:46 local_subdir_ / :644 local_dir / :585 reg_key`；LMDB `~/AI-Models/vpipe-workspace/data.mdb` strings 见两条记录键 + `./models/Pika-Labs/Pika-H3-Flex`；`logs/r89/p197-prepare.log` | 2026-12-19 01:04 | ★ **无冲突**。把 P197 从「待验」变「结案」；澄清「落地器」= DB 登记而非文件系统别名 |
+| **K700** | ★★★ **推翻存进记忆的过强表述**：registry 名 `Pika-Labs/Pika-H3-Flex-fl2va` 在 build 130 上**确实能解析**（不是「解析到不存在目录」）。`resolve_adapter_file` → `resolve_model` 命中 models-DB 记录后，取**记录自己 pin 的文件**。实测：`lora: "Pika-Labs/Pika-H3-Flex-fl2va"` 日志 `runtime LoRA '.../models/Pika-Labs/Pika-H3-Flex/fl2va/adapter.safetensors' -- 208 modules at scale 1, rank <= 384`、`states a sampling contract (pika-flex-fl2va-v1)`、`h3-denoise: 6 steps RE-NOISED`。**真正根因是记录 `local_path` 是相对路径 `./models/...` ⇒ 必须 `cd ~/AI-Models/vpipe-workspace` 再跑**（与 gotcha 的 `hf_dir` 相对路径同源）；**绝对路径只是 cwd-无关的稳妥 fallback，不是必需**。 | `logs/r89/p197-gen-registryname.log`（inert=0）；源码 `repo/vpipe/stages/model-registry.cc:166-215 resolve_adapter_file`；单测 `tests/unit-tests/model-config-stages.cc:806-855`（`takes either value`） | 2026-12-19 01:08 | ★★★ **修正 `feedback_vpipeline-run-gotchas` 第 2 条**：原文「直接写 registry 名解析到不存在的目录」是错的（真因是 cwd/相对 local_path）。绝对路径建议保留为「最稳」，但「registry 名不可用」要删 |
+| **K701** | ★ **`lora` 解引用全链 + 字段双 picker（静态源码 + 单测）**：`resolve_adapter_file(session, ref)` 顺序 = ① sandbox `confine_path`（web-ui 文件浏览器写 `/loras/x.safetensors` 这种 chroot 路径）→ ② `fs::is_regular_file(ref)` 直取 host 路径 → ③ `resolve_model(session, ref)`（**registry key 或目录**皆可；`from_registry` 假且目录不存在才报 `neither a file, a registered model, nor a directory`）→ ④ **记录自己 pin 的 `.safetensors` 优先**（两记录可共享一个 `local_path`，靠 `files` 区分 variant）→ ⑤ 裸目录：仅 1 个 `.safetensors` 才算数，多个**点名拒绝**不猜。`lora` 字段同时挂 model picker（`suggest_db=kModelRegistryDb`、`suggest_db_type=minimax-h3-lora`）与 file browser（`is_path`、`path_filter=weights`） | `repo/vpipe/stages/model-registry.cc:166-215`；`repo/vpipe/stages/minimax-h3-model-config-stage.cc:120-140`；单测 `every_lora_key_offers_a_filtered_model_picker` + `a_lora_picked_in_the_sandbox_resolves` | 2026-12-19 01:09 | ★ 与 memory「LoRA 换槽六项体检」互补：**record's pinned file wins** 是「同名多 variant 共享目录」不串料的机制保证。**无冲突** |
+| **K702** | ★ **sd.cpp 12-18 三条新提交，全在 weights/residency/prefetch 子系统**（与本机噪声底 K686 同源，但属 CUDA/backend，本机无复现路径）：① `#2639`（`4aaf34b`，12-18T15:26）**reclaim planner 增加 `has_backing`/`matches_prefetch`**，避免在 RAM/VRAM 压力下重复文件回读（9 文件 +85/−36）；② `#2638`（`e1a2d6a`，12-18T14:10）**减少 graph segment 间同步**，动 prefetcher/residency/segment_weight_pipeline（23 文件 +387/−49）；③ `#2637`（`b6f8f93`）libc++ 构建修复 | `report/snapshots/r89/gh-sdcpp-commits.json`；commits API 三条 patch（reclaim_planner/residency_capacity/residency_reclaim） | 2026-12-19 01:02 | ★ **无本机冲突**。生态背景：这类「驻留块随压力浮动」正是 K686 `DiT residency 31 vs 32` 噪声底的同族机制 |
+| **K703** | ★ **LightX2V 新 PR 三则（open）**：① `#1842`（12-18）**fix(lora): 解析 default/bare A/B 键**——共享动态加载器把任意位置的 `lora_A`/`lora_B` 替换后留下 `.lora_down.default.weight`（运行期要 `.lora_down.weight`）⇒ **注册静默跳过 adapter、热换残留旧权重**；② `#1825`（12-16，open）**Snake/SnakeBeta 激活融成 bitwise-exact Triton 核**，覆盖 `minimax_h3/audio_vae.py`；③ `#1834` MP4 faststart（H3 视频输出）仍 open | `report/snapshots/r89/gh-lx2v-pulls.json`；PR 1842/1825 body | 2026-12-19 01:03 | ★ **#1842 与 memory「LoRA 换槽六项体检」同族**（名字归一化失败 ⇒ 静默不绑），可作外部印证；均非本机可复现（RelayVSR/CUDA/服务端） |
+| **K704** | ★ **主仓第 7 槽静默 + ModelScope diff 空 + 快照保存 bug 修复**：HEAD/release/PR/star/issue 全部同 R88（见上引）；ModelScope `lightx2v/Minimax-h3-Turbo` (Name,Size) 与 R87/R88 **全量 diff 空**（31 项 / 26 safetensors / **75,804,462,395 B**）。**副产物坑**：R87、R88 的 `report/snapshots/r{87,88}/ms-files.json` 实际存的是**API 外壳**（`RequestId/Code/Message/Success/Data` 五键），文件表嵌在 `Data.Files` 里没摊平 ⇒ 直接用顶层键 diff 会误报「31 项全 REMOVED」。本轮 R89 改为存 `Data.Files` 摊平的 `{Path:Size}`，并把旧快照按 `Data.Files` 重新解出后比对确认真空 | `report/snapshots/r89/ms-files.json`（31 项合法）；R87/R88 快照重解后 count=31 total=75,804,462,395 与 R89 逐条同 | 2026-12-19 01:01 | ★ **无内容冲突**；**工具坑**：ModelScope 快照必须存 `d['Data']['Files']` 摊平，不能存整个响应 |
+
+### 本轮印证 / 冲突
+
+- **★★★ 结案（K699 ← R85 P197 待验两轮）**：`prepare-pika-h3-flex` 只做「下载到 `base/hf_path` + 按 variant 名登记 LMDB」；不建 `-fl2va/` 目录、不建软链。判据从「有没有生成目录」升级为「LMDB 记录 `local_path`/`local_subdir` 指向何处」。
+- **★★★ 修正（K700 ↔ `feedback_vpipeline-run-gotchas` 第 2 条）**：registry 名**能**解析（实测 208 modules at scale 1、contract `pika-flex-fl2va-v1`）。原文「解析到不存在目录」把**相对 `local_path` + 错 cwd** 误记成「registry 名本身不可用」。⇒ 记忆须改：registry 名可用（前提 record 在、cwd=workspace）；绝对路径降为「cwd-无关的保险」。
+- **★ 补充（K701）**：`resolve_adapter_file` 的「record's pinned file wins」是「一个 repo 多 variant 共享目录」的防串料机制——与「LoRA 换槽六项体检」互补。
+- **★ 生态（K702/K703）**：sd.cpp residency/prefetch 三条、LightX2V LoRA 键归一化 #1842、audio Snake 融合 #1825，均非 H3 模型层、本机不可复现，仅作背景与外部印证。
+- **★ 工具坑（K704）**：ModelScope 快照保存格式 bug（存了外壳），本轮修正。
+
+### 本轮实验
+
+**跑了。P197 两段式，零下载，总约 1 min（prepare 3.14 ms + 一次生成 ~40 s）。** 工作目录固定 `~/AI-Models/vpipe-workspace`，`VPIPE_MODEL_SOURCE=modelscope`。
+
+| 检查 | 动作 | 结果 |
+|---|---|---|
+| ① 落地器语义 | `vpipe --launch ./pipelines/prepare-pika-h3-flex.vpipeline` | 两 stage `already registered ... Done.`，`ran for 3.14 ms`；确认不建 `-fl2va/` 目录 |
+| ② registry 名可解析 | `vpipe --launch ./pipelines/pika-t2v-preview-fast.vpipeline`（`lora: "Pika-Labs/Pika-H3-Flex-fl2va"`） | 日志 `runtime LoRA '.../Pika-H3-Flex/fl2va/adapter.safetensors' -- 208 modules at scale 1`、contract `pika-flex-fl2va-v1`、`h3-denoise: 6 steps RE-NOISED`；`grep -c inert` = **0** |
+
+- **判决 PASS**：P197 结案——prepare 是「DB 登记 + 落地」，registry 名**可用**（cwd=workspace 前提下）。
+- **产物**：`logs/r89/p197-prepare.log`、`logs/r89/p197-gen-registryname.log`（生成被工具 120 s 超时截在 vae-decode 11/12，但 LoRA 绑定/契约证据在生成前已完整落盘，不影响判据）；LMDB `data.mdb` 实读；静态源码 `repo/vpipe/stages/model-registry.cc`、`model-fetch-stage.cc`。
+
+### 本轮踩的坑
+
+1. **★★ 坑①（工具超时）`pika-t2v-preview-fast` 整跑 >120 s**：Bash 工具默认 120 s 把前台 SIGTERM 掉，生成停在 `vae decode 11/12`。**但 P197 要的证据（LoRA 绑定、contract）在 generate-video 之前就打印完了**，截断不影响判决。⇒ 下次要在前台跑完整片，须显式设 `timeout` 参数 ≥300000ms，或改后台 + `.done` 幂等。
+2. **★★ 坑②（快照格式）ModelScope 快照存了 API 外壳**（K704）：旧 `ms-files.json` 顶层是 `RequestId/Code/.../Data`，需 `d['Data']['Files']` 摊平；否则跨轮 diff 假报「全 REMOVED」。
+3. **★ 坑③（记忆纠错）`/tmp/vpipe` 树已被系统清空**：board 记的「现行树 /tmp/vpipe @ e4c67b68」本轮不存在，改用 lab 内 `repo/vpipe` @ `d72c22f`（旧档，但 model-fetch/resolve 逻辑未变，结论不受影响）。⇒ 下轮若需最新源码须重取。
+
+### 本轮结论
+
+P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`prepare-pika-h3-flex` = 下载落地（`base/hf_path`）+ models-DB 登记（variant 名键、`local_path` 指仓库根、`local_subdir` 选子目录），**不建目录/软链**；而 registry 名 `Pika-Labs/Pika-H3-Flex-fl2va` 在 cwd=workspace 下**确实能解析到正确 pinned 文件**（实测 208 modules at scale 1 + `pika-flex-fl2va-v1` 契约）。**顺手推翻记忆里「registry 名解析到不存在目录」的过强表述**——真因是相对 `local_path` 依赖 cwd。上游主仓第 7 槽静默、star 持平、ModelScope 零变化；sd.cpp residency/prefetch 与 LightX2V LoRA 键归一化有卫星增量（均非 H3 模型层）。P168 继续守；下一个最该跑转向长期挂起的 P198（taomate_kv 默认落盘验证，需先备 TaoMate adapter）或 P191 ③（零下载，build 130 可跑部分）。

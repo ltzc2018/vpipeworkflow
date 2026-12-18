@@ -1,6 +1,6 @@
 # vpipe 工作流技能包
 
-把本机验证通过的 vpipe 生成路线固化成 7 个可复用的技能。每个技能包含：SKILL.md（中文说明 + 使用教程）、可运行的流水线模板（`assets/`）、参考资料（`references/`）、辅助脚本（`scripts/`）。
+把本机验证通过的 vpipe 生成路线固化成可复用技能。每个生成技能包含：SKILL.md（中文说明 + 使用教程）、可运行的流水线模板（`assets/`）、参考资料（`references/`）、辅助脚本（`scripts/`）。另有 `git-push` 项目技能，记录 SSH/HTTPS 双通道推送与安全预检。
 
 ## 技能清单
 
@@ -13,6 +13,7 @@
 | **[vpipe-first-last-to-video](vpipe-first-last-to-video/)** | 双图 → 插值视频 | 两端都钉住，**商品能全程保留**（全片 SSIM 0.6657 最高） |
 | **[vpipe-live-preview](vpipe-live-preview/)** | TAE-H3 实时预览 | 去噪过程中实时看低清画面，Web UI 功能 |
 | **[vpipe-model-prepare](vpipe-model-prepare/)** | 下载/量化/注册/回收磁盘 | 硬链接复用省 27GB；`rm` 是 shim 要用 `/bin/rm` |
+| **[git-push](git-push/)** | GitHub SSH/HTTPS 双通道推送 | SSH 远程与 `gh auth git-credential` 均已验证 |
 
 ## 快速选型
 
