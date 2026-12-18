@@ -10836,7 +10836,7 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 
 **四判决全 PASS**：① `lora_scale` 存活（C 在 stage 丢弃下仍 `at scale 0`）；② scale=0 契约不 LIVE（C 有 `states a contract` 无 `h3-denoise`，B 两者都有）；③ scale=0 ≡ 无 adapter（A vs C 帧差在噪声底内；C vs D 6/6 帧 max=0）；④ 配置面随 stage 一起丢（A/B/C 无 shifts 行，D 有）。
 
-**逐像素比较**（`scripts/r87_framecompare.swift`，128×72，6 帧）：C vs D = 全 0（逐位同）；A vs C = `mean 1.713–2.227 / p99 6–8 / max 87–91`（K686 噪声底内）。**产物**：`out/r87/p199-{a,b,c,d}.mp4`；日志 `logs/r87-p199-*.log`；判决 `report/snapshots/r87/p199-verdict.json`。
+**逐像素比较**（`scripts/r87_framecompare.swift`，128×72，6 帧）：C vs D = 全 0（逐位同）；A vs C = `mean 1.713–2.227 / p99 6–8 / max 87–91`（K686 噪声底内）。**产物**：`out/r87/p199-{a,b,c,d}.mp4`；日志 `logs/r87-p199-{a-drop,b-lora1,c-lora0-drop,d-lora0-valid}.log`；判决 `report/snapshots/r87/p199-verdict.json`。
 
 #### 18.87.5 技能包 / 脚本修改
 

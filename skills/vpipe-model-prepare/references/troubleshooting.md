@@ -124,4 +124,4 @@
 
 `scripts/framediff.sh` import PIL/numpy，**本机 `/usr/bin/python3` 没有科学栈 ⇒ 该脚本实际跑不起来**。可用通路：`scripts/r87_framecompare.swift`（自包含 Swift/AVFoundation，`swiftc -O` 编译一次 ~20 s，逐像素 mean/max/p99，128×72 ×6 帧）。这是本机唯一可靠的帧级判据工具。
 
-**证据**：`logs/r87-p199-{a,b,c,d}.log`、`out/r87/p199-*.mp4`、`report/snapshots/r87/p199-verdict.json`（lab 目录）。
+**证据**：`logs/r87-p199-{a-drop,b-lora1,c-lora0-drop,d-lora0-valid}.log`、`out/r87/p199-*.mp4`、`report/snapshots/r87/p199-verdict.json`（lab 目录）。

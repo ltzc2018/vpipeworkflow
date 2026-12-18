@@ -5609,7 +5609,7 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **判决③（scale=0 ≡ 无 adapter）PASS**：A vs C 帧差在噪声底内；C vs D 6/6 帧 max=0。
 - **判决④（配置面随 stage 一起丢）PASS**：A/B/C 均无 `MiniMaxH3ModelConfigStage … shifts` 行，D 有。
 
-**产物**：`out/r87/p199-{a,b,c,d}.mp4`；日志 `logs/r87-p199-*.log`；判决 `report/snapshots/r87/p199-verdict.json`；逐像素比较器 `scripts/r87_framecompare.swift`（自包含 Swift/AVFoundation，无 numpy/PIL）。
+**产物**：`out/r87/p199-{a,b,c,d}.mp4`；日志 `logs/r87-p199-{a-drop,b-lora1,c-lora0-drop,d-lora0-valid}.log`（+ `r87-p199-runner.log`）；判决 `report/snapshots/r87/p199-verdict.json`；逐像素比较器 `scripts/r87_framecompare.swift`（自包含 Swift/AVFoundation，无 numpy/PIL）。
 
 ### 本轮踩的坑
 
