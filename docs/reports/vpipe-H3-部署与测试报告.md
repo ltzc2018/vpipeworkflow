@@ -10969,3 +10969,52 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 3. **★ 坑③（源码树）** `/tmp/vpipe` 已被系统清空（R89 实测不存在），改用 lab 内 `repo/vpipe @ d72c22f` 做静态核对（相关逻辑未变）。
 
 **结论**：P197 从「★★ 待验两轮」→「**四路证据零下载结案**」：prepare 是「落地 + DB 登记」，registry 名在 cwd=workspace 下可解析，绝对路径只是保险。上游主仓第 7 槽静默、star 持平、ModelScope 零变化；sd.cpp residency/prefetch 与 LightX2V LoRA 键归一化有卫星增量（均非 H3 模型层）。P168 继续守；下一候选 P198（需 TaoMate adapter）或 P191 ③（零下载）。
+
+### 18.90 2026-12-19 03:00 —— 第 90 轮（03:00 补偿槽）：**去重/纠偏槽——P143 认回 K493 已结案（脉动=window−1 设计产物）；主仓第 8 槽静默、ModelScope 第 3 槽零变化；P178 前置探针确认 pct 为 env-only**
+
+#### 18.90.1 检索范围
+
+- **GitHub `tgo-app-dev/vpipe`**：`repos`（star/fork/issue/pushed_at/has_pages）、`commits?per_page=5`、`releases?per_page=4`、`pulls?state=open`、`issues?state=open`（开工配额 59/60）。
+- **卫星仓**：`tgo-app-dev/valtz`（commits）、`leejet/stable-diffusion.cpp`（commits）、`ModelTC/LightX2V`（commits + `pulls?state=open`，并对 `#1843`/`#1838` 取 body）。
+- **ModelScope** `lightx2v/Minimax-h3-Turbo` 文件表（摊平 `Data.Files`）与 repo 元数据；与 R89 `ms-files.json` 做 (Name,Size) 全量 diff。
+- **本机**：`Helpers/vpipe --version`（`0.1 (395c86f*0)`）、`Frameworks/libvpipe.0.dylib`（80,414,400 B = build 130）的关键词计数（taomate=54 / dials=14 / relayvsr=191 / anyflow=0 / H3 feature 号仍 8）；`repo/vpipe @ d72c22f`（11-20，早于 anyflow）。
+- **不可达**：HuggingFace `api/models?search` 返回空、模型页 HTTP 000；ModelScope `dolphin/models` 搜索端点 404。（WebSearch 按纪律不依赖，curl 直连为主。）
+
+#### 18.90.2 新增知识（K705–K709，5 条，详见 `vpipe-daily-knowledge.md` 第 90 轮）
+
+- **K705** 主仓第 8 个连续静默槽：HEAD `2d1b8b16`（12-15）、release `v0.1.130`（第 12 静默日，落后 3 提交）、PR 0、star 307（持平）、issue 14（集合与 updated_at 逐条同 R83–R89）。
+- **K706** ModelScope `lightx2v/Minimax-h3-Turbo` 连续第 3 槽零变化（31 blobs / 75,804,462,395 B；repo `LastUpdatedTime=2026-11-24 14:36 UTC`）。
+- **K707** 卫星仓 HEAD 全未动；LightX2V 4 个新 open PR `#1843`（稀疏 attn `triton_ar` 至少 1 key block）/`#1841`（flux2 aspect）/`#1840`（server）/`#1838`（姿态 `stickwidth_type`），均非 H3 模型层、本机不可复现。
+- **K708** ★★★ 纠偏：P143 早在 2026-12-05 K493 已结案（脉动=window−1=15 设计产物），本轮复算确认（B 峰锚 keyframe 组 index0，B/A=3.55×grand / 4.99×f_ratio）。
+- **K709** ★★ P178 前置探针：build 130 的 `--wired-pool-mb/--swap-allowance-mb/--memory-cap-mb` CLI 接受无 reject；`--wired-pool-pct` 非 CLI 标志（env `VPIPE_WIRED_POOL_PCT` only）；运行时 reject 待真实生成验。
+
+#### 18.90.3 印证与冲突
+
+- **★★★ 纠偏（K708 ↔ 看板 P143）**：看板把 P143 列为 ★★★ 待验，实际 K493 已结案——本轮认回并标记结案。教训：**开跑"待验"前先 grep 技能包 references**（本轮坑①）。
+- **★ 印证（K705/K706）**：主仓第 8 槽、ModelScope 第 3 槽连续零变化；`pushed_at=2026-12-16T09:20:13Z` 仍为 star 抖动（非新提交）。
+- **★ 部分推进（K709 ↔ P178）**：`--wired-pool-pct` 不存在（印证「`--wired-pool-mb` 绝对值取代 pct」的口径）；运行时静默 no-op 未验。
+
+#### 18.90.4 本轮实验
+
+**本轮无新生成实验，仅一次零下载 CLI 探针（P178 前置，≈30 s）。** 判定依据：所有 ★★★/★★ runnable H3 项均受阻——P168 等 release；P191③ 缺 anyflow2 源码（`repo/vpipe @ d72c22f` 早于 anyflow，dylib anyflow=0）；P198 缺 TaoMate adapter（本机 0 命中）；P143 已 K493 结案。
+
+| 探针 | 命令 | 结果 |
+|---|---|---|
+| 三内存标志 CLI 接受 | `vpipe --wired-pool-mb 16384` / `--swap-allowance-mb 2048` / `--memory-cap-mb 16000` `--gpu-info` | 均 rc0、正常 `gpu-info`、无 reject |
+| pct 是否 CLI 标志 | `vpipe --wired-pool-pct 75 --gpu-info` | `unknown argument '--wired-pool-pct'` ⇒ env-only |
+| 运行时 reject | `vpipe --wired-pool-mb 16384 --list-models` | rc0、正常列 registry、stderr 空、无 `no model manager` |
+
+产物：`report/snapshots/r90/{p178-probe.json, p143-verdict.json, r90-*.json, ms-files.json}`；`scripts/r90_p143_rejudge.py`。
+
+#### 18.90.5 技能包脚本修改
+
+- `skills/vpipe-model-prepare/references/relayvsr-flashvsr.md`：追加 **K708 · 2026-12-19（R90）** 节，把 P143 认回 K493 结案并给出 R90 复算数据（峰锚 keyframe 组、B/A=3.55×/4.99×、`window:16` 对齐）；标注 `window=32` 峰落 31 仍待复现。已**双源同步**（lab 版与 `~/.workbuddy/skills` 安装版字节一致，37,432 B，`cmp` 通过）。
+- 新增脚本 `scripts/r90_p143_rejudge.py`（零生成复算 P143，产出 `report/snapshots/r90/p143-verdict.json`）。
+
+#### 18.90.6 踩坑与结论
+
+1. **★★ 坑①（去重）先查技能包再跑"待验"**：P143 看板标 ★★★，实际 K493（2026-12-05）已结案且录了同一份 p29 数据。开跑任何"待验"前先 `grep` 技能包 references 是否已有结论，否则重复劳动。
+2. **★ 坑②（网络）HF 全不可达**（api 返回空 / 模型页 000）：本轮 HF 侧无增量，改用 ModelScope 已知 repo 元数据 + GitHub 卫星仓覆盖。
+3. **★ 坑③（rc 掩码）`cmd | head` 后 `$?` 是 head 退出码**：判 `--wired-pool-pct` 时要看输出文本（`unknown argument`）而非 rc；`--list-models` 已改用重定向验证 exit=0。
+
+**结论**：本轮本质是「去重/纠偏槽」。上游第 8 槽静默、ModelScope 第 3 槽零变化、卫星仅 LightX2V 非 H3 增量。最有价值产出是把 P143 认回 K493 结案（脉动=window−1 设计产物，复算加强证据），并用 P178 前置探针确认 `--wired-pool-pct` 为 env-only、三绝对值内存标志 CLI 可传。P168 继续守；下一实跑候选 P198（需先备 TaoMate adapter 2.5 GB）。

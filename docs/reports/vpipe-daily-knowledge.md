@@ -5717,3 +5717,48 @@ P202 从「★★ 待验」变成「**3 臂零下载结案**」：第一次给�
 ### 本轮结论
 
 P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`prepare-pika-h3-flex` = 下载落地（`base/hf_path`）+ models-DB 登记（variant 名键、`local_path` 指仓库根、`local_subdir` 选子目录），**不建目录/软链**；而 registry 名 `Pika-Labs/Pika-H3-Flex-fl2va` 在 cwd=workspace 下**确实能解析到正确 pinned 文件**（实测 208 modules at scale 1 + `pika-flex-fl2va-v1` 契约）。**顺手推翻记忆里「registry 名解析到不存在目录」的过强表述**——真因是相对 `local_path` 依赖 cwd。上游主仓第 7 槽静默、star 持平、ModelScope 零变化；sd.cpp residency/prefetch 与 LightX2V LoRA 键归一化有卫星增量（均非 H3 模型层）。P168 继续守；下一个最该跑转向长期挂起的 P198（taomate_kv 默认落盘验证，需先备 TaoMate adapter）或 P191 ③（零下载，build 130 可跑部分）。
+
+## 第 90 轮（2026-12-19 03:00 · 03:00 补偿槽 · state 89 ⇒ R90）
+
+> 上游 vpipe **第 8 个连续静默槽**：`main` HEAD 仍 **`2d1b8b16`（12-15T11:47:36Z）**，release 仍 **`v0.1.130`**（tag `395c86f5`，**第 12 个 release 静默日**，落后 3 提交），open PR **0**，fork **31**，star **307（与 R88/R89 持平）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]` 与 `updated_at`（最新 `2026-11-16T09:12:21Z`）与 R83–R89 逐条完全一致）。**开工配额 59/60。**
+> **本轮主判决是「去重/纠偏」：P143 其实早在 2026-12-05 的 K493 就已结案，看板把它当 ★★★ 待验是过期条目。** 本轮复算确认结论，并把该条目标记结案；真正的零下载小额实验是 P178 前置探针（内存口径三标志 CLI 行为）。增量 5 条（K705–K709）。
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 与本机实测冲突 |
+|---|---|---|---|---|
+| **K705** | ★ **主仓第 8 个连续静默槽**：`main` HEAD 仍 `2d1b8b16`（12-15T11:47:36Z，commits 列表头仍是它），release 仍 `v0.1.130`（tag `395c86f5`，第 12 个 release 静默日，落后 3 提交 `4dcea1d6`/`e4c67b68`/`2d1b8b16`），open PR **0**，fork 31，star **307**（持平），issue 14（集合与 `updated_at` 与 R83–R89 逐条一致）。`pushed_at=2026-12-16T09:20:13Z` 仍为 star 抖动产物（R84 已证否） | `report/snapshots/r90/r90-commits.json`、`r90-releases.json`、`r90-issues.json`、`r90-pulls.json`（=`[]`）；repos API | 2026-12-19 03:03 | ★ **无冲突**，P168 继续守 |
+| **K706** | ★ **ModelScope `lightx2v/Minimax-h3-Turbo` 连续第 3 槽零变化**：(Name,Size) 全量 diff 与 R89 `ms-files.json` **空**（31 blobs / 26 safetensors / **75,804,462,395 B**）；repo `LastUpdatedTime` = **2026-11-24 14:36 UTC**（unix 1795530999，即 R84 前后那次上传后未再动） | `report/snapshots/r90/ms-files.json`（摊平 `Data.Files`）；`/api/v1/models/lightx2v/Minimax-h3-Turbo` 元数据 | 2026-12-19 03:05 | ★ **无冲突**；无新适配器上传 |
+| **K707** | ★ **卫星仓：HEAD 全未动，仅 LightX2V 新增 4 个 open PR（均非 H3 模型层）**：valtz HEAD 仍 `a4e51d2301`（12-17）、sd.cpp HEAD 仍 `4aaf34b`（#2639，12-18T15:26）、LightX2V HEAD 仍 `a013679e`（#1839，12-18T09:09）。新 open PR：`#1843`（fix attn：`triton_ar` 稀疏注意力短序列至少保留 1 个 key block，sparsity_ratio=0.8 时 128-token 会选中 0 块被拒——**CUDA/Triton 侧，本机 M5 无可复现**）、`#1841`（flux2 aspect ratio）、`#1840`（server 字节范围/UTF-8 文件名）、`#1838`（`human_visualization.py` 的 `stickwidth_type` 具名 ValueError——**姿态预处理，CPU python**）。#1834（MP4 faststart，H3 输出）仍 open | `report/snapshots/r90/r90-valtz.json`、`r90-sdcpp.json`、`r90-lx2v.json`、`r90-lx2v-pulls.json`；PR 1843/1838 body | 2026-12-19 03:04 | ★ **无本机冲突**；`#1843` 的「稀疏注意力块数下限」是生态侧对 `sage/sparse attn` 家族的补丁，本机 build 130 的 `sage_*` 仍是「接受但忽略」（K663），不可复现 |
+| **K708** | ★★★ **纠偏（看板过期条目）：P143「RelayVSR 脉动改判」并非待验，早在 2026-12-05 的 K493 就已结案**——脉动周期 ≡ `window − 1`（本机 `window=16` ⇒ 周期 **15**）是分块关键帧扩散 + RGB 插值的**算法设计产物，非缺陷**。技能包 `relayvsr-flashvsr.md` 的 K493 已录同一份 `p29_results.json` 数据（A-lanczos `grand=0.0253/f_ratio=0.145/peak_excess=0.657` vs B-relayvsr `grand=0.0903/f_ratio=0.7226/peak_excess=1.4287`）。本轮独立复算（`scripts/r90_p143_rejudge.py`）**确认并加强**：B（relayvsr）period-15 峰落在 **keyframe 组 index 0**（group0=0.2194，次峰 group2=0.211），A 的峰落在随机组 index 3（无结构），B/A 能量比 = **3.55×（grand）/ 4.99×（f_ratio）**。⇒ 周期数 = window−1 且峰锚在关键帧组 = 设计产物铁证。**此项不重复计为新知识/新实验，仅用于把看板 ★★★ 过期条目标记结案** | `report/p29_results.json`；`scripts/r90_p143_rejudge.py` → `report/snapshots/r90/p143-verdict.json`；技能包 `vpipe-model-prepare/references/relayvsr-flashvsr.md` 的 K493（2026-12-05）；流水线 `~/AI-Models/vpipe-workspace/pipelines/p29-relayvsr-x2.vpipeline`（`window:16`） | 2026-12-19 03:27 | ★ **无冲突**；**纠偏**：看板 P143 行（第 4 节 ★★★）与实际状态（K493 已结案）不一致，本轮修正 |
+| **K709** | ★★ **P178 前置探针（零下载、CLI 层，本轮唯一实跑）**：build 130 对 `--wired-pool-mb 16384` / `--swap-allowance-mb 2048` / `--memory-cap-mb 16000` **在 CLI 解析层与 `--list-models` 的 registry 枚举路径上全部接受、rc=0、无 reject 串、stderr 空**；而 **`--wired-pool-pct` 不是 CLI 标志**（`vpipe: unknown argument '--wired-pool-pct'`）⇒ pct 只能走 env `VPIPE_WIRED_POOL_PCT`（印证 P178「`--wired-pool-mb` 绝对值取代 pct」的口径）。dylib 里 `wired_pool_mb: rejected -- no model manager in this build` **只可能在实际 model-manager 初始化的生成路径触发**，本轮 `--gpu-info`/`--list-models` 都不初始化 model manager，**未能触发** ⇒ 运行时是否静默 no-op 仍待一次真实 pipeline 载重验证 | `report/snapshots/r90/p178-probe.json`；`/tmp/r90-lm.{out,err}`；`scripts/p188_flag_probe.sh`（R80 只读串、未跑标志，本轮首次真传三标志） | 2026-12-19 03:31 | ★ **部分推进 P178**（pct 是 env-only、三绝对值标志 CLI 可传已确认；运行时 reject 未验）。**无冲突** |
+
+### 本轮印证 / 冲突
+
+- **★★★ 纠偏（K708 ↔ 看板 P143）**：P143 不是待验——K493（2026-12-05）已结案「脉动=window−1 设计产物」；本轮复算再证（峰锚 keyframe 组、3.55×/4.99× 基线）。看板第 4 节 P143 条目标记结案、并入 K493。
+- **★ 印证（K705/K706 ↔ R88/R89）**：主仓第 8 槽、ModelScope 第 3 槽连续零变化，`pushed_at` 抖动再次确认不是新提交。
+- **★ 生态（K707）**：LightX2V 4 个新 open PR 均非 H3 模型层；`#1843` 稀疏注意力块数下限与 `#1838` 姿态预处理可作背景，不可复现。
+- **★★ 部分推进（K709）**：P178 内存口径 pct 是 env-only（CLI 无 `--wired-pool-pct`）、三绝对值标志 CLI 可传；运行时 reject 待真实生成验。
+
+### 本轮实验
+
+**本轮以「知识同步 + 看板纠偏」为主，仅一次零下载 CLI 探针（P178 前置，≈30 s），P143 是既有数据的复算而非新生成。** 判据：所有 ★★★/★★ runnable H3 项均受阻——P168 等 release；P191③ 需 `2d1b8b16` 的 anyflow2 单测（本机 `repo/vpipe @ d72c22f` 早于 anyflow，`dylib` `grep -ci anyflow` = **0**）；P198 需 TaoMate adapter（本机 `find models -iname *TaoMate*` = **0**）；P143 已 K493 结案。
+
+| 探针 | 命令 | 结果 |
+|---|---|---|
+| ① 三内存标志 CLI 接受 | `vpipe --wired-pool-mb 16384 / --swap-allowance-mb 2048 / --memory-cap-mb 16000 --gpu-info` | 均 rc0、正常 `gpu-info`、无 reject |
+| ② pct 是否 CLI 标志 | `vpipe --wired-pool-pct 75 --gpu-info` | `unknown argument '--wired-pool-pct'` ⇒ env-only |
+| ③ 运行时 reject | `vpipe --wired-pool-mb 16384 --list-models` | rc0、正常列 registry、stderr 空、无 `no model manager` |
+
+- **判决（部分）**：pct=env-only 确认；三绝对值标志 CLI 可传确认；运行时静默 no-op 未验（需真实生成）。
+- **产物**：`report/snapshots/r90/p178-probe.json`、`report/snapshots/r90/p143-verdict.json`、`scripts/r90_p143_rejudge.py`。
+
+### 本轮踩的坑
+
+1. **★★ 坑①（去重）先查技能包再跑"待验"**：P143 看板标 ★★★ 待验，实际 K493（2026-12-05）已结案且已录同一份 p29 数据。**开跑任何"待验"前，先 `grep` 技能包 references 是否已有该结论**，否则会把已结案项当新实验重复跑（与「快照零变化用 diff」「轮次推进只认 state」同族）。
+2. **★ 坑②（网络）HF 全部不可达**：`huggingface.co/api/models?search=MiniMax-H3` 返回空、`huggingface.co/MiniMaxAI/MiniMax-H3` HTTP **000**；ModelScope `dolphin/models` 搜索端点 **404**。⇒ 本轮 HuggingFace 侧无增量取证，改用 ModelScope 已知 repo 元数据 + GitHub 卫星仓覆盖（与记忆 `project_search-channels` 一致）。
+3. **★ 坑③（rc 掩码）`cmd | head` 后 `$?` 是 head 的退出码**：测 `--wired-pool-pct` 时 `timeout ... | head` 后 `echo rc=$?` 恒 0，真实判别要看命令输出文本（`unknown argument`）而非 rc，或改用无管道重定向到文件（本轮 `--list-models` 已用重定向验证 exit=0）。
+
+### 本轮结论
+
+上游主仓第 **8** 个连续静默槽、release 第 12 个静默日、ModelScope 第 3 槽零变化、卫星仓只有 LightX2V 4 个非 H3 open PR。**本轮真正有价值的产出是「去重/纠偏」**：把看板里挂了很久的 P143 认回 K493（2026-12-05 已结案：脉动=window−1 设计产物），并用复算加强了证据（峰锚关键帧组、3.55×/4.99×）。P178 前置探针确认 pct 是 env-only、三绝对值标志 CLI 可传（运行时 reject 待验）。**下一可跑**仍是 P198（需先备 TaoMate adapter 2.5 GB）或 P191③（需先取 `2d1b8b16` 源码树拿 anyflow2 单测参考值）；P168 继续守 release。

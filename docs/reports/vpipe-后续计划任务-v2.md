@@ -5,7 +5,7 @@
 > **④ 2026-12-13 人工深度复盘**：通读 README（784 行）/ EXAMPLES（475 行）/ `docs/STAGE-COMMANDS.md`（404 行）/ `docs/MODEL-MEMORY.md`（2884 行）/ `docs/PLUGINS.md`（2324 行）+ `docs/pipelines/` 190 件 + 15 篇模型文档 ⇒ **修正 P177 / P178 口径，新增 P185 / P186，记于第 7 节**。
 > **⑤ 2026-12-13 19:40 调度收敛**：4 槽 automation 全 PAUSED，唯一调度器 = launchd `com.vpipe.nightly` 的 **01:00 主槽 + 03:00 补偿槽**；见第 5 节。
 > **机器**：Mac mini M5 Pro / 24 GB / 15 核 / macOS 27.2
-> **轮次编号延续旧看板**：`report/.auto-round-state.json` 当前 = `{"round": 80, "last_run": "2026-12-13 19:40"}`（R79 于 01:31:12 闭环；**R80 为 19:40 手动补跑**），下一轮 = **R81**。
+> **轮次编号延续旧看板**：`report/.auto-round-state.json` 开工时 = `{"round": 89, "last_run": "2026-12-19 01:00"}`（R89 于 01:15 闭环），**本轮 = R90（2026-12-19 03:00 补偿槽）**，完成后 state 推进到 90、下一轮 R91。
 
 ---
 
@@ -37,14 +37,16 @@
 |---|---|---|
 | 已装 App | **build 130**（2026-12-13 00:45 装好并验收） | `Info.plist CFBundleVersion = 130`；`Helpers/vpipe --version` = **`0.1 (395c86f*0)`**（升级前是 `0.1 (9db5dd7*0)`）；`spctl` = accepted / Notarized Developer ID |
 | `v0.1.110` tag | `9db5dd7` | `git ls-remote --tags` |
-| `v0.1.130` tag | **`395c86f5`**（提交 2026-12-08T07:33Z，发布 2026-12-10T09:35Z）——**R89 仍是最新 release**（**第 11 个静默日**） | `git ls-remote --tags` + commits API（R83/R87/R88/R89 实读 releases?per_page=3 仍 v0.1.130） |
-| `main` HEAD | **`2d1b8b16`**（2026-12-15T11:47Z）——**R83 首次推进、R84/R85/R86/R87/R88/R89 连续六槽未动**（R89 用 `commits?since=2026-12-15` 仍只返 1 条 = HEAD 自身），取代 R75–R82 一直守的 `e4c67b68`；**比 release 新 3 个提交**（`4dcea1d6` / `e4c67b68` / `2d1b8b16`） | commits API；**R84 用 `commits?since=2026-12-15T00:00Z` 只返回 1 条（=HEAD 自身）证否了 `pushed_at 12-16T09:20:13Z` 暗示的新提交**；127 文件 / 四主题（K658） |
+| `v0.1.130` tag | **`395c86f5`**（提交 2026-12-08T07:33Z，发布 2026-12-10T09:35Z）——**R90 仍是最新 release**（**第 12 个静默日**） | `git ls-remote --tags` + commits API（R83/R87/R88/R89/R90 实读 releases?per_page=3 仍 v0.1.130） |
+| `main` HEAD | **`2d1b8b16`**（2026-12-15T11:47:36Z）——**R83 首次推进、R84/R85/R86/R87/R88/R89/R90 连续七槽未动**（R90 实读 commits?per_page=5 列表头仍 `2d1b8b16`），取代 R75–R82 一直守的 `e4c67b68`；**比 release 新 3 个提交**（`4dcea1d6` / `e4c67b68` / `2d1b8b16`） | commits API；**R84 用 `commits?since=2026-12-15T00:00Z` 只返回 1 条（=HEAD 自身）证否了 `pushed_at 12-16T09:20:13Z` 暗示的新提交**；127 文件 / 四主题（K658） |
 | 本地源码树 | **`repo/vpipe` @ `d72c22f`（2026-11-20，落后 main 13 个提交，只作旧档）**；**`/tmp/vpipe` 已被系统清空（R89 实测 `cd /tmp/vpipe` 报 no such file）** ⇒ R89 起只用 `repo/vpipe` 做源码静态核对（model-fetch/resolve 逻辑未变，结论不受影响；如需最新须重取 `2d1b8b16`） | `git -C repo/vpipe log -1`；`ls /tmp/vpipe` 失败 |
 | appcast | 3 条目（130 / 110 / 109），`sparkle:shortVersionString=0.1`，Ed25519 签名内嵌 `sparkle:edSignature`，deltas `130←110 / ←109 / ←104` | `appcast.xml` 4,980 B |
 | 110 与 130 之间 | **无任何中间 release** | releases API（27 条全枚举） |
 | GitHub | star **307（R89 实读，与 R88 持平）** / fork 31 / open issue **14**（集合 R79–R89 逐项一致 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，`updated_at` 与第 64 轮/R88 逐条完全相同；issue #60 于 2026-12-10T17:27Z 关闭，非增量）/ open PR **0** / Apache-2.0 / **无 docs 站**（`has_pages:false`） | repos + issues API（R83/R87/R88/R89 实读；**R89 开工配额 56/60**） |
 | dylib 旋钮面 | **`VPIPE_H3_*` = 78 个**（13 `NO_` / 9 `VVAE_` / 5 `ANE_` / 4 `TP_` / 3 `LORA_` / 3 `FVAE_` / 3 `AVAE_` / 2 `TUNE_` / 2 `TRAIN_` / 2 `NOISE_` / 2 `MMA_` / 26 单件；诊断类 13）；**`TP_BANDS`/`TP_LAG` 跨 5 族共享**（FIBO2/FLUX3/H3/KREA2/MAGI2）+ 无前缀通用三件 `VPIPE_TP_WHOLE_READ`/`_TRACE`/`_FAKE` | R82 K650/K651（`strings -a` 全量 `sort -u`） |
 | **dylib feature 号面** | **build 130 = 75 个 / build 110 = 37 个**（正则 `^[a-z][a-z0-9._-]*/[0-9]+$` + `sort -u`；R83 报的 57 是**正则口径不可比**的旧数，见 K673 坑③）；**H3 侧 8 个**：`minimax-h3-parts/1`、`minimax-h3-keyframes-with-references/1`、**`sigmas-as-run/1`**、`h3-attn-tile/1`、`h3-dit-route/1`、`h3-vvae-tile/1`、`h3-vvae-c3/1`、`tensor-parallel-pi-h3/1` | **R83 起（K658）**是最短判据，比逐词 grep 可靠；**R84 修订（K669/K673）**：数量必须连正则一起写，否则跨轮不可比；`sigmas-as-run/1` 是 110→130 的新增项。**R85 再修正（K679）：真值 76 个，R84 的 75 漏了 `h3-dit/1`（dylib 里尾随空格）**；H3 侧仍 **8** 个 |
+
+**第 90 轮 · 2026-12-19 03:00 03:00 补偿槽 · 判决**：上游 **第 8 个连续静默槽**——`main` HEAD 仍 **`2d1b8b16`（12-15T11:47:36Z）**，release 仍 **`v0.1.130`**（tag `395c86f5`，**第 12 个 release 静默日**，落后 3 提交），open PR **0**，fork **31**，star **307（持平）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，`updated_at` 最新 `2026-11-16T09:12:21Z`，与 R83–R89 逐条一致）。**本轮是「去重/纠偏槽」：把看板里挂了很久、被当作 ★★★ 待验的 P143 认回 K493（2026-12-05 已结案），并复算加强证据；唯一实跑是 P178 前置 CLI 探针。** 增量 5 条（K705–K709）：① ★ **主仓第 8 槽静默**（K705）；② ★ **ModelScope 第 3 槽零变化**（31 blobs / 75,804,462,395 B，repo `LastUpdatedTime=2026-11-24 14:36 UTC`）（K706）；③ ★ **卫星仓 HEAD 全未动，仅 LightX2V 4 个非 H3 open PR**（`#1843` 稀疏 attn 块下限 / `#1841` flux2 / `#1840` server / `#1838` 姿态预处理）（K707）；④ ★★★ **纠偏**：P143「RelayVSR 脉动」= `window−1=15` 设计产物，K493 已结案，本轮复算确认 B 峰锚 keyframe 组 index0、B/A=3.55×（grand）/4.99×（f_ratio）——**看板过期条目标记结案**（K708）；⑤ ★★ **P178 前置探针**：build 130 的 `--wired-pool-mb/--swap-allowance-mb/--memory-cap-mb` CLI 均接受、无 reject，`--wired-pool-pct` **非 CLI 标志**（env-only），运行时 reject 待真实生成验（K709）。**本轮无新生成实验**（P168 等 release、P191③ 缺 anyflow2 源码、P198 缺 TaoMate adapter、P143 已结案）。**P143 结案（← K493）；P178 部分推进；P168 继续守。**
 
 **第 89 轮 · 2026-12-19 01:00 01:00 主槽 · 判决**：上游 **第 7 个连续静默槽**——`main` HEAD 仍 **`2d1b8b16`（12-15T11:47Z）**（`commits?since=2026-12-15` 只返 1 条 = HEAD 自身），release 仍 **`v0.1.130`**（tag `395c86f5`，**第 11 个 release 静默日**，落后 3 提交），open PR **0**，fork 31，star **307（与 R88 持平）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]` 与 R83–R88 逐条一致）。**本轮是「P197 结案槽」：用「读源码 + 读 LMDB + 跑 prepare + 跑一次生成」四路证据，把挂了两轮的 registry 名 vs 磁盘布局一次钉死，并顺手推翻一条存进记忆的过强表述。** 增量 6 条（K699–K704）：① ★★★ **P197 结案**——`prepare-pika-h3-flex` 是「下载落地（`base/hf_path`）+ models-DB 登记」器，按 variant 名登记记录（`local_path` 指仓库根 + `local_subdir` 选子目录），**不建 `-fl2va/` 目录也不建软链**（prepare 两 stage 各打 `already registered ... Done.`、`ran 3.14 ms`、零下载；源码 `model-fetch-stage.cc:644 local_dir = base / hf_path`）（K699）；② ★★★ **修正记忆**——registry 名 `Pika-Labs/Pika-H3-Flex-fl2va` **确实能解析**（实测 `runtime LoRA '.../Pika-H3-Flex/fl2va/adapter.safetensors' -- 208 modules at scale 1`、contract `pika-flex-fl2va-v1`、`inert=0`），原文「解析到不存在目录」把**相对 `local_path` + 错 cwd** 误记成 registry 名不可用；绝对路径降为「cwd-无关保险」（K700）；③ ★ **`lora` 解引用全链 + 双 picker**（sandbox→literal file→resolve_model(registry key/目录)→记录 pinned 文件优先→裸目录多点名拒绝）（K701）；④ ★ **sd.cpp 12-18 三条新提交**全在 weights/residency/prefetch 子系统（`#2639` has_backing/matches_prefetch、`#2638` 减少 segment 间同步、`#2637` libc++ 修复），与 K686 噪声底同族、本机无复现（K702）；⑤ ★ **LightX2V open PR** `#1842`（LoRA default/bare A/B 键归一化——静默跳过 adapter，与「LoRA 换槽六项体检」同族）、`#1825`（Snake/SnakeBeta 融合含 `minimax_h3/audio_vae.py`）、`#1834` MP4 faststart 仍 open（K703）；⑥ ★ **主仓第 7 槽静默 + ModelScope 全量 diff 空 + 快照保存 bug 修复**（R87/R88 `ms-files.json` 存了 API 外壳，本轮摊平 `Data.Files`）（K704）。**本轮跑了实验**（P197 两段式，零下载约 1 min；产物 `logs/r89/p197-{prepare,gen-registryname}.log`，判决 `report/snapshots/r89/p197-verdict.json`）。**P197 结案；下一个最该跑 P198（taomate_kv 默认落盘验证，需先备 TaoMate adapter）或 P191 ③（零下载，build 130 可跑部分）。**
 
@@ -223,7 +225,7 @@ release body 逐字（结尾逗号是原文）：
 ### F. 旧实验（未跑）
 - **P44 ★★★ `_lite_r32` 绑定只跑**（665 MB，20 min；K564 修正选件：diffusers 原件优于 comfyui 镜像件；K588 给了新理由——无 alpha 件走「缺键 ⇒ 1.0」分支，顺带验日志）
 - **P161 ★★ ReFrame 修补 LoRA 只跑绑定**（596 MB，kohya 扁平拼写，200 模块全 rank 32 / alpha 32.0 ⇒ mul ≡ 1.0）
-- **P143 ★★★ RelayVSR 脉动周期改判**（零成本把负面判决翻正；复用 `p29-armB` 124 帧输出与 `p29_results.json`）
+- **✅ P143 结案（2026-12-05 K493，2026-12-19 R90 K708 复算确认）** RelayVSR 脉动周期 ≡ `window−1`（本机 window=16 ⇒ 周期 15），属分块关键帧扩散 + RGB 插值的设计产物而非缺陷；R90 复算：B 峰锚 keyframe 组 index0、B/A=3.55×(grand)/4.99×(f_ratio)。**看板此前误列为 ★★★ 待验，已结案。**（仍待：window=32 峰落 31 的复现）
 - **P140 ★★ Video VAE 缝的可量化判据**（tela `seam_grad_ratio` + `blend_tiles_2d` 羽化，INT8 对 FP16 PSNR 45.0 → ≥57.5 dB）
 - **P163 ★ `latent-upscale` 默认归一化 vs ComfyUI LMS upscaler `normalization: release`**（该仓当前 401，只能记「发布者自述」）
 
@@ -250,9 +252,10 @@ P162a 验收 ✅（2026-12-13 00:45 三条判据全通过，见第 1 节）
   → ✅ P199 stage 丢弃面的旁路审计（R87 结案，4 臂零下载；`lora_scale` 确认为第 2 个幸存 LOAD-TIME 面）
   → ✅ P202 audio_sigmas 自定义网格是否真改音轨（R88 结案，3 臂零下载；网格真改音轨波形 meanAbs 26.68 vs 噪声底 0，且连 39 帧画面全改）
   → ✅ P197 registry 名 vs 磁盘布局（R89 结案：prepare=落地+DB登记不建目录；registry 名可解析，真因是相对 local_path 依赖 cwd）
-  → P198 taomate_kv 默认落盘验证（需先备 TaoMate adapter，2.5 GB；或 P191 ③ 零下载，build 130 可跑部分）
+  → ✅ P143 RelayVSR 脉动改判（R90 认回 K493 结案：脉动=window−1 设计产物；复算 B 峰锚 keyframe 组、B/A=3.55×/4.99×）
+  → P198 taomate_kv 默认落盘验证（**下一实跑候选**：需先备 TaoMate adapter 2.5 GB；本机现 0 命中。备选 P191③ 需先取 `2d1b8b16` 源码树拿 anyflow2 单测参考值，本机 repo/vpipe @ d72c22f 早于 anyflow，`dylib` anyflow=0 ⇒ 当前不可跑）
   → P44 _lite_r32 绑定只跑 → P161 → P147 AppleDouble 守卫
-  → P168（等上游 ≥ `2d1b8b16` 的 release；**R83 起 release 落后 3 个提交**）→ P191 ② / P164 / P165 / P167 / P145 复现
+  → P168（等上游 ≥ `2d1b8b16` 的 release；**R83 起 release 落后 3 个提交，R90 已第 8 个连续静默槽 / 第 12 个 release 静默日**）→ P191 ② / P164 / P165 / P167 / P145 复现
   → 其余（B / C / D / E 族按前置链）
 ```
 
