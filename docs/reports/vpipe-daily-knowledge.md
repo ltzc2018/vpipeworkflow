@@ -5625,3 +5625,49 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 - **★★ P197**：`prepare-pika-h3-flex.vpipeline` 是否 registry 名→磁盘布局落地器（零下载 1 min）。本轮已读到其内容：`model-fetch` ×2（`Pika-Labs/Pika-H3-Flex` + 两个 variant，`base_path=./models`、`skip_existing_files:true`）⇒ **基本可判定为落地器**，剩跑一次确认目录命名。
 - **★ P200（纯文档）**：把噪声底前置写进 `troubleshooting.md` 的 A/B 判据节 —— 本轮已部分落地（见技能包修改）。
 - **★★ 上游跟踪**：LightX2V star/PR #1834（MP4 faststart）若与本机 save-video 封装相关，可作低成本借鉴。
+
+## 第 88 轮（2026-12-18 18:20 · 03:00 补偿槽延迟触发 · state 87 ⇒ R88）
+
+> 上游 vpipe **第 6 个连续静默槽**：`main` HEAD 仍 **`2d1b8b16`（12-15T11:47Z）**（`commits?since=2026-12-16` 只返 1 条 = HEAD 自身），release 仍 **`v0.1.130`**（tag `395c86f5`，**第 10 个 release 静默日**，落后 3 提交），open PR **0**，fork **31**，star **307（+1，R87=306→307）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]` 与 `updated_at` 最新 `2026-12-10T17:27Z` 与 R83–R87 逐条完全一致）。**开工配额 58/60。** 但**卫星仓 valtz 与 LightX2V / sd.cpp 本轮有真实增量**（见 K698）。
+> **本轮知识增量 5 条（K694–K698），主体来自一次 3 臂零下载生成实验（P202 结案）：第一次给出 audio 路径的波形级噪声底与 σ 网格效应。**
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 与本机实测是否冲突 |
+|---|---|---|---|---|
+| **K694** | ★★★ **P202 结案：自定义 `audio_sigmas` 网格真正改写音轨波形，且效应远超噪声底**。臂 B（`audio_sigmas="1,0.85,0.6,0.4,0.2,0.05,0"`）日志明确 `the audio's 6 steps on sigmas [1,0.85,...]` + `h3-denoise: 6 steps by Euler, the default, the audio's sigmas as given [...]`；抽音轨 PCM（s16le/mono/24 kHz，39,000 样本）比 A（默认）：**meanAbs=26.680 / rms=35.124 / max=226 / 98.8% 样本改变 / pearson=0.779732**，峰值 B=304 vs A=287。而基线重复臂 A2 vs A **39,000/39,000 样本逐位全同（meanAbs=0 / pearson=1.0）** ⇒ **噪声底 = 0，效应/噪声 = 无穷**。字节 B=162,442 vs A/A2=237,433（差 75 KB） | `out/r88/p202-{A,B,A2}.mp4` + `.pcm`；`logs/r88-p202-{a-base,b-custom7,a2-repeat}.log`；`scripts/r88_p202_{make.py,run.sh}`；`report/snapshots/r88/p202-verdict.json` | 2026-12-18 18:18–18:20 | ★★★ **补齐 R86 K683/K684 只做到「校验通过 + 日志回显」而缺的「波形级」证据**：此前只知网格被接受，本轮证明它**改变了实际输出音轨**。**无冲突**，是同方向升级 |
+| **K695** | ★★ **同一 run 内 audio 路径比 video 路径更 bit-稳定：音轨噪声底 = 0、视频帧噪声底 = 1/39 帧**。A2（基线重复）vs A：音轨 39,000 样本全同（meanAbs=0）；视频 framemd5（`-map 0:v`）却只有 **38/39 帧相同**（首帧 `d37d20ac…` vs `8dbda584…` 不同）——与 K686 的 `DiT residency 31 vs 32` 漂移同族。⇒ **跨平台/跨流的漂移判据不能互借**：视频侧的「1 帧噪声底」不能套到音频侧，反之亦然 | 同 K694 三臂；`/tmp/p202-{A,B,A2}.fmd5` 39 行/臂；`p202-verdict.json` 的 `cross_arm_noise_floor_note` | 2026-12-18 18:20 | ★★ **精化 K686/K692**：K686「噪声底 mean 1.6–2.0」是**视频流口径**；本轮首次量出**音轨口径 = 0**。二者不是矛盾，是**不同流**。**无冲突** |
+| **K696** | ★★ **换音频 σ 网格会连带改掉全部 39 帧视频画面（联合生成共用 denoise 轨迹）**。臂 B vs A 视频 framemd5 **0/39 帧相同**（A2 vs A 尚有 38/39）⇒ `audio_sigmas` 不是「只调音轨」的旋钮，它改变 video+audio 联合去噪的 σ 轨迹，从而连画面一起换。⇒ **表述纪律**：跨 audio σ 的结论只能写成「两条不同 σ 轨迹的对比」，**不能**写成「同一画面配不同声音」 | 同 K694；`framemd5` B vs A 全 39 帧 md5 无一相等；字节 B=162,442 vs A=237,433 | 2026-12-18 18:20 | ★★★ **归入「换 σ 轨迹 = 换场景」家族**（K669/K681/K687：换 shift / 换采样器 / 显式 sigmas），本轮是**第 4 种入口：换 audio_sigmas**。**无冲突**，家族扩张 |
+| **K697** | ★ **vpipe 主仓第 6 槽静默 + star 逆势 +1 + ModelScope 零变化**：HEAD `2d1b8b16`、release `v0.1.130`（第 10 静默日）、PR 0、issue 集合/`updated_at` 与 R83–R87 逐条一致；star **306→307**；ModelScope `lightx2v/Minimax-h3-Turbo` (Name,Size) 全量 diff 与 R87 `ms-files.json` **空**（31 项 / 26 safetensors / 75,804,462,395 B） | `report/snapshots/r88/gh-*.json`、`ms-files.json` 与 `r87/ms-files.json` 的 `(Path,Size)` 全量比对 = ADDED/REMOVED/CHANGED 全空 | 2026-12-18 18:16–18:17 | ★ 印证 P168「等上游 release」仍需守（已落后 3 提交 10 日）。**无冲突** |
+| **K698** | ★ **三处上游卫星增量 + 一条社区侧口径修正**：① **valtz**（`tgo-app-dev/valtz`，star 134）12-16 `328234c6f0`（Multi-shot Planner / ACE Music / MOSS-SoundEffect / control clip）、12-17 `a4e51d2301`（Prompt Editor 页面化、plan played as one movie、Enhance by size）——**全是 App UI/编排层，非 H3 模型/适配器变更**；② **LightX2V** HEAD 前进到 `a013679e`（12-18T09:09Z #1839 `Support 4090 offload in Relayvsr`）、`#1837` README（12-18T08:06Z）——**RelayVSR/CUDA 侧，本机 M5 无 4090、不可复现**；open H3 相关 PR 仍 `#1834`（MP4 faststart，K693）；③ **sd.cpp** `#2625`（Pika H3 Flex FL2VA/Ref2VA DGL 模板，6 步 LCM）**已于 12-16T15:42Z 合并**（5 文件 +316 行）——R86 K688/K674 记过内容但未记合并日期，本轮补齐；HEAD 仍 `9496c7b7`（12-17T18:19Z #2632）无新增；④ **社区侧**：APIXO changelog（12-16/17）记 MiniMax **托管 API** 新增 480p/512p/1080p 档位；MiniMax 伙伴日（12-06）口径 H3 两月下载 2 亿次、衍生仓库 1893（与台账既有 1893/26 次一致）。⇒ **托管 API 档位与本机离线 vpipe 无可复现关系**，仅作生态背景；来源 `aimaoxian.com` 一篇含大量无法核实数字且夹带无关政治表述，**不采信其技术数字** | `report/snapshots/r88/gh-valtz-commits.json`、`gh-valtz-a4e51d.json`、`gh-lx2v-commits.json`、`gh-lx2v-pulls.json`、`gh-sdcpp-commits.json`、`gh-sdcpp-pr2625.json`、`gh-owner-repos.json`；WebSearch 2026-12-18 `minimax.io/news/dare-to-dream`、`apixo.ai/docs/zh/changelog` | 2026-12-18 18:17–18:18 | ★ **无本机实测冲突**。Correction：K688/K693 记 LightX2V `#1834` 为唯一 H3 相关 open PR，本轮仍成立（新增 #1839 是 RelayVSR，非 H3） |
+
+### 本轮印证 / 冲突
+
+- **★★★ 结案（K694 ← R86 P202 待验）**：R86 只验到「7 点表通过校验 + 日志写 `audio's sigmas as given`」，本轮第一次做**音轨波形级**对比，证明网格不是「日志摆设」而是真改输出。P202 从 ★★ 待验变为 3 臂结案。
+- **★★ 精化（K695 ↔ K686/K692）**：K686「噪声底 mean 1.6–2.0」是**视频流口径**；本轮音轨口径噪声底 = 0。不是矛盾而是**跨流口径不可互借**——判据模板须写明「哪条流」。
+- **★★ 家族扩张（K696 ← K669/K681/K687）**：「换 σ 轨迹 = 换场景」家族新增第 4 入口 `audio_sigmas`，与 shift / 采样器 / 显式 sigmas 并列。
+- **★ 描述修正（K698 ↔ K688/K693）**：LightX2V 新增提交均在 RelayVSR/CUDA 侧（#1839 4090 offload），**不是** H3；valtz 的 12-16/17 提交是 App UI 层，不是模型层。避免下一轮误判为「H3 有大更新」。
+
+### 本轮实验
+
+**跑了。P202 三臂，共 3 次生成，每臂 ~40 s（合计约 2 min），零下载。** 固定条件 `local/MiniMax-H3-FL2VA-8bit` / 512×288×39 / 6 步 / **seed 42** / `i8_gemm` / `VPIPE_MODEL_SOURCE=modelscope`。
+
+| 臂 | `audio_sigmas` | mp4 字节 | 音轨 PCM vs A（meanAbs / 改变率 / pearson） | 视频 framemd5 vs A |
+|---|---|---|---|---|
+| A | 无（默认网格） | 237,433 | 基线 | 基线（39 帧） |
+| B | `1,0.85,0.6,0.4,0.2,0.05,0` | 162,442 | **26.680 / 98.8% / 0.7797** | **0/39 相同** |
+| A2 | 无（重复，噪声底） | 237,433 | **0.000 / 0% / 1.0000** | 38/39 相同 |
+
+- **判决 PASS**：B 音轨 meanAbs 26.68 远超 A2 噪声底 0（无穷倍）；39,000 样本 98.8% 改变；峰值 304 vs 287。
+- **副结论**：音轨噪声底 = 0 但视频 1 帧漂移 → 跨流判据不可互借（K695）；换音频网格连画面一起换（K696）。
+- **产物**：`out/r88/p202-{A,B,A2}.{mp4,pcm}`；日志 `logs/r88-p202-{a-base,b-custom7,a2-repeat}.log`；判决 `report/snapshots/r88/p202-verdict.json`；生成器/runner `scripts/r88_p202_{make.py,run.sh}`。
+
+### 本轮踩的坑
+
+1. **★ 坑①（工具发现）本机默认 PATH 无 ffmpeg/ffprobe**（SOP 8 已知），但静态编译版 ffmpeg 9.0 在 `/Users/minichen/WorkBuddy/2026-11-10-22-21-06/tools/bin/ffmpeg`（无需 dylib，`-version` 正常）与 remotion 自带 n7.1（需 `DYLD_LIBRARY_PATH` 指到同目录 dylib）两处可用。**判音轨波形优先用静态 9.0 那支**，避免 n7.1 的 dylib 依赖坑。
+2. **★ 坑②（判据）音轨噪声底与视频噪声底不是一回事**：A2 vs A 音轨逐位同、视频却 1 帧不同 —— 若只比视频帧会把 B 的音轨效应误归为「画面漂移」。**跨流判据要分开量**（K695）。
+3. **★ 坑③（表述）换 audio σ 连画面一起换**（K696）：不能把它写成「给同一段画面换配音」，那是错的因果。
+
+### 本轮结论
+
+P202 从「★★ 待验」变成「**3 臂零下载结案**」：第一次给出 audio 路径波形级证据（网格真改音轨，效应无穷倍于=0 的噪声底），并补齐「换 σ 轨迹 = 换场景」家族的第 4 种入口（audio_sigmas）。同时量出**音轨噪声底=0 / 视频帧噪声底=1**的跨流不对称。上游主仓第 6 槽静默但 star +1、valtz/LightX2V/sd.cpp 有卫星增量（均非 H3 模型层）；托管 API 新增分辨率档仅作生态背景。P168 继续守；下一个最该跑 P197（registry 名 vs 磁盘布局，零下载 1 min）。

@@ -10855,3 +10855,68 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 3. **★ 坑③（判据）契约「读到 ≠ 生效」**。`states a sampling contract` 只是加载期检测；`h3-denoise` 行才是运行期接管。只 grep 前者会误判 scale=0 的契约仍生效。
 
 **结论**：本轮把 P199 从「★★★ 待验」变成「**4 臂零下载结案**」，核心是发现 `lora_scale` 是第 2 个幸存 LOAD-TIME 面（C≡D 逐像素全同），并把「读到 ≠ 生效」「字节同 ≠ 逐位同」两条判据刻进技能包。噪声底第二次独立复现，证明 K686 不是偶然。上游已连续 5 个槽无动作、release 第 9 日（star 逆势 +2），P168 继续守；下一轮最该跑 P202（音频网格波形级对比，零下载 ~3 min）。
+
+### 18.88 2026-12-18 18:20 —— 第 88 轮（03:00 补偿槽延迟触发）：**P202 结案，audio 路径第一份波形级证据；噪声底 audio=0 / video=1 帧的跨流不对称；「换 σ 轨迹=换场景」第 4 入口 audio_sigmas**
+
+#### 18.88.1 本轮检索范围与来源清单
+
+| 源 | 端点 / 方法 | 结果 |
+|---|---|---|
+| GitHub vpipe | `rate_limit`（开工 **58/60**）、`repos`、`commits?per_page=10`、`commits?since=2026-12-16`、`issues?state=all&per_page=30&sort=updated`、`pulls?state=open`、`releases?per_page=3`、`users/tgo-app-dev/repos` | **第 6 个连续静默槽**：HEAD 仍 `2d1b8b16`（12-15T11:47Z，`since=12-16` 只返 1 条 = HEAD 自身）；release 仍 `v0.1.130`/tag `395c86f5`（**第 10 静默日**，落后 3 提交）；PR **0**；fork 31；star **307（306→307，+1）**；issue **14**，open 集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]` 与 `updated_at`（最新 2026-12-10T17:27Z）与 R83–R87 **逐条完全一致** |
+| ModelScope | `lightx2v/Minimax-h3-Turbo` `repo/files?Revision=master` | **零变化**：31 项 / 26 safetensors / 75,804,462,395 B，与 R87 `ms-files.json` 的 (Path,Size) **全量 diff = 空**（ADDED/REMOVED/CHANGED 全空）；落 `report/snapshots/r88/ms-files.json` |
+| 卫星仓 valtz | `users/tgo-app-dev/repos` → valtz **star 134**；`repos/tgo-app-dev/valtz/commits?per_page=10` + `commits/a4e51d2301` 全文 | 12-17 `a4e51d2301`（Prompt Editor 页面化 / plan played as one movie / Enhance by size，25 文件）、12-16 `328234c6f0`（Multi-shot Planner / ACE Music / MOSS-SoundEffect / control clip）——**全是 App UI/编排层，非 H3 模型层** |
+| LightX2V | `repos/ModelTC/LightX2V/commits?per_page=10`、`pulls?state=open` | HEAD 前进到 `a013679e`（12-18T09:09Z **#1839 Support 4090 offload in Relayvsr**）、#1837 README（12-18T08:06Z）——**RelayVSR/CUDA 侧，本机 M5 不可复现**；H3 相关 open PR 仍 `#1834`（MP4 faststart，K693） |
+| sd.cpp | `repos/leejet/stable-diffusion.cpp/commits?per_page=12`、`pulls/2625` | HEAD 仍 `9496c7b7`（12-17T18:19Z #2632）无新增；**#2625 Pika H3 Flex FL2VA/Ref2VA DGL 模板已于 12-16T15:42Z 合并**（5 文件 / +316 / −0，6 步 LCM）——补 R86 K674 未记的合并日期 |
+| 官方 / 社区 | WebSearch（中英双语，`vpipe MiniMax H3 update December 2026 new pipeline` 等） | `minimax.io/news/dare-to-dream`（伙伴日 12-06，H3 两月 2 亿下载 / 1893 衍生仓）、`apixo.ai/docs/zh/changelog`（托管 API 12-16/17 新增 480p/512p/1080p 档位）——**托管 API 与本机离线 vpipe 无可复现关系，仅生态背景**；`aimaoxian.com` 一篇含无法核实数字 + 无关政治表述，**不采信** |
+| 本机 | `vpipe --version` = `0.1 (395c86f*0)`；base `local/MiniMax-H3-FL2VA-8bit`；磁盘 **29 GiB**；静态 ffmpeg 9.0 = `~/WorkBuddy/2026-11-10-22-21-06/tools/bin/ffmpeg` | 全部就绪，零下载 |
+
+**结论：vpipe 主仓第 6 个连续静默槽，卫星仓有真实增量但均非 H3 模型层；本轮实验全部来自本机 3 臂实测。**
+
+#### 18.88.2 新增知识（K694–K698，详见 `report/vpipe-daily-knowledge.md` 第 88 轮节）
+
+| 编号 | 一句话 | 级别 |
+|---|---|---|
+| **K694** | P202 结案：自定义 `audio_sigmas` 网格真改音轨波形——B meanAbs 26.680 / 98.8% 样本 / pearson 0.7797，基线重复 A2 vs A 39,000 样本逐位全同（噪声底=0，效应无穷倍） | ★★★ |
+| **K695** | 音轨噪声底=0 但视频帧噪声底=1/39（同一 run 内）——跨流漂移判据不可互借 | ★★ |
+| **K696** | 换音频 σ 网格连 39 帧视频画面全改（B vs A 0/39 同）——「换 σ 轨迹=换场景」家族第 4 入口 | ★★ |
+| **K697** | vpipe 主仓第 6 槽静默 + star 306→307 + ModelScope 全量 diff 空 | ★ |
+| **K698** | 卫星增量：valtz 12-16/17 UI 提交、LightX2V #1839 RelayVSR 4090 offload、sd.cpp #2625 于 12-16 合并、托管 API 新增分辨率档——均非 H3 模型层 | ★ |
+
+#### 18.88.3 印证与冲突
+
+- **★★★ 结案（K694 ← R86 P202 待验）**：R86 只验到「7 点表通过校验 + 日志写 `audio's sigmas as given`」，本轮第一次做音轨波形级对比，证明网格不是「日志摆设」而是真改输出。
+- **★★ 精化（K695 ↔ K686/K692）**：K686 的噪声底 mean 1.6–2.0 是视频流口径；本轮音轨口径噪声底=0。不是矛盾而是**跨流口径不可互借**，判据模板须写明「哪条流」。
+- **★★ 家族扩张（K696 ← K669/K681/K687）**：「换 σ 轨迹 = 换场景」新增第 4 入口 `audio_sigmas`，与 shift / 采样器 / 显式 sigmas 并列。
+- **★ 描述修正（K698 ↔ K688/K693）**：LightX2V 新增提交在 RelayVSR/CUDA 侧非 H3；valtz 提交是 App UI 层。避免下轮误判为「H3 大更新」。
+
+#### 18.88.4 本轮实验（P202，3 臂，零下载，约 2 min）
+
+**固定条件**：`local/MiniMax-H3-FL2VA-8bit` / 512×288×39 / 6 步 / **seed 42** / `i8_gemm` / `VPIPE_MODEL_SOURCE=modelscope` / 工作目录 `~/AI-Models/vpipe-workspace`。每臂 ~40 s，3 臂合计约 2 min。
+
+| 臂 | `audio_sigmas` | mp4 字节 | 音轨 PCM vs A（meanAbs / 改变率 / pearson） | 视频 framemd5 vs A |
+|---|---|---|---|---|
+| A | 无（默认网格） | 237,433 | 基线 | 基线（39 帧） |
+| B | `1,0.85,0.6,0.4,0.2,0.05,0` | 162,442 | **26.680 / 98.8% / 0.7797** | **0/39 相同** |
+| A2 | 无（重复，噪声底） | 237,433 | **0.000 / 0% / 1.0000** | 38/39 相同 |
+
+**三判决全 PASS**：① 自定义网格真改音轨（meanAbs 26.68 ≫ 噪声底 0，无穷倍；39,000 样本 98.8% 改变；峰值 B=304 vs A=287）；② 音轨噪声底=0（A2 vs A 逐位同）、视频帧噪声底=1（A2 vs A 38/39），跨流不对称（K695）；③ 换音频网格连视频全改（B vs A 0/39，K696）。
+**证据**：`out/r88/p202-{A,B,A2}.{mp4,pcm}`；日志 `logs/r88-p202-{a-base,b-custom7,a2-repeat}.log`；判决 `report/snapshots/r88/p202-verdict.json`（含 audio/video 全量对比）；生成器/runner `scripts/r88_p202_{make.py,run.sh}`。音轨抽取用静态 ffmpeg 9.0：`-vn -ac 1 -ar 24000 -f s16le -c:a pcm_s16le`。
+
+#### 18.88.5 技能包 / 脚本修改
+
+| 文件 | 追加内容 |
+|---|---|
+| `scripts/r88_p202_make.py` | P202 三臂流水线生成器（从 r86-a-base 派生，断言 seed=42 / steps=6 / A 无 audio_sigmas / B 挂 7 点表 / A2≡A，仅 output_url 不同） |
+| `scripts/r88_p202_run.sh` | 串行 runner（`cd` workspace + `VPIPE_MODEL_SOURCE=modelscope` + `timeout 200` 每臂 + 抽 `h3-denoise`/`audio's sigmas`/`inert` 签名） |
+| `report/snapshots/r88/p202-verdict.json` | 3 臂判决（字节 + 音轨 PCM 全量统计 + 视频 framemd5 对比 + 跨流噪声底口径） |
+| `out/r88/p202-*.pcm` | 三臂音轨 s16le/mono/24k 原始样本（39,000 样本/臂，供复核） |
+
+**技能包**：本轮知识（K694–K696）主体是「跨流噪声底口径」与「换 σ 家族第 4 入口」，属判据层增量；考虑到 R86/R87 已把噪声底写进 `troubleshooting.md`，本轮**不新增技能文件条目**（避免重复），仅在报告/台账固化，待 P197 后若再积累 σ 家族证据再统一补技能包。
+
+#### 18.88.6 踩坑与结论
+
+1. **★ 坑①（工具发现）本机默认 PATH 无 ffmpeg/ffprobe**（SOP 8 已知），但静态 ffmpeg 9.0 在 `~/WorkBuddy/2026-11-10-22-21-06/tools/bin/ffmpeg` 可用（无需 dylib）；remotion 自带 n7.1 需 `DYLD_LIBRARY_PATH` 指到同目录 dylib 才能跑。⇒ **判音轨波形优先用静态 9.0 那支**。
+2. **★ 坑②（判据）音轨噪声底 ≠ 视频噪声底**：A2 vs A 音轨逐位同、视频却 1 帧不同。若只比视频帧会把 B 的音轨效应误归为画面漂移。**跨流判据要分开量**（K695）。
+3. **★ 坑③（表述）换 audio σ 连画面一起换**（K696）：不能写成「给同一段画面换配音」，因果错误——audio σ 改的是联合去噪的共享轨迹。
+
+**结论**：本轮把 P202 从「★★ 待验」变成「**3 臂零下载结案**」：第一次给出 audio 路径波形级证据（网格真改音轨，效应无穷倍于=0 的噪声底），补齐「换 σ 轨迹 = 换场景」家族第 4 入口（audio_sigmas），并量出 audio=0 / video=1 帧的跨流噪声底不对称。上游主仓第 6 槽静默但 star +1，卫星仓增量均非 H3 模型层；托管 API 新增分辨率档仅作生态背景。P168 继续守；下一个最该跑 P197（registry 名 vs 磁盘布局，零下载 1 min）。
