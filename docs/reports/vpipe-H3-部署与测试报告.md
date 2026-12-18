@@ -10791,3 +10791,67 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 5. **★ 坑⑤（踩到但已规避）`scheduler-select` 必须先接线再谈 `steps`**：臂 `j-sched4`（scheduler 6 步 / gv 4 步，未接线）与臂 L（scheduler 4 步 / gv 6 步，已接线）都跑出了片，但前者**完全没有 scheduler 语义**。**两臂的字节数差 6 万**，若只比大小会误判。
 
 **结论**：本轮把 P195 从「五条待验」变成「**六型网格 + 特权链 + 五条校验 + 一条连带失效**」，并且**第一次量出了本机 H3 的噪声底**——这比任何单条结论都重要，因为它把过去十几轮里所有「字节完全相同 / 六帧 max=0」型判据重新标定了可信度。同时暴露了一条自己造成的判据假象（坑①）：**加 stage 后必须先看 clock domains**，否则会拿到「看起来合理」的空结果。上游已连续 4 个槽无动作、release 第 8 日，P168 继续守。
+
+### 18.87 2026-12-18 13:17 —— 第 87 轮（01:00 主槽延迟触发）：**P199 结案，`lora_scale` 是第 2 个幸存 LOAD-TIME 面；契约「读到 ≠ 生效」；噪声底第二次复现；「字节相同」不是逐位相同**
+
+#### 18.87.1 检索范围与来源清单
+
+| 源 | 端点 / 方法 | 结果 |
+|---|---|---|
+| GitHub vpipe | `rate_limit`（开工 **43/60**，实际用 9 次，收尾 **34/60**）、`repos`、`commits?per_page=5`、`commits?since=2026-12-15`、`issues?state=all&per_page=30&sort=updated`、`issues/60`、`releases?per_page=3`、`pulls?state=open` | **第 5 个连续静默槽**：HEAD 仍 `2d1b8b16`（12-15T11:47Z，`since=12-15` 只返 1 条 = HEAD 自身）；release 仍 `v0.1.130`/tag `395c86f5`（**第 9 静默日**，落后 3 提交）；PR **0**；fork 31；star **306（304→306，+2）**；issue **14**，open 集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]` 与 `updated_at`（最新 2026-11-16T09:12Z）与 R83–R86 **逐条完全一致**；issue #60 于 2026-12-10T17:27Z 关闭（非增量） |
+| ModelScope | `lightx2v/Minimax-h3-Turbo` `repo/files?Revision=master` | **零变化**：31 项 / 26 safetensors / 75,804,462,395 B，与 R86 `ms-20261218-0300.json` 的 (Name,Size) **全量 diff = 空**；落 `report/snapshots/r87/ms-files.json` |
+| LightX2V | `ModelTC/LightX2V` `commits?per_page=10`、`pulls?state=open`、`pulls/1834` | HEAD `cba81791`（12-18T02:50Z `#1835` remove tests）；`#1833`/`#1827` 为测试/技能清理，无 H3 语义；**修正 K688**：open PR **#1834**（12-17T17:12Z）`Enable MP4 fast start for Wan and MiniMax H3 video output` 是 **H3 相关**（仅封装参数 faststart，不改编码画质），R86 写「均非 H3」不准确；`#1836` HunyuanImage3（非 H3） |
+| sd.cpp | `leejet/stable-diffusion.cpp` `commits?per_page=12` | HEAD `9496c7b7`（12-17T18:19Z `#2632` on-demand DGL 下载）与 R86 相同，**无新增**；`#2611` WebP lossless / `#2622` DGL metadata LoRA 抽取均已在 R86 记过 |
+| 官方文档站 / HF / ComfyUI / 社区 | — | **未取**：HF API 连续多轮 `000`，按纪律不重试；WebSearch/YouTube/Reddit 本轮预算让给实验 |
+| 本机 | `vpipe --version` = `0.1 (395c86f*0)`；base `local/MiniMax-H3-FL2VA-8bit`；Pika 适配器 `fl2va/adapter.safetensors` 2,767,274,120 B；磁盘 29 GiB | 全部就绪，零下载 |
+
+**结论：vpipe 上游第 5 个连续静默槽，本轮实验全部来自本机 4 臂实测。**
+
+#### 18.87.2 新增知识（K690–K693，详见 `report/vpipe-daily-knowledge.md` 第 87 轮节）
+
+| 编号 | 一句话 | 级别 |
+|---|---|---|
+| **K690** | `lora_scale` 是继 `lora` 之后**第 2 个在整 `minimax-h3-model-config` stage 被丢弃后仍存活的 LOAD-TIME 面**；臂 C（非法键 + scale=0）vs D（合法 + scale=0）逐像素 6/6 帧 max=0、字节同为 237,433 B ⇒ stage 丢弃对 scale=0 的 lora 无影响 | ★★★ |
+| **K691** | `states a sampling contract` 在 scale=0 时**仍打印但契约不 LIVE**——加载期检测与运行期接管分离，`h3-denoise` 行才是生效标志 | ★★ |
+| **K692** | 噪声底第二次独立复现（A vs C `mean 1.71–2.23 / p99 6–8 / max 87–91` = K686 同量级）；**「字节相同」不是逐位相同**（C/D 字节同但 shasum 末 8 位不同，mux 时间戳） | ★★ |
+| **K693** | vpipe star +2 / issue 集合与时间戳全无变化 / #60 于 12-10 关闭；**修正 K688**：LightX2V PR #1834 是 H3 相关（MP4 faststart），非「均非 H3」；sd.cpp 无新增 | ★ |
+
+#### 18.87.3 印证与冲突
+
+- **★★★ 精化（K690 ← R86 K685）**：R86 说「整 stage 丢弃时唯一幸存者是 `lora`」。本轮证明**还有 `lora_scale`**，且 C≡D 逐像素全同 ⇒ 幸存不只是「日志在」，而是**数值路径完全一致**。二者同属 transformer loader 的 LOAD-TIME 通路，不受 config stage 校验影响。
+- **★★ 印证（K691 ← K668④/K676③）**：契约「读到 ≠ 生效」在 stage 丢弃条件下复证 —— `states a sampling contract` 是加载期打印，`h3-denoise` 行才是运行期 σ 轨迹接管。**判「契约是否生效」只能看后者**。
+- **★★ 判据收紧（K692 ↔ R85 K676）**：K676「字节完全相同 437,593」措辞作废，改为「**同会话内对跑 + 逐像素 max=0**」。本轮 C/D 字节同为 237,433 B 但 shasum 不同，正是噪声底的直接体现。
+- **★ 描述修正（K693 ↔ K688）**：LightX2V open PR #1834 是 H3 相关，R86「均非 H3」不准确。
+
+#### 18.87.4 本轮实验（P199，4 臂，零下载，2 min 40 s）
+
+**固定条件**：`local/MiniMax-H3-FL2VA-8bit` / 512×288×39 / 6 步 / **seed 42** / `i8_gemm` / `VPIPE_MODEL_SOURCE=modelscope` / 工作目录 `~/AI-Models/vpipe-workspace`。每臂 ~40 s，4 臂合计 2 min 40 s，**每次 `grep -c inert` = 0**。已知非法键 `audio_sigmas="1,0.8,0.5,0.2,0,0,0"`（末两位 = 0，非严格下降，复用 R86 K685）。
+
+| 臂 | 变量 | `invalid config` WARN | `model-config shifts` 行 | `runtime LoRA` / `at scale` | `states a contract` / `h3-denoise` | 产物字节 | sha256 前 16 |
+|---|---|---|---|---|---|---|---|
+| A | 非法键、**无 lora** | 1 | **0** | 0 / — | 0 / 0 | 240,497 | `7352c0d6909918ec` |
+| B | 非法键 + Pika lora，**scale=1** | 1 | **0** | 1 / `at scale 1` | 1 / **1（RE-NOISED）** | 359,069 | `418a8935d402d9f6` |
+| C | 非法键 + Pika lora，**scale=0** | 1 | **0** | 1 / `at scale 0` | 1 / **0** | 237,433 | `e7d09fbc27e8a083` |
+| D | **合法配置** + Pika lora，scale=0 | 0 | **1** | 1 / `at scale 0` | 1 / 0 | 237,433 | `bd56173b9620bcdb` |
+
+**四判决全 PASS**：① `lora_scale` 存活（C 在 stage 丢弃下仍 `at scale 0`）；② scale=0 契约不 LIVE（C 有 `states a contract` 无 `h3-denoise`，B 两者都有）；③ scale=0 ≡ 无 adapter（A vs C 帧差在噪声底内；C vs D 6/6 帧 max=0）；④ 配置面随 stage 一起丢（A/B/C 无 shifts 行，D 有）。
+
+**逐像素比较**（`scripts/r87_framecompare.swift`，128×72，6 帧）：C vs D = 全 0（逐位同）；A vs C = `mean 1.713–2.227 / p99 6–8 / max 87–91`（K686 噪声底内）。**产物**：`out/r87/p199-{a,b,c,d}.mp4`；日志 `logs/r87-p199-*.log`；判决 `report/snapshots/r87/p199-verdict.json`。
+
+#### 18.87.5 技能包 / 脚本修改
+
+| 文件 | 追加内容 |
+|---|---|
+| `vpipe-model-prepare/references/troubleshooting.md` | 「H3 配置校验的全部失败位」节补一段：**整 stage 丢弃的幸存 LOAD-TIME 面 = `lora` + `lora_scale`**（K690），契约「读到 ≠ 生效」判据（K691），以及**噪声底前置 + 字节同 ≠ 逐位同**的判据模板（K692） |
+| `scripts/r87_p199_make.py` | P199 四臂流水线生成器（从 r86-a-base 派生，断言 seed/steps/stage，C vs D 差异仅非法键） |
+| `scripts/r87_p199_run.sh` | 串行 runner（`cd` workspace + `VPIPE_MODEL_SOURCE=modelscope` + `timeout 180` 每臂） |
+| `scripts/r87_framecompare.swift` | **自包含 Swift/AVFoundation 逐像素比较器**（无 numpy/PIL，替代 `framediff.sh` 在本机的不可用） |
+| `report/snapshots/r87/p199-verdict.json` | 4 臂判决（字节 + sha256 + 日志签名 + 帧比较结论） |
+
+#### 18.87.6 踩坑与结论
+
+1. **★★ 坑①（新）`scripts/framediff.sh` import PIL/numpy，本机实际跑不起来**。R86 坑③已记本机无科学栈，但该脚本仍依赖它 —— 「脚本存在」≠「脚本能跑」（第 6 次「存在 ≠ 生效」）。⇒ 新写 `scripts/r87_framecompare.swift`（自包含，编译 ~20 s，6 帧 ~1 s），应作为无 ffmpeg 环境的唯一可靠帧对比通路。
+2. **★ 坑②（口径，复现）「字节数相同」不是逐位相同**。C/D 字节同为 237,433 B 但 shasum 末 8 位不同（`e7d09fbc…` vs `bd56173b…`），mux 时间戳所致。判据必须用逐像素 max=0。
+3. **★ 坑③（判据）契约「读到 ≠ 生效」**。`states a sampling contract` 只是加载期检测；`h3-denoise` 行才是运行期接管。只 grep 前者会误判 scale=0 的契约仍生效。
+
+**结论**：本轮把 P199 从「★★★ 待验」变成「**4 臂零下载结案**」，核心是发现 `lora_scale` 是第 2 个幸存 LOAD-TIME 面（C≡D 逐像素全同），并把「读到 ≠ 生效」「字节同 ≠ 逐位同」两条判据刻进技能包。噪声底第二次独立复现，证明 K686 不是偶然。上游已连续 5 个槽无动作、release 第 9 日（star 逆势 +2），P168 继续守；下一轮最该跑 P202（音频网格波形级对比，零下载 ~3 min）。

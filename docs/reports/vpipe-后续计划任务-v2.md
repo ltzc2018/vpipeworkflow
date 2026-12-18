@@ -37,14 +37,16 @@
 |---|---|---|
 | 已装 App | **build 130**（2026-12-13 00:45 装好并验收） | `Info.plist CFBundleVersion = 130`；`Helpers/vpipe --version` = **`0.1 (395c86f*0)`**（升级前是 `0.1 (9db5dd7*0)`）；`spctl` = accepted / Notarized Developer ID |
 | `v0.1.110` tag | `9db5dd7` | `git ls-remote --tags` |
-| `v0.1.130` tag | **`395c86f5`**（提交 2026-12-08T07:33Z，发布 2026-12-10T09:35Z）——**R86 仍是最新 release**（**第 8 个静默日**） | `git ls-remote --tags` + commits API（R83 实读 releases?per_page=3） |
+| `v0.1.130` tag | **`395c86f5`**（提交 2026-12-08T07:33Z，发布 2026-12-10T09:35Z）——**R87 仍是最新 release**（**第 9 个静默日**） | `git ls-remote --tags` + commits API（R83 实读 releases?per_page=3；R87 实读 releases?per_page=3 仍 v0.1.130） |
 | `main` HEAD | **`2d1b8b16`**（2026-12-15T11:47Z）——**R83 首次推进、R84/R85/R86 连续三槽未动**（R86 用 `commits?since=2026-12-14` 只返 1 条 = HEAD 自身），取代 R75–R82 一直守的 `e4c67b68`；**比 release 新 3 个提交**（`4dcea1d6` / `e4c67b68` / `2d1b8b16`） | commits API；**R84 用 `commits?since=2026-12-15T00:00Z` 只返回 1 条（=HEAD 自身）证否了 `pushed_at 12-16T09:20:13Z` 暗示的新提交**；127 文件 / 四主题（K658） |
 | 本地源码树 | **两棵树并存**：`repo/vpipe` @ `d72c22f`（2026-11-20，落后 main **13 个提交**，只作旧档）；`/tmp/vpipe` @ **`e4c67b68`**（**R83 起落后 main 1 个提交**，复盘用的现行树；如需最新须重取 `2d1b8b16`） | `git log -1`（两树各一） |
 | appcast | 3 条目（130 / 110 / 109），`sparkle:shortVersionString=0.1`，Ed25519 签名内嵌 `sparkle:edSignature`，deltas `130←110 / ←109 / ←104` | `appcast.xml` 4,980 B |
 | 110 与 130 之间 | **无任何中间 release** | releases API（27 条全枚举） |
-| GitHub | star **304（R86 实读，仍 304）** / fork 31 / open issue **14**（集合 R79–R83 逐项一致 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，`updated_at` 与第 64 轮**逐条完全相同**）/ open PR **0** / Apache-2.0 / **无 docs 站**（`has_pages:false`） | repos + issues API（R83 实读） |
+| GitHub | star **306（R87 实读，304→306 +2）** / fork 31 / open issue **14**（集合 R79–R87 逐项一致 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，`updated_at` 最新 2026-11-16T09:12Z 与第 64 轮**逐条完全相同**；issue #60 于 2026-12-10T17:27Z 关闭，非增量）/ open PR **0** / Apache-2.0 / **无 docs 站**（`has_pages:false`） | repos + issues API（R83/R87 实读；R87 配额 43→34） |
 | dylib 旋钮面 | **`VPIPE_H3_*` = 78 个**（13 `NO_` / 9 `VVAE_` / 5 `ANE_` / 4 `TP_` / 3 `LORA_` / 3 `FVAE_` / 3 `AVAE_` / 2 `TUNE_` / 2 `TRAIN_` / 2 `NOISE_` / 2 `MMA_` / 26 单件；诊断类 13）；**`TP_BANDS`/`TP_LAG` 跨 5 族共享**（FIBO2/FLUX3/H3/KREA2/MAGI2）+ 无前缀通用三件 `VPIPE_TP_WHOLE_READ`/`_TRACE`/`_FAKE` | R82 K650/K651（`strings -a` 全量 `sort -u`） |
 | **dylib feature 号面** | **build 130 = 75 个 / build 110 = 37 个**（正则 `^[a-z][a-z0-9._-]*/[0-9]+$` + `sort -u`；R83 报的 57 是**正则口径不可比**的旧数，见 K673 坑③）；**H3 侧 8 个**：`minimax-h3-parts/1`、`minimax-h3-keyframes-with-references/1`、**`sigmas-as-run/1`**、`h3-attn-tile/1`、`h3-dit-route/1`、`h3-vvae-tile/1`、`h3-vvae-c3/1`、`tensor-parallel-pi-h3/1` | **R83 起（K658）**是最短判据，比逐词 grep 可靠；**R84 修订（K669/K673）**：数量必须连正则一起写，否则跨轮不可比；`sigmas-as-run/1` 是 110→130 的新增项。**R85 再修正（K679）：真值 76 个，R84 的 75 漏了 `h3-dit/1`（dylib 里尾随空格）**；H3 侧仍 **8** 个 |
+
+**第 87 轮 · 2026-12-18 13:17 01:00 主槽（延迟触发）· 判决**：上游 **第 5 个连续静默槽**——`main` HEAD 仍 **`2d1b8b16`（12-15T11:47Z）**（`commits?since=2026-12-15` 只返 1 条 = HEAD 自身），release 仍 **`v0.1.130`**（tag `395c86f5`，**第 9 个 release 静默日**，落后 3 提交），open PR **0**，star **306（+2）**，issue **14**（集合与 `updated_at` 与 R83–R86 逐条完全一致；#60 于 12-10 关闭）。**本轮是「一次实验结掉一个 ★★★ 待验」的槽：P199 旁路审计结案，4 臂、零下载、2 min 40 s。** 增量 4 条（K690–K693）：① ★★★ **`lora_scale` 是继 `lora` 之后第 2 个在整 `minimax-h3-model-config` stage 被丢弃后仍存活的 LOAD-TIME 面**——臂 C（非法键 + scale=0）仍 `at scale 0`，且 C vs D（合法配置 + scale=0）**逐像素 6/6 帧 max=0**、字节同为 237,433 B（K690）；② ★★ **`states a sampling contract` 在 scale=0 时仍打印但契约不 LIVE**——「读到」与「生效」分离，`h3-denoise` 行才是运行期接管标志（K691）；③ ★★ **噪声底第二次独立复现**（A vs C `mean 1.71–2.23 / p99 6–8 / max 87–91` = K686 同量级），**「字节相同」不是逐位相同**（C/D 字节同但 shasum 不同）（K692）；④ ★ 上游口径 + **修正 K688**：LightX2V open PR #1834（`Enable MP4 fast start for Wan and MiniMax H3`）**是 H3 相关**，非 R86 写的「均非 H3」；sd.cpp HEAD `9496c7b7` 无新增（K693）。**本轮跑了实验**（P199，4 臂，产物 `out/r87/p199-*.mp4`，判决 `report/snapshots/r87/p199-verdict.json`，逐像素比较器 `scripts/r87_framecompare.swift`）。**P199 结案；无新 P 编号（P202 升为下一个最该跑）。**
 
 **第 86 轮 · 2026-12-18 03:00 补偿深度学习槽 · 判决**：上游 **零代码增量**——`main` HEAD 仍 **`2d1b8b16`（12-15T11:47Z）**（`commits?since=2026-12-14` 只返 1 条 = HEAD 自己），release 仍 **`v0.1.130`**（tag `395c86f5`，**第 8 个 release 静默日**，落后 3 个提交），open PR **0**，star **304**，issue **14**（逐条 `updated_at` 与 R83/R84/R85 **完全一致**——**R85 的配额口径缺口本轮补齐**，开工时 `rate_limit` 余 56/60）。**本轮是「一次实验换掉一个待验看板」的槽：P195 结案（六型 + 配对 + 五条校验），23 臂、零下载、约 24 min。** 增量 9 条（K681–K689）：① ★★ **`scheduler-select` 六型在 H3 上全部真算**，六张 6 步网格逐条落日志、互不相同（帧差 2.2–11.2，远超噪声底），且 **`karras`/`exponential` 末两点完全相同**（K681）；② ★★★ **H3 的步数只认 `generate-video.steps`**，`sched-select.steps=4` 被点名忽略并退回 6 步（K682）；③ ★★ **`audio_sigmas` 点数 = 步数 + 1**（7 点过、9 点/3 点被拒且**不产片**）（K683）；④ ★★ **五条校验全部 exit 0 照常出片**（非严格下降 / 末位非 0 / 起点 > 1 / 类型不在白名单 / 点数不等）（K684）；⑤ ★★★ **一个键非法 ⇒ 整个 `minimax-h3-model-config` stage 被丢弃**（`video_shift`/`audio_shift`/`condition_timestep` 全不生效、退回默认网格），**唯一幸存者是 `lora`**（LOAD-TIME 通路），这是「第 7 类静默位」的新形态（K685）；⑥ ★★★ **本机 H3 基线不逐位可复现**——`DiT residency 31 vs 32 of 50 blocks` 随空闲内存浮动，噪声底 **meanAbsDiff 1.6–2.0 / p99 7–9 / max 70–100**；R85 的「字节完全相同」是过强判据（K686）；⑦ ★★ **显式 `sigmas` REPLACE 采样契约**，并把 re-noise 退回 Euler（Pika 三态 → **四态**，优先级 `sigmas > contract > steps`）（K687）；⑧ ★ 上游两侧有增量但 vpipe 零：LightX2V `#1778` 已合并（12-16，+1144/−22，`model_cls=minimax_h3_edit`）、`#1828` 纯延迟优化；sd.cpp `#2632` on-demand DGL 下载 / `#2622` DGL metadata LoRA 抽取（K688）；⑨ ★ ModelScope 快照 (Name,Size) 全量 diff **为空**（K689）。**本轮跑了实验**（P195，23 臂，产物 `out/r86/*.mp4`，判决 `report/snapshots/r86/p195-verdict.json`）。**P195 结案；新增 P199 / P200 / P201 / P202。**
 
@@ -241,7 +243,8 @@ P162a 验收 ✅（2026-12-13 00:45 三条判据全通过，见第 1 节）
   → A 族一次编译（P105 → P120 → P124/P131/P111/P136 → P132/P126/P133 → P134/P134b/P135）
   → ✅ P194 Pika H3 Flex 首跑（R85 结案，三判据全过）
   → ✅ P195 scheduler 六型 + audio_sigmas 配对（R86 结案，23 臂零下载）
-  → P199 stage 丢弃面的旁路审计（零下载，R86 新；**下一个最该跑的实验**）
+  → ✅ P199 stage 丢弃面的旁路审计（R87 结案，4 臂零下载；`lora_scale` 确认为第 2 个幸存 LOAD-TIME 面）
+  → P202 audio_sigmas 自定义网格是否真改音轨（零下载 ~3 min，R86 新；**下一个最该跑的实验**）
   → P197 registry 名 vs 磁盘布局（零下载 1 min，R85 新）
   → P44 _lite_r32 绑定只跑 → P161 → P147 AppleDouble 守卫
   → P168（等上游 ≥ `2d1b8b16` 的 release；**R83 起 release 落后 3 个提交**）→ P191 ② / P164 / P165 / P167 / P145 复现
@@ -256,6 +259,13 @@ P162a 验收 ✅（2026-12-13 00:45 三条判据全通过，见第 1 节）
 | **P200** | **噪声底必须写进每个 A/B 判据** | R86 K686：同一条 pipeline 连跑三次，`DiT residency 31 vs 32 of 50 blocks`（随空闲内存浮动）⇒ 帧 `meanAbsDiff 1.6–2.0 / p99 7–9 / max 70–100`，字节可差 23 万 | **不改代码，只改判据模板**：技能包 `troubleshooting.md` 的 A/B 节须前置「先跑同一配置两次，量噪声底」。R85 的 `lora_scale=0` vs `无 lora`「六帧 max=0」在该噪声底内不可作独立证据（**须同会话内对跑才成立**） | ★★（纯文档） |
 | **P201** | **`simple` 与「不接线」等价性的确证** | R86 K681：`sched-select.type=simple` 日志只到 `scheduler = simple`，**不 emit 网格**；臂 K（接线）vs 臂 A（不接线）帧差 1.59–1.71 = 噪声底内 | 已经验过一轮，但**字节不同**（241,373 vs 237,434）。若要判「逐位等价」需在**同一时钟域**下对跑（本轮 A 臂 base 与 K 臂只差 scheduler 一个 stage，已足够）。登记为「口径待收口」，不必再跑 | ★ |
 | **P202** | **`audio_sigmas` 的自定义网格能否真改变音轨内容** | R86 臂 P（7 点自定义音频表）通过校验、`h3-denoise` 明确写 `the audio's sigmas as given [...]`，但**未做音频波形级对比** | 判据应是音频流而非视频帧：用 AVFoundation 抽音频轨 PCM，比 `meanAbsDiff`。**零下载、1 臂 + 1 次音轨比对，约 3 min** | ★★ |
+
+### 4.10 第 87 轮（P199 结案）
+
+| P | 项 | 本轮判决 | 优先级 |
+|---|---|---|---|
+| **✅ P199** | **`minimax-h3-model-config` 整 stage 丢弃面的旁路审计** | **结案**。4 臂（A 非法键无 lora / B 非法键 + lora scale=1 / C 非法键 + lora scale=0 / D 合法配置 + lora scale=0），零下载 2 min 40 s。**判决**：① `lora_scale` 确认是第 2 个幸存 LOAD-TIME 面（C 在 stage 丢弃下仍 `at scale 0`，C≡D 逐像素 6/6 帧 max=0，K690）；② `states a sampling contract` 在 scale=0 时仍打印但契约不 LIVE（K691）；③ `video_shift`/`audio_shift`/`condition_timestep` 随 stage 一起丢（A/B/C 无 shifts 行，D 有）；④ 噪声底第二次复现（K692）。产物 `out/r87/p199-*.mp4`、判决 `report/snapshots/r87/p199-verdict.json`、比较器 `scripts/r87_framecompare.swift` | ✅ 已完成 |
+| **P202** | 音频网格波形级对比 | **升为下一个最该跑的实验**（R87 起）。零下载 ~3 min | ★★ |
 
 ---
 

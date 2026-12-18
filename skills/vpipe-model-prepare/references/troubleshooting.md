@@ -91,3 +91,37 @@
 **唯一幸存者是 `lora`** —— 它走 transformer loader 的 LOAD-TIME 通路，不依赖该 stage（日志 `states a sampling contract` / `runtime LoRA …` 仍打印）。⇒ **写错一个 sigmas 键，LoRA 还在、shift 没了、片子看起来「正常」。**
 
 **点数规则**：`audio_sigmas` 的**点数 = 视频网格点数 = 步数 + 1**（6 步 → 7 点）。写成 6 点（= 步数）会被判「make 5 steps」而拒。
+
+---
+
+## 整 stage 丢弃时的幸存面 + A/B 判据纪律（2026-12-18 R87，build 130 实测）
+
+承接上节「连带失效」：`minimax-h3-model-config` 里任一键非法 ⇒ 整 stage 不 initialize，`video_shift`/`audio_shift`/`condition_timestep` 全不生效、静默退回默认网格。**但并非所有面都跟着丢**——P199 四臂实测给出两条LOAD-TIME幸存面与两条判据：
+
+### 1. 幸存面 = `lora` + `lora_scale`（两条，不是一条）
+
+上节写「唯一幸存者是 `lora`」不完整。`lora_scale` 是**第 2 个**幸存面，且幸存 = **数值路径完全一致**：
+
+| 臂 | 配置 | `runtime LoRA … at scale` | `states a contract` | `h3-denoise` 行 | vs 合法同配置 |
+|---|---|---|---|---|---|
+| 非法键 + lora scale=1 | stage 丢弃 | `at scale 1` | 有 | 有（RE-NOISED） | — |
+| 非法键 + lora scale=0 | stage 丢弃 | `at scale 0` | 有 | **无** | **逐像素 6/6 帧 max=0** |
+| 合法 + lora scale=0 | stage 正常 | `at scale 0` | 有 | 无 | 基准 |
+
+⇒ `lora` 与 `lora_scale` 都走 transformer loader 的 LOAD-TIME 通路，**不经 config stage 校验**。写错一个 `sigmas` 键，LoRA 仍在且其强度仍生效。
+
+### 2. 契约「读到 ≠ 生效」——判据只看 `h3-denoise` 行
+
+`states a sampling contract (…)` 是**加载期检测**（只要 manifest + adapter 在就打印），`lora_scale=0` 时**仍打印**；但契约是否真正接管 σ 轨迹，唯一标志是运行期日志 `h3-denoise: 6 steps RE-NOISED … as <contract>'s sampling contract asks`。⇒ **grep `states a sampling contract` 判「契约生效」会误判 scale=0 的情况**，必须 grep `h3-denoise` 行。
+
+### 3. A/B 判据三条铁律（噪声底前置）
+
+1. **先量噪声底**：同一条 pipeline 连跑两次，本机 H3 底 = `meanAbsDiff 1.6–2.2 / p99 7–9 / max 70–100`（R86+R87 两次独立复现）。差异 ≤ 此量级一律判「同一结果」。
+2. **字节相同 ≠ 逐位相同**：两次生成的 mp4 字节数可能完全相同（本轮 C/D 都 237,433 B）但 sha256 末 8 位不同（mux 时间戳）。**判据必须是逐像素 max=0 或 framemd5（-map 0:v），不能用文件字节/哈希**。
+3. **同会话内对跑**：差异判据只在同一次加载/同一驻留集内可靠（跨会话 `DiT residency 31 vs 32 of 50 blocks` 随空闲内存浮动）。R85「字节完全相同」的措辞已被 R86/R87 两次推翻，作废。
+
+### 4. 无 ffmpeg 环境的帧对比通路
+
+`scripts/framediff.sh` import PIL/numpy，**本机 `/usr/bin/python3` 没有科学栈 ⇒ 该脚本实际跑不起来**。可用通路：`scripts/r87_framecompare.swift`（自包含 Swift/AVFoundation，`swiftc -O` 编译一次 ~20 s，逐像素 mean/max/p99，128×72 ×6 帧）。这是本机唯一可靠的帧级判据工具。
+
+**证据**：`logs/r87-p199-{a,b,c,d}.log`、`out/r87/p199-*.mp4`、`report/snapshots/r87/p199-verdict.json`（lab 目录）。

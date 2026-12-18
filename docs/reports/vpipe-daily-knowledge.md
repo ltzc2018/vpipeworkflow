@@ -5571,3 +5571,57 @@ GitHub API（vpipe commits / releases / issues / PR search / repo meta；Lakonik
 | **K687** | ★★ **显式 `sigmas` 会 REPLACE 采样契约（Pika 三态的第 4 态）**。臂 O：`lora=Pika fl2va` + `sigmas='1,0.98,0.94,0.89,0.76,0.12,0'` ⇒ `[WARN] pika-flex-fl2va-v1 on lora slot 0 states a 6-step sampling contract with fresh noise each step; the model config's sigmas REPLACE it (6 steps, stepped by Euler unless the sampler port names another -- 'dmd' is its re-noising step)` + `h3-denoise: 6 steps by Euler, the default, on the video's sigmas as given`。⇒ **显式 sigmas 不仅换网格，还把 re-noise 语义退回 Euler** | `logs/r86-o-pika-sigmas.log`（WARN + h3-denoise 两行） | 2026-12-18 03:25 | ★★ **补齐 K668/K676 的三态**（无 manifest / 合法接管 / 强度 0）为**四态**。**与 K676 的「contract 接管」不冲突**——优先级是 `sigmas > contract > steps` |
 | **K688** | ★ **上游两侧各有增量，但 vpipe 零**。**LightX2V**：`#1778`（remake / head swap / person removal）**已于 2026-12-16T06:40 合并**（`merged: true`，26 文件 / +1144 / −22，独立 `model_cls=minimax_h3_edit` + LoRA adapter）；`#1828` 是 ref image 编码去 `.cpu()`（`qwen3vl.py` 6 行 / 5 文件，纯延迟优化，**无 H3 语义变化**）。**sd.cpp**：`#2632` on-demand DGL 模型下载（973/207，30 文件，含「Add model-source declarations to MiniMax H3 and H3 Image templates」）、`#2622` DGL metadata 的 `load_loras`/`apply_loras` 抽取（68/15，修 #2620） | GitHub API：`pulls/1778.merged=true`、`commits/a6bb0280` patch、`pulls/2632`、`pulls/2622` | 2026-12-18 03:05 | ★ **印证 `feedback_cross-repo-capability`**：LightX2V 的「编辑」与 vpipe 的「控制」仍无共享代码。**无冲突** |
 | **K689** | ★ **ModelScope `lightx2v/Minimax-h3-Turbo` 本轮零变化**：(Name, Size) 全量 diff 与 R85 快照**空**（31 项 / 26 safetensors / 75,804,462,395 B）。`v1.3` 仍是最新 fl2v 档（4 步 + 8 步 768p bf16/comfyui 各一） | `report/snapshots/ms-20261218-0300.json` + `-sorted.json` 与 `ms-20261218-0100-r85.json` 的 `difflib` 全量 diff = 0 行 | 2026-12-18 03:02 | ★ 按 `feedback_snapshot-diff-over-count` 的口径做，**不报件数只报 diff 为空**。**无冲突** |
+
+## 第 87 轮（2026-12-18 13:17 · 01:00 主槽延迟触发 · state 86 ⇒ R87）
+
+> 上游 vpipe **第 5 个连续静默槽**：`main` HEAD 仍 `2d1b8b16`（12-15T11:47Z，`commits?since=2026-12-15` 只返 1 条 = HEAD 自身）；release 仍 `v0.1.130`（tag `395c86f5`，**第 9 个 release 静默日**，落后 3 提交）；open PR **0**；star **306（+2，R84=303→R85=304→R87=306）**；issue **14**，open 集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]` 与 `updated_at`（最新 2026-11-16T09:12Z）与 R83–R86 **逐条完全一致**；issue #60（ANE for pruned checkpoints）**2026-12-10 已关闭**（非本轮增量）。**开工配额 43/60，实际用 9 次，收尾 34/60。**
+> **本轮知识增量 4 条（K690–K693），主体来自一次 4 臂零下载生成实验（P199 结案）。**
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 与本机实测是否冲突 |
+|---|---|---|---|---|
+| **K690** | ★★★ **P199 结案：`lora_scale` 是继 `lora` 之后第 2 个在整 `minimax-h3-model-config` stage 被丢弃后仍存活的 LOAD-TIME 面**。臂 C（非法 `audio_sigmas` 丢 stage + Pika lora + `lora_scale=0`）日志仍有 `runtime LoRA … at scale 0` 与 `states a sampling contract (pika-flex-fl2va-v1)`，只是 `h3-denoise` 行不出现；臂 D（合法配置 + 同 lora + 同 scale=0）日志多一条 `MiniMaxH3ModelConfigStage … shifts 12.0/3.0`，其余相同。**C vs D 逐像素 6/6 帧 max=0（128×72 全同）**、字节同为 237,433 B（仅 mux 时间戳差 2 字节）。⇒ **stage 是否丢弃对 scale=0 的 lora 毫无影响** | `logs/r87-p199-{a,b,c,d}.log`；`out/r87/p199-{a,b,c,d}.mp4`；`scripts/r87_framecompare.swift`；`report/snapshots/r87/p199-verdict.json` | 2026-12-18 13:19–13:22 | ★★★ **补 K685（R86）的空白**：K685 只说「唯一幸存者是 `lora`」，本轮给出第 2 个幸存者 `lora_scale`，且**幸存 = 数值路径等价**（C≡D 逐像素同）。**无冲突**，是同方向精化 |
+| **K691** | ★★ **`states a sampling contract` 行在 `scale=0` 时仍打印，但契约不 LIVE —— 「读到」与「生效」是两条独立判定**。臂 C（stage 丢弃 + scale=0）与臂 B（stage 丢弃 + scale=1）都打 `states a sampling contract`，但只有 B 出 `h3-denoise: 6 steps RE-NOISED … as pika-flex-fl2va-v1's sampling contract asks`；C 无该行。⇒ 契约的**加载期检测**（打印）与**运行期接管**（改 σ 轨迹）分离，`scale=0` 切断的是后者 | 同 K690 四臂日志；B 有 `h3-denoise` 行、C 无 | 2026-12-18 13:21 | ★★ **印证 K668④ / K676③**（`set_lora_scale(0)` → `sampling_contract()==nullptr`、前向 ≡ base），本轮在**整 stage 丢弃条件下**复证。**无冲突** |
+| **K692** | ★★ **噪声底第二次独立复现，且证明「字节数相同」在本机不可作独立判据**：臂 A（stage 丢弃、无 lora）vs 臂 C（stage 丢弃、scale=0 lora）逐像素 `mean 1.713–2.227 / p99 6–8 / max 87–91`，**与 R86 K686 的噪声底 mean 1.6–2.0 / p99 7–9 / max 70–100 同一量级**；C 与 D 字节数都 237,433 B 却 shasum 不同（`e7d09fbc…` vs `bd56173b…`，mux 时间戳）。⇒ **`scale=0` lora ≡ 不挂 adapter**，且**逐像素同（max=0）才是判据，字节同/哈希同都不是** | `out/r87/p199-{a,c,d}.mp4` + `/tmp/r87_framecmp` 6 帧比较 + shasum | 2026-12-18 13:22 | ★★ **印证 K686 / 修正 R85 K676 措辞**：K676 的「C≡D 六帧 max=0 且字节完全相同 437,593」中「字节完全相同」是过强判据（本轮 C/D 字节同但哈希不同）。**无结论冲突**，判据口径收紧 |
+| **K693** | ★ **上游第 5 槽静默的精确口径 + 一个 R86 的描述修正**：vpipe star **304→306（+2）**，其余 HEAD/release/PR/issue 集合与 `updated_at` 全无变化；**issue #60 于 2026-12-10T17:27Z 关闭**（ANE for pruned checkpoints，非本轮增量，R86 只记「issue 14」未点名）。**R86 K688 写 LightX2V open PR「1829/1830/1831/1832/1834，均非 H3」需修正**：本轮 `pulls/1834`（2026-12-17T17:12Z）标题 **`Enable MP4 fast start for Wan and MiniMax H3 video output`**，是 H3 相关（仅封装参数 faststart、不改编码画质）；另有 `#1836`（HunyuanImage3，非 H3）。sd.cpp HEAD `9496c7b7`（12-17T18:19Z `#2632`）与 R86 相同，无新增 | `report/snapshots/r87/gh-{repos,commits5,issues,releases,pulls}.json`、`lx2v-{commits,pulls}.json`、`lx2v-pr1834.json`、`sdcpp-commits2.json`（leejet 路径） | 2026-12-18 13:17–13:19 | ★ **修正 K688 的 PR 描述**（#1834 是 H3 相关，非「均非 H3」）；**无本机实测冲突** |
+
+### 本轮印证 / 冲突
+
+- **★★★ 精化（K690 ← K685）**：R86 说「整 stage 丢弃时唯一幸存者是 `lora`」。本轮四臂证明**还有 `lora_scale`**，且 C≡D 逐像素全同 —— 幸存不只是「日志在」，而是**数值路径完全一致**。`lora` 与 `lora_scale` 同属 transformer loader 的 LOAD-TIME 通路，不受 config stage 校验影响。
+- **★★ 印证（K691 ← K668④/K676③）**：契约「读到 ≠ 生效」在 stage 丢弃条件下复证。`states a sampling contract` 是加载期打印，`h3-denoise` 行才是运行期接管标志 —— **判「契约是否生效」只能看后者**。
+- **★★ 判据收紧（K692 ↔ R85 K676）**：K676 的「字节完全相同」措辞作废，改为「**同会话内对跑 + 逐像素 max=0**」。本轮 C/D 字节同为 237,433 B 但 shasum 末 8 位不同，正是 K686 噪声底的直接体现。
+- **★ 描述修正（K693 ↔ K688）**：LightX2V open PR #1834 是 H3 相关（MP4 faststart），R86「均非 H3」不准确。
+
+### 本轮实验
+
+**跑了。P199 四臂，共 4 次生成，每臂 ~40 s（合计 2 min 40 s + 启动开销），零下载。**
+
+| 臂 | 变量 | `invalid config` WARN | `model-config shifts` 行 | `runtime LoRA` / `at scale` | `states a contract` / `h3-denoise` | 产物字节 |
+|---|---|---|---|---|---|---|
+| A | 非法 `audio_sigmas`，**无 lora** | 1 | **0** | 0 / — | 0 / 0 | 240,497 |
+| B | 非法 + Pika lora，**scale=1** | 1 | **0** | 1 / `at scale 1` | 1 / **1（RE-NOISED）** | 359,069 |
+| C | 非法 + Pika lora，**scale=0** | 1 | **0** | 1 / `at scale 0` | 1 / **0** | 237,433 |
+| D | **合法配置** + Pika lora，scale=0 | 0 | **1** | 1 / `at scale 0` | 1 / 0 | 237,433 |
+
+- **判决①（lora_scale 存活）PASS**：C 在 stage 丢弃下仍 `at scale 0`。
+- **判决②（scale=0 契约不 LIVE）PASS**：C 有 `states a contract` 无 `h3-denoise`；B 两者都有。
+- **判决③（scale=0 ≡ 无 adapter）PASS**：A vs C 帧差在噪声底内；C vs D 6/6 帧 max=0。
+- **判决④（配置面随 stage 一起丢）PASS**：A/B/C 均无 `MiniMaxH3ModelConfigStage … shifts` 行，D 有。
+
+**产物**：`out/r87/p199-{a,b,c,d}.mp4`；日志 `logs/r87-p199-*.log`；判决 `report/snapshots/r87/p199-verdict.json`；逐像素比较器 `scripts/r87_framecompare.swift`（自包含 Swift/AVFoundation，无 numpy/PIL）。
+
+### 本轮踩的坑
+
+1. **★★ 坑①（新）`framediff.sh` 依赖 PIL/numpy，本机没有 ⇒ 报「可用」实为不可用**。R86 坑③已记本机 `/usr/bin/python3` 无科学栈，但 `scripts/framediff.sh` 仍 import PIL/numpy。⇒ 本轮新写 `scripts/r87_framecompare.swift`（自包含，编译一次 ~20 s），应作为**无 ffmpeg 环境的唯一可靠帧对比通路**推广，替换 framediff.sh 的说法。
+2. **★ 坑②（复现）rm/setsid 限制**：本轮未触发（前台串行 timeout 180），无新坑。
+3. **★ 坑③（口径）「字节数相同」不是逐位相同**：C/D 字节同为 237,433 B 但 shasum 不同（mux 时间戳）。与 K686 一致 —— 判据必须用逐像素 max=0。
+
+### 下一步（R87 之后）
+
+- **★★★ P168**：release 仍 `v0.1.130`（第 9 个静默日），落后 `2d1b8b16` 3 提交。判据不变（`releases` 出 >v0.1.130 且含 `2d1b8b16`）。
+- **✅ P199 结案**：`lora_scale` 确认为第 2 个幸存 LOAD-TIME 面（K690/K691）。
+- **★★ P202（R86 登记，未跑）**：`audio_sigmas` 自定义网格能否真改变音轨内容 —— 判据应是音频流 PCM（AVFoundation 抽轨），零下载 1 臂 + 音轨比对 ~3 min。**下一个最该跑的实验**。
+- **★★ P197**：`prepare-pika-h3-flex.vpipeline` 是否 registry 名→磁盘布局落地器（零下载 1 min）。本轮已读到其内容：`model-fetch` ×2（`Pika-Labs/Pika-H3-Flex` + 两个 variant，`base_path=./models`、`skip_existing_files:true`）⇒ **基本可判定为落地器**，剩跑一次确认目录命名。
+- **★ P200（纯文档）**：把噪声底前置写进 `troubleshooting.md` 的 A/B 判据节 —— 本轮已部分落地（见技能包修改）。
+- **★★ 上游跟踪**：LightX2V star/PR #1834（MP4 faststart）若与本机 save-video 封装相关，可作低成本借鉴。
