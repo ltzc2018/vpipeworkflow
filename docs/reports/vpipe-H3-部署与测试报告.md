@@ -11070,3 +11070,52 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 3. **★ 坑③（memory-plan 预估 > 物理 RAM）** `diffusion-conditioner preloaded 27323 MB > 24576 MB` 是预估值（流式/换页），读 memory-plan 须区分「preloaded 预估」与「streaming 实测」。
 
 **结论**：上游主仓第 **9** 个连续静默槽、release 第 13 静默日、ModelScope 第 4 槽零变化、卫星仓仅 sd.cpp（vulkan/AMD）与 LightX2V（LoRA alpha / MP4 faststart）非 H3 生态增量。**本轮真正产出 = P178 运行期兑现**：真实 H3 生成两臂证明 `--wired-pool-mb 16384` 把 wired pool 从 18431 MB 精确改成 16384 MB、residency 少驻一块、dylib reject 串不触发。附带固化「同字节数 ≠ 同视频」。下一步：P178 收尾测 `VPIPE_WIRED_POOL_ENFORCE=1` 硬上限；P198 需备 TaoMate adapter；P191③ 需取 `2d1b8b16` 源码树；P168 继续守 release。
+
+### 18.92 2026-12-20 03:00 —— 第 92 轮（03:00 补偿槽）：**P178 收尾——`VPIPE_WIRED_POOL_ENFORCE=1` 是「地板(5544 MB) vs wired pool」的提前硬拒（veto），不是 residency 硬上限；纯静默日（主仓第 10 槽 / ModelScope 第 5 槽 / 卫星仓三头全未动）**
+
+#### 18.92.1 检索范围
+
+- **GitHub `tgo-app-dev/vpipe`**：repos / commits?per_page=5 / releases?per_page=3 / pulls?state=open / issues?state=open 全量实读。**`main` HEAD `2d1b8b16`（12-15T11:47:36Z）未动（第 10 个连续静默槽）**，release `v0.1.130`（tag `395c86f5`，**第 14 个 release 静默日**，落后 3 提交），open PR **0**，fork 31，star **308（+1）**，issue **14**（集合与 `updated_at` 与 R83–R91 逐条一致）。`git ls-remote --tags` 再确认 `v0.1.130` 为最新。
+- **ModelScope `lightx2v/Minimax-h3-Turbo`**：`/api/v1/models/...` 元数据 + `/repo/files?Recursive=true` 全量摊平。31 blobs / **75,804,462,395 B**，`LastUpdatedTime=1795530999`（=2026-11-24 14:36 UTC），Downloads 199,839。**(Name,Size) 全量 diff vs R91 为空**（第 5 槽零变化）。
+- **卫星仓**：`leejet/stable-diffusion.cpp`（HEAD `da36a8e1`，未动）、`ModelTC/LightX2V`（HEAD `a013679e`，20 open PR 集合同 R91：#1845/#1844/#1843/#1842/#1834 等，无新合并）、`tgo-app-dev/valtz`（HEAD `a4e51d23`，未动）。
+- **HuggingFace**：`huggingface.co/api/models?search=MiniMax-H3` 返回空、`/MiniMaxAI/MiniMax-H3` HTTP **000**（不可达，与 R88–R91 一致）；ModelScope `dolphin` 搜索端点 **404**。
+- **官方文档站**：`has_pages:false`，无独立 docs 站；社区源（YouTube/Reddit）按记忆不可达，跳过。
+
+#### 18.92.2 新增知识（K715–K719）
+
+- **K715**（★）主仓第 10 个连续静默槽（HEAD/release/PR/issue/star 明细见上）。
+- **K716**（★）ModelScope 第 5 槽零变化（31 blobs / 75,804,462,395 B / LastUpdatedTime 未动 / Downloads +49）。
+- **K717**（★）卫星仓三头全未动（sd.cpp `da36a8e1` / LightX2V `a013679e` + 20 open PR 同集 / valtz `a4e51d23`）。
+- **K718**（★★★）P178 收尾：`VPIPE_WIRED_POOL_ENFORCE=1` = 提前硬拒（veto），阈值 = 解码相位地板峰值 **5544 MB**（非预载 34961 MB）。3 臂判决：C(12288 无 ENFORCE) rc0 出片 res 24/50；D(12288+ENFORCE) rc0 出片 res 24/50（装得下不拒）；G(4096+ENFORCE) **rc1 无片秒级 VETO**（原文 `peak 5544 MB in phase 'decode' is beyond the 4096 MB wired pool ... refused rather than run with 1448 MB of it pageable. Set wired_pool_mb to 5544 or more`）。ENFORCE **不管 residency**（residency 由 wire budget 自然门控）。
+- **K719**（★★）判据固化：① resource-plan 有两个 peak，veto 用地板那条（`peak 5544 MB in phase decode`）而非账面（`peak across phases 34961 MB`）；② 同字节 ≠ 同视频第四次复现（C/D 均 1,401,884 B，sha `0188838b…` vs `2929bef8…`）；本 turbo 图地板声明正确，未触发文档「floor miss⇒假拒」。
+
+#### 18.92.3 印证与冲突
+
+- **★★★ 结清（K718 ↔ P178/K713）**：P178 内存口径**全部结案**——R91 证「兑现」，R92 证「ENFORCE=提前 veto ≠ residency 硬上限」。
+- **★ 印证（K715–K717）**：主仓第 10 槽、ModelScope 第 5 槽、卫星仓三头全静默，是**纯静默日**。
+- **无冲突**：所有新知识与本机实测一致；`pushed_at 12-16T09:20Z` 仍是 star 抖动非新提交。
+
+#### 18.92.4 本轮实验（P178 ENFORCE 收尾，3 臂，零下载约 16 min）
+
+| 臂 | 命令（cwd=`~/AI-Models/vpipe-workspace`，均 `h3-t2v-turbo.vpipeline`） | wired pool | ENFORCE | rc | mp4 | res | 判决 |
+|---|---|---|---|---|---|---|---|
+| C | `vpipe --launch ./pipelines/h3-t2v-turbo.vpipeline --wired-pool-mb 12288` | 12288 | 否 | 0 | 1,401,884 / 0188838b… | 24/50 | 跑 |
+| D | 同上 + `VPIPE_WIRED_POOL_ENFORCE=1` | 12288 | 是 | 0 | 1,401,884 / 2929bef8… | 24/50 | 跑（不拒） |
+| G | `--wired-pool-mb 4096` + `VPIPE_WIRED_POOL_ENFORCE=1` | 4096 | 是 | **1** | **无** | — | **VETO** |
+
+- 产物：`logs/r92/p178-{C,D,G}.log`、`out/r92/p178-{C,D}.mp4`、`report/snapshots/r92/p178-enforce-verdict.json`、脚本 `scripts/r92_p178_enforce.sh`。三臂 `grep -c inert` 均 0。
+- **判决 PASS**：ENFORCE=1 为地板(5544 MB) vs pool 的提前 veto；residency 由 wire budget 门控（12288→24 块）。
+
+#### 18.92.5 技能包脚本修改
+
+- 新增脚本 `scripts/r92_p178_enforce.sh`（3 臂幂等 runner，`.done` 门闩）。
+- 新增 `report/snapshots/r92/p178-enforce-verdict.json`、`report/snapshots/ms-20261220-0300.json`（平铺 path→size）。
+- 本轮未改技能包 references（增量主体是 P178 收尾判决，已充分记录于看板 P178 行 + 本节；不重复落 references）。
+
+#### 18.92.6 踩坑与结论
+
+1. **★★ 坑①（读对那条 peak）**：resource-plan 打 `peak across phases 34961 MB`（账面）与 `peak 5544 MB in phase decode`（地板）；**veto 用后者**，否则会误判 12288 该被拒。第 7 类静默位变体（同名两量）。
+2. **★★ 坑②（探边界按地板设 pool）**：先跑 12288 两臂都 rc0，真正阈值是地板 5544，须把 pool 压到 < 5544（取 4096）才见 veto。
+3. **★ 坑③（后台不可用）**：print 模式不支持 `run_in_background`，改逐臂前台调用（每臂 timeout ≥560 s）。
+
+**结论**：纯静默日——主仓第 **10** 槽、release 第 **14** 静默日、ModelScope 第 **5** 槽、卫星仓三头全未动。**本轮真正产出 = P178 收尾**：`VPIPE_WIRED_POOL_ENFORCE=1` 是「resource-plan 地板(5544 MB) vs wired pool」的提前硬拒（veto），**不是** residency 硬上限；池 < 地板秒级拒（`no pipelines launched`），池 ≥ 地板照跑。**P178 内存口径全部结案。** 下一步：P198（需备 TaoMate adapter 2.5 GB）/ P191③（需 `2d1b8b16` 源码树重编）/ P183 六注意力旋钮 A/B（零下载）/ P168 继续守 release。

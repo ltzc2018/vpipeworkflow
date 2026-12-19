@@ -5808,3 +5808,48 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 上游主仓第 **9** 个连续静默槽、release 第 13 个静默日、ModelScope 第 4 槽零变化、卫星仓只有 sd.cpp perf（vulkan/AMD，本机不可复现）与 LightX2V `#1844` LoRA alpha / `#1834` MP4 faststart（生态背景）。**本轮真正产出是 P178 运行期兑现**：真实 H3 生成两臂证明 `--wired-pool-mb 16384` 把 wired pool 从默认 **18431 MB** 精确改成 **16384 MB**、DiT wire budget 同步、residency 少驻一块（27→26）、streaming 峰值 15269→14878 MB；dylib 的「no model manager」reject 串**在真实生成时不触发**。附带固化「同字节数 ≠ 同视频，必须 hash」的判据。P168 继续守 release；P178 由「可能被拒」升为「已证兑现」，剩「A/B 三环境变量（`VPIPE_RAM_LIMIT_MB`/`VPIPE_WIRED_POOL_ENFORCE`/`VPIPE_MOE_EXPERT_CACHE_MB`）的量化影响」待做。
 
 **下一步**：① P178 收尾——测 `VPIPE_WIRED_POOL_ENFORCE=1` 是否让 residency 变成硬上限（读 `enforce` 日志）；② P198（taomate_kv 默认落盘，需先备 TaoMate adapter 2.5 GB）；③ P191③（anyflow2 单测，需取 `2d1b8b16` 源码树）；④ P168 继续守 release。
+
+## 第 92 轮（2026-12-20 03:00 · 03:00 补偿槽 · state 91 ⇒ R92）
+
+> 上游 vpipe **第 10 个连续静默槽**：`main` HEAD 仍 **`2d1b8b16`（2026-12-15T11:47:36Z）**，release 仍 **`v0.1.130`**（tag `395c86f5`，**第 14 个 release 静默日**，落后 3 提交），open PR **0**，fork **31**，star **308（+1，R91=307）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，`updated_at` 最新 `2026-11-16T09:12:21Z`，与 R83–R91 逐条一致）。**本轮是 P178 收尾槽：用 3 臂真实 H3 生成证明 `VPIPE_WIRED_POOL_ENFORCE=1` 是「提前硬拒」（veto），阈值 = 解码相位的流式后地板峰值 5544 MB，而非预载 34961 MB。** 增量 5 条（K715–K719）。
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 与本机实测冲突 |
+|---|---|---|---|---|
+| **K715** | ★ **主仓第 10 个连续静默槽**：`main` HEAD 仍 `2d1b8b16`（12-15T11:47:36Z，commits 列表头仍是它，第 5 个提交是 `bbfa4119` 12-05），release 仍 `v0.1.130`（tag `395c86f5`，**第 14 个 release 静默日**，落后 3 提交 `4dcea1d6`/`e4c67b68`/`2d1b8b16`），open PR **0**，fork 31，star **308（+1）**，issue 14（集合与 `updated_at` 与 R83–R91 逐条一致）。`pushed_at=2026-12-16T09:20:13Z` 仍为 star 抖动产物（R84 已证否，`commits?since` 只返 HEAD 自身） | 本轮实读 commits/releases/pulls/issues/repos API（`report/snapshots/r92/`） | 2026-12-20 03:01 | ★ **无冲突**，P168 继续守 |
+| **K716** | ★ **ModelScope `lightx2v/Minimax-h3-Turbo` 连续第 5 槽零变化**：(Name,Size) 全量 diff 与 R91 `ms-20261220-0100.json` **空**（31 blobs / 26 safetensors / **75,804,462,395 B**）；repo `LastUpdatedTime` = **unix 1795530999**（=2026-11-24 14:36 UTC，与 R84 那次上传后未再动），Downloads **199,839**（R91 199,790，+49） | `report/snapshots/ms-20261220-0300.json`（摊平 path→size）；`/api/v1/models/lightx2v/Minimax-h3-Turbo` 元数据 | 2026-12-20 03:02 | ★ **无冲突**；无新适配器上传 |
+| **K717** | ★ **卫星仓全未动**：**sd.cpp HEAD 仍 `da36a8e1`（12-19T15:35，与 R91 相同）**；**ModelTC/LightX2V HEAD 仍 `a013679e`（#1839 12-18）**，20 个 open PR 集合与 R91 一致（#1845 save_videos_grid 写工作目录 / **#1844 fix(lora): 不用 LoRA alpha 缩放 diff 权重** / #1843 稀疏 attn 块下限 / #1842 LoRA A/B 键归一化 / #1834 MP4 faststart，仍全部 open，无新合并）；**`tgo-app-dev/valtz` HEAD 仍 `a4e51d23`（12-17，stars 135）** | repos+commits+pulls API 实读 | 2026-12-20 03:03 | ★ **无本机冲突**；卫星仓本轮零新动作（仅 star 变动） |
+| **K718** | ★★★ **P178 收尾判决：`VPIPE_WIRED_POOL_ENFORCE=1` 是「提前硬拒」（veto），不是把 residency 变硬上限**——3 臂真实 H3 生成（`h3-t2v-turbo` 544×960/120f/4步/seed6）：① **臂 C（`--wired-pool-mb 12288`，不设 ENFORCE）rc0、出片、`DiT residency 24/50 (9717 MB)`**；② **臂 D（`--wired-pool-mb 12288` + `VPIPE_WIRED_POOL_ENFORCE=1`）rc0、出片、residency 仍 24/50（图能装下 ⇒ 不拒）**；③ **臂 G（`--wired-pool-mb 4096` + `ENFORCE=1`）→ rc1、无 mp4、秒级拒绝**，日志原文 `resource-plan: peak 5544 MB in phase 'decode' is beyond the 4096 MB wired pool and wired_pool_enforce is on, so the graph is refused rather than run with 1448 MB of it pageable. Set wired_pool_mb to 5544 or more to protect all of it.`（`vpipe: no pipelines launched`）。**⇒ 阈值不是预载 `34961 MB`，而是「解码相位流式后的地板峰值 5544 MB」；pool ≥ 地板→跑，pool < 地板→加载前即拒。默认 `wired_pool_enforce=false` 则无论如何都跑（C）** | `logs/r92/p178-{C,D,G}.log`（L11/L43-48/L110/L136-137）；`report/snapshots/r92/p178-enforce-verdict.json`；dylib 串 `resource-plan: peak {} MB ... wired_pool_enforce is on, so the graph is refused rather than run` | 2026-12-20 03:18 | ★★★ **结清 R91 遗留**：R91 只证 `--wired-pool-mb` 被采纳、`no model manager` reject 不触发；本轮证明 ENFORCE 的真实语义是「resource-plan 地板 vs pool 的提前 veto」，**不是 residency 硬上限**（residency 由 wire budget 自然门控：12288→24 块，与 ENFORCE 无关） |
+| **K719** | ★★ **两条账法/判据固化**：① **resource-plan 有两个「peak」，veto 只用地板读法**——`peak across phases 34961 MB`（预载/streamable 前的账面峰值）vs `peak 5544 MB in phase 'decode'`（每组件都流到底后的地板读法）；**ENFORCE 比对的是后者**（5544），前者 34961 只是「若全部不流式」的账面。② **同字节数 ≠ 同视频再现**：臂 C 与 D mp4 **同为 1,401,884 B，但 sha256 不同**（`0188838b…` vs `2929bef8…`），residency 账目同为 24/50 → 仍是驻留块浮动带来的噪声底（K686/K714 同族） | `logs/r92/p178-{C,D}.log` L46-47、L48；`shasum -a 256 out/r92/p178-{C,D}.mp4` | 2026-12-20 03:18 | ★ **无冲突**；再次印证「判 A/B 看 hash 不看字节数」。另：本图地板已正确声明（`34961 preloaded / 4822 if every streamable component streams`），**未触发文档警告的「floor 查询 miss ⇒ 假拒」**（doc L1865 的 bf16 H3 63624 MB 反例不适用于此 turbo 图） |
+
+### 本轮印证 / 冲突
+
+- **★★★ 结清（K718 ↔ P178/K713）**：R91 把 P178 从「可能被拒」升为「已证兑现」，但留下「ENFORCE=1 是否把 residency 变硬上限」；本轮 3 臂证明 **ENFORCE 是 resource-plan 的提前 veto（阈值=地板峰值 5544 MB），不是 residency 硬上限**。P178 内存口径**全部结案**（兑现 + ENFORCE 语义 + swap_allowance 4096 默认 + `no model manager` reject 不触发）。
+- **★ 印证（K715/K716/K717 ↔ R83–R91）**：主仓第 10 槽、ModelScope 第 5 槽、卫星仓三头（sd.cpp/LightX2V/valtz）全部零变化，是**纯静默日**。
+- **★★ 判据固化（K719）**：veto 用「地板峰值」而非「预载账面峰值」；「同字节 ≠ 同视频」第四次独立复现。
+
+### 本轮实验
+
+**本轮跑了 1 个实验（P178 收尾，3 臂，零下载，约 16 min）。** 判据与产物见 K718/K719 与 `report/snapshots/r92/p178-enforce-verdict.json`。
+
+| 臂 | 命令（cwd=`~/AI-Models/vpipe-workspace`，均为 `h3-t2v-turbo.vpipeline`） | wired pool | ENFORCE | rc | mp4 | DiT residency | 判决 |
+|---|---|---|---|---|---|---|---|
+| C | `vpipe --launch ./pipelines/h3-t2v-turbo.vpipeline --wired-pool-mb 12288` | 12288 MB | 否 | 0 | 1,401,884 B / 0188838b… | 24/50 (9717 MB) | 跑（默认） |
+| D | 同上 + `VPIPE_WIRED_POOL_ENFORCE=1` | 12288 MB | 是 | 0 | 1,401,884 B / 2929bef8… | 24/50 (9717 MB) | 跑（图装得下 ⇒ 不拒） |
+| G | `--wired-pool-mb 4096` + `VPIPE_WIRED_POOL_ENFORCE=1` | 4096 MB | 是 | **1** | **无** | — | **VETO**（5544>4096，秒级拒绝，`no pipelines launched`） |
+
+- **判决 PASS**：`ENFORCE=1` 为提前硬拒，阈值=解码相位地板峰值 **5544 MB**；`grep -c inert` 三臂均 **0**（无静默失败位）。
+- **产物**：`logs/r92/p178-{C,D,G}.log`、`out/r92/p178-{C,D}.mp4`（G 无片）、`report/snapshots/r92/p178-enforce-verdict.json`、脚本 `scripts/r92_p178_enforce.sh`。
+
+### 本轮踩的坑
+
+1. **★★ 坑①（判据要读对那条 peak）**：resource-plan 打了 `peak across phases 34961 MB`（账面）和 `peak 5544 MB in phase 'decode'`（地板）两个数；**必须用地板那条判 veto**，否则会误以为 12288<34961 该被拒、结果臂 D 照样跑通。这是「同一日志里两个同名量」的第 7 类静默位变体。
+2. **★★ 坑②（先拿 12288 试探没触发，改 4096 才拒）**：本轮先跑 12288 两臂（C/D）以为「低于工作集会触发 veto」，实际两者都 rc0；真正阈值是地板 5544，须把 pool 压到 < 5544（取 4096）才见 veto。**结论：探 veto 边界要按「地板峰值」而不是「预载峰值」设 pool。**
+3. **★ 坑③（后台不可用）**：print 模式不支持 `run_in_background`（"Background command execution is not supported in print mode"）；改为逐臂前台调用（每臂 timeout ≥560 s，对应 ~5 min/臂）。
+
+### 本轮结论
+
+上游主仓第 **10** 个连续静默槽、release 第 14 个静默日、ModelScope 第 5 槽零变化、卫星仓三头（sd.cpp `da36a8e1` / LightX2V `a013679e` / valtz `a4e51d23`）全未动——**纯静默日**。**本轮真正产出是 P178 收尾**：3 臂真实生成证明 `VPIPE_WIRED_POOL_ENFORCE=1` 是「resource-plan 地板 vs wired pool 的提前硬拒（veto）」（池 < 地板峰值 5544 MB 时秒级拒绝、`no pipelines launched`），**而非把 residency 变硬上限**；residency 仍由 wire budget 自然门控（12288→24 块，与 ENFORCE 无关）。附带固化「veto 用地板 peak 非账面 peak」「同字节 ≠ 同视频（第四次复现）」。**P178 内存口径全部结案。**
+
+**下一步**：① P198（taomate_kv 默认落盘验证，需先备 TaoMate adapter 2.5 GB）；② P191③（anyflow2 单测，需取 `2d1b8b16` 源码树 + 本机 anyflow=0 需重编译，暂不可跑）；③ P183 六注意力旋钮 A/B（零下载，短片 8 帧）；④ P168 继续守 release（等 ≥ `2d1b8b16` 的 release）。
