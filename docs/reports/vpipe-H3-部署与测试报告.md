@@ -11018,3 +11018,55 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 3. **★ 坑③（rc 掩码）`cmd | head` 后 `$?` 是 head 退出码**：判 `--wired-pool-pct` 时要看输出文本（`unknown argument`）而非 rc；`--list-models` 已改用重定向验证 exit=0。
 
 **结论**：本轮本质是「去重/纠偏槽」。上游第 8 槽静默、ModelScope 第 3 槽零变化、卫星仅 LightX2V 非 H3 增量。最有价值产出是把 P143 认回 K493 结案（脉动=window−1 设计产物，复算加强证据），并用 P178 前置探针确认 `--wired-pool-pct` 为 env-only、三绝对值内存标志 CLI 可传。P168 继续守；下一实跑候选 P198（需先备 TaoMate adapter 2.5 GB）。
+
+### 18.91 2026-12-20 01:00 —— 第 91 轮（01:00 主槽）：**P178 运行期兑现——`--wired-pool-mb` 真被 model manager 采纳（18431→16384 MB、residency 27→26），`no model manager` reject 串真实生成不触发；「同字节数 ≠ 同视频」判据固化**
+
+#### 18.91.1 检索范围
+
+- **GitHub `tgo-app-dev/vpipe`**：repos（`pushed_at` 2026-12-16T09:20:13Z / star 307 / fork 31 / open_issues 14）、commits?per_page=5、releases?per_page=3、pulls?state=open、issues?state=open 全部实读。
+- **三个卫星仓**：`tgo-app-dev/valtz`、`leejet/stable-diffusion.cpp`（commits?per_page=8）、`ModelTC/LightX2V`（commits?per_page=8 + pulls?state=open）。
+- **ModelScope** `lightx2v/Minimax-h3-Turbo`：`repo/files`（31 blobs）+ repo 元数据（`LastUpdatedTime`、Downloads）。
+- **不可达**：沿用 R89/R90 结论，HuggingFace api/模型页 000、ModelScope 搜索端点 404——不再尝试，改用已知 repo 元数据覆盖。
+- 开工 GitHub 配额 **48/60**（`rate_limit` 实读）。
+
+#### 18.91.2 新增知识（K710–K714，5 条）
+
+| 编号 | 一句话结论 |
+|---|---|
+| **K710** | 主仓**第 9 个连续静默槽**：HEAD 仍 `2d1b8b16`（12-15T11:47:36Z），release 仍 `v0.1.130`（tag `395c86f5`，**第 13 个 release 静默日**，落后 3 提交），open PR 0，fork 31，star 307，issue 14（同集合、`updated_at` 同）。 |
+| **K711** | **ModelScope 第 4 槽零变化**：(Name,Size) 全量 diff 空，31 blobs / 75,804,462,395 B，`LastUpdatedTime`=2026-11-24 14:36 UTC。 |
+| **K712** | **卫星仓增量均非 H3 模型层**：sd.cpp HEAD 前进至 `da36a8e1`（`#2645` vulkan AMD coop-matrix GEMM+flash attn、`#2644` LTXAV layer-split、vulkan 预取/VAE GPU-split 等）；LightX2V HEAD 未动（`a013679e`），新 open PR `#1845`/`#1844`（**LoRA alpha 缩放修正**）/`#1834`（MP4 faststart）；valtz 未动（`a4e51d23`）。 |
+| **K713** | ★★★ **P178 核心：`--wired-pool-mb` 真实生成时兑现**——默认 `wired pool 18431 MB of 22528 MB`；`--wired-pool-mb 16384` → wire budget 精确 **16384 MB**、`DiT residency ended` **27→26 块**、streaming 峰值 **15269→14878 MB**；`swap_allowance_mb` 默认 **4096**；dylib `no model manager` reject 串**未触发**。 |
+| **K714** | ★★ **坑：同字节数 ≠ 同视频**——A/B mp4 同 **1,401,884 B** 但 sha256 不同（`75c2ea53…`/`8f0711f8…`），判 A/B 必须 `shasum -a 256`。 |
+
+#### 18.91.3 印证与冲突
+
+- **★★★ 推翻 R90 悬置**：R90 K709「运行时 reject 未验」→ 本轮真实 H3 生成两臂证明 `--wired-pool-mb` **不被 reject、精确生效**。P178 由「可能被拒」升为「已证兑现」。
+- **★ 印证**：主仓第 9 槽 / ModelScope 第 4 槽连续零变化（K710/K711 与 R88–R90 一致）。
+- **★ 生态背景**：sd.cpp 增量全在 vulkan/AMD/VAE（本机 M5 无复现）；LightX2V `#1844` LoRA alpha 与 `#1834` MP4 faststart 与 H3 相关、标注待复现。
+- **无本机冲突**；`--wired-pool-mb` 默认值 18431 MB 与文档推导 18432 MB 一致（差 1 MB 取整）。
+
+#### 18.91.4 本轮实验（P178 两臂，零下载，约 10 分钟）
+
+| 臂 | 命令（cwd=`~/AI-Models/vpipe-workspace`） | wired pool | wire budget | DiT residency | streaming 峰值 | mp4 字节/sha256 |
+|---|---|---|---|---|---|---|
+| A 默认 | `vpipe --launch ./pipelines/h3-t2v-turbo.vpipeline` | 18431 MB | 18431 MB | 27/50 (10932 MB) | 15269 MB | 1,401,884 / 75c2ea53… |
+| B 标志 | `vpipe --launch ./pipelines/h3-t2v-turbo.vpipeline --wired-pool-mb 16384` | 16384 MB | 16384 MB | 26/50 (10527 MB) | 14878 MB | 1,401,884 / 8f0711f8… |
+
+- 管道 `h3-t2v-turbo`：544×960 / 120 帧 / 4 步 / seed 6 / i8_gemm / `local/MiniMax-H3-FL2VA-8bit`；单臂 `ran for ≈5 m`；两臂 `grep -c inert` 均 **0**。
+- **判决 PASS**：标志兑现；`swap_allowance_mb` 默认 4096 印证；`memory-plan` 预估 `diffusion-conditioner preloaded` 27323 MB（>物理 RAM，靠流式/换页），generate-video streaming 实测峰值 ~15 GB。
+- 产物：`logs/r91/p178-{A,B}.log`、`out/r91/p178-{A,B}.mp4`、`report/snapshots/r91/p178-runtime-verdict.json`、`scripts/r91_p178_runtime.sh`。
+
+#### 18.91.5 技能包脚本修改
+
+- `skills/vpipe-model-prepare/references/vpipe-能力与速度总表.md`（**lab + 安装版双写**，`cmp` 字节一致 **13,362 B**）新增「§10 内存口径运行时实测（R91 P178）」：默认 wired pool 18431 MB、`--wired-pool-mb` 兑现、swap_allowance 4096、同字节数≠同视频。
+- 新增脚本 `scripts/r91_p178_runtime.sh`（两臂幂等 runner，`.done` 门闩）。
+- 新增 `report/snapshots/r91/p178-runtime-verdict.json`、`report/snapshots/ms-20261220-0100.json`（平铺 path→size）。
+
+#### 18.91.6 踩坑与结论
+
+1. **★★ 坑①（前台超时）单臂 H3 整片 ≈ 5 min**：两臂塞进一个 `timeout 600000` 前台命令 → Arm A 用掉 ~5 min 后 Arm B 被 SIGTERM 截断；改两臂分两次调用、每次 timeout ≥360000ms。**H3 整片生成按 ≥5 min/臂预算。**
+2. **★★ 坑②（同字节数）** A/B mp4 都 1,401,884 B 但 sha256 不同——`ls -l` 看着一样容易误判「输出相同」，必须 `shasum`。
+3. **★ 坑③（memory-plan 预估 > 物理 RAM）** `diffusion-conditioner preloaded 27323 MB > 24576 MB` 是预估值（流式/换页），读 memory-plan 须区分「preloaded 预估」与「streaming 实测」。
+
+**结论**：上游主仓第 **9** 个连续静默槽、release 第 13 静默日、ModelScope 第 4 槽零变化、卫星仓仅 sd.cpp（vulkan/AMD）与 LightX2V（LoRA alpha / MP4 faststart）非 H3 生态增量。**本轮真正产出 = P178 运行期兑现**：真实 H3 生成两臂证明 `--wired-pool-mb 16384` 把 wired pool 从 18431 MB 精确改成 16384 MB、residency 少驻一块、dylib reject 串不触发。附带固化「同字节数 ≠ 同视频」。下一步：P178 收尾测 `VPIPE_WIRED_POOL_ENFORCE=1` 硬上限；P198 需备 TaoMate adapter；P191③ 需取 `2d1b8b16` 源码树；P168 继续守 release。

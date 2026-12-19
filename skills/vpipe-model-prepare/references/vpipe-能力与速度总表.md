@@ -200,3 +200,29 @@ vpipe 上游自带原生 Metal 视频超分，**不升 main 就能跑**（本地
 - **DeepSeek-V4.1 GGUF 支持视觉输入**：vision tower 三文件（config + ViT/aligner 970 MB + marker/embedding 1.3 GB）放 GGUF 旁 `vision/` 目录或用 `vision_model` 直接指目录；文本 chat stage 新键。矩阵核路径 bf16 RMS 距离 3.5–4.5%。
 - **d72c22f（上一轮已记的 2× RelayVSR/scheduler 之外）**：Qwen3.8-Flash-Next GGUF、MoE expert cache 的 GPU↔host 无等待握手、`far-memory/1` 跨机 expert 托管（PROTOTYPE，插件传输）。
 - 对视频线无影响；但**「本机 build 落后多少」的判断基准**从此按 d347808（2026-11-21）计。
+
+---
+
+## 10. 内存口径运行时实测（2026-12-20 R91 · P178 核心判决）
+
+> 口径：`h3-t2v-turbo`（544×960 / 120 帧 / 4 步 / seed 6 / i8_gemm / `local/MiniMax-H3-FL2VA-8bit`），宿主 24576 MB RAM，两臂各一次真实生成（各约 5 分钟）。
+
+**结论：`--wired-pool-mb` 在真实生成路径上被「兑现」，不是静默 no-op。** dylib 里 `wired_pool_mb: rejected -- no model manager in this build` 只在 `--gpu-info`/`--list-models` 这类不初始化 model manager 的路径触发；真实 pipeline 生成时 model manager 存在，标志生效。
+
+| 观察点 | 默认（Arm A） | `--wired-pool-mb 16384`（Arm B） |
+|---|---|---|
+| 启动行 `wired pool …` | **18431 MB** of 22528 MB | **16384 MB** of 22528 MB |
+| DiT `wire budget` | 18431 MB | 16384 MB |
+| `residency probe` reclaimable | 9800 MB | 15701 MB |
+| `DiT residency ended` | **27 of 50** blocks (10932 MB) | **26 of 50** blocks (10527 MB) |
+| generate-video streaming 峰值 | 15269 MB | 14878 MB |
+| `swap_allowance_mb` | 4096（日志明文） | 4096 |
+| mp4 字节 / sha256 | 1,401,884 B / 75c2ea53… | 1,401,884 B / 8f0711f8… |
+
+**三条硬口径（补 P178）：**
+1. **24 GB（24576 MB）机器默认 wired pool = 18431 MB**，GPU 可驻留上限 22528 MB —— 与文档推导的 18432 MB 一致（差 1 MB 取整）。
+2. **`--wired-pool-mb N` 精确改「wired pool」与「DiT wire budget」，并让 residency 少驻留一块（27→26）**；`swap_allowance_mb` 默认 **4096** 日志可读。
+3. **相同字节数 ≠ 相同视频**：Arm A/B mp4 **同为 1,401,884 B 但 sha256 不同**（池小一档 ⇒ 驻留 27 vs 26 ⇒ 像素有差，与 K686 噪声底同族）。判 A/B 一律 `shasum`，不看 `ls -l` 大小。
+
+- **memory-plan 预估**：`diffusion-conditioner preloaded` 峰值 **27323 MB**（预估值，> 24576 MB 物理 RAM，说明该 stage 靠流式/换页），generate-video streaming 实测峰值 ~15 GB。
+- 产物：`logs/r91/p178-{A,B}.log`、`out/r91/p178-{A,B}.mp4`、`report/snapshots/r91/p178-runtime-verdict.json`。

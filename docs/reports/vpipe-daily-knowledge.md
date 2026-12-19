@@ -5762,3 +5762,49 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 ### 本轮结论
 
 上游主仓第 **8** 个连续静默槽、release 第 12 个静默日、ModelScope 第 3 槽零变化、卫星仓只有 LightX2V 4 个非 H3 open PR。**本轮真正有价值的产出是「去重/纠偏」**：把看板里挂了很久的 P143 认回 K493（2026-12-05 已结案：脉动=window−1 设计产物），并用复算加强了证据（峰锚关键帧组、3.55×/4.99×）。P178 前置探针确认 pct 是 env-only、三绝对值标志 CLI 可传（运行时 reject 待验）。**下一可跑**仍是 P198（需先备 TaoMate adapter 2.5 GB）或 P191③（需先取 `2d1b8b16` 源码树拿 anyflow2 单测参考值）；P168 继续守 release。
+
+## 第 91 轮（2026-12-20 01:00 · 01:00 主槽 · state 90 ⇒ R91）
+
+> 上游 vpipe **第 9 个连续静默槽**：`main` HEAD 仍 **`2d1b8b16`（2026-12-15T11:47:36Z）**，release 仍 **`v0.1.130`**（tag `395c86f5`，**第 13 个 release 静默日**，落后 3 提交），open PR **0**，fork **31**，star **307（持平）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，`updated_at` 最新 `2026-11-16T09:12:21Z`，与 R83–R90 逐条一致）。**开工配额 48/60。**
+> **本轮主判决是「P178 运行期兑现」：用一次真实 H3 生成（两臂，各约 5 分钟）证明 `--wired-pool-mb` 真被 model manager 兑现，而非静默 no-op。** 增量 5 条（K710–K714）。
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 与本机实测冲突 |
+|---|---|---|---|---|
+| **K710** | ★ **主仓第 9 个连续静默槽**：`main` HEAD 仍 `2d1b8b16`（12-15T11:47:36Z，commits 列表头仍是它），release 仍 `v0.1.130`（tag `395c86f5`，**第 13 个 release 静默日**，落后 3 提交 `4dcea1d6`/`e4c67b68`/`2d1b8b16`），open PR **0**，fork 31，star **307**（持平），issue 14（集合与 `updated_at` 与 R83–R90 逐条一致）。`pushed_at=2026-12-16T09:20:13Z` 仍为 star 抖动产物（R84 已证否） | `report/snapshots/r91/`（本轮实读 commits/releases/pulls/issues API，`r90/*` 结构同）；repos API | 2026-12-20 01:01 | ★ **无冲突**，P168 继续守 |
+| **K711** | ★ **ModelScope `lightx2v/Minimax-h3-Turbo` 连续第 4 槽零变化**：(Name,Size) 全量 diff 与 R90 `ms-files.json` **空**（31 blobs / 26 safetensors / **75,804,462,395 B**）；repo `LastUpdatedTime` = **2026-11-24 14:36 UTC**（unix 1795530999，与 R84 前后那次上传后未再动），Downloads 199790 | `report/snapshots/ms-20261220-0100.json`（摊平 path→size）；`/api/v1/models/lightx2v/Minimax-h3-Turbo` 元数据 | 2026-12-20 01:02 | ★ **无冲突**；无新适配器上传 |
+| **K712** | ★ **卫星仓增量（均非 H3 模型层）**：**sd.cpp 前进一截**（HEAD 从 R90 的 `4aaf34b` → `da36a8e1`，新增 `#2645` vulkan AMD cooperative-matrix GEMM + flash attn、`#2644` LTXAV layer-split 省内存、`83a40846` vulkan 权重预取避免 auto-fit 迁到集显、`a4c03b60` musa host-only VAE tile 排除、`c288…`/`c6293da4` GPU split VAE 解码——**全在 residency/VAE/vulkan 子系统，本机 M5 无 CUDA/vulkan/AMD 复现路径**）；**LightX2V HEAD 未动**（仍 `a013679e` #1839），但新 open PR `#1845`（save_videos_grid 写工作目录）、**`#1844`（fix(lora): 不要用 LoRA alpha 缩放 diff 权重——与「alpha 四义」/LoRA 换槽六项体检同族，生态侧静默缩放 bug，待复现）**；`#1834`（MP4 faststart，H3 输出）仍 open；**valtz HEAD 未动**（仍 `a4e51d23` 12-17） | `report/snapshots/r91/`（repos+commits+pulls API 实读）；LightX2V PR #1844/#1845 title | 2026-12-20 01:03 | ★ **无本机冲突**；`#1844`「LoRA alpha 缩放权重」是生态侧对 LoRA 语义的修正，本机 H3 LoRA 走 `alpha` 逐模块张量优先（mul=1.0），不可直接照搬，标注待复现 |
+| **K713** | ★★★ **P178 核心判决：`--wired-pool-mb` 在真实生成路径被兑现，不是静默 no-op**——`h3-t2v-turbo`（544×960/120f/4步/seed6/i8_gemm）两臂各一次真实生成：**默认 Arm A → 启动行 `wired pool 18431 MB of 22528 MB`、DiT `wire budget 18431 MB`、`DiT residency ended 27 of 50 blocks (10932 MB)`、streaming 峰值 15269 MB**；**Arm B（`--wired-pool-mb 16384`）→ `wired pool 16384 MB`、`wire budget 16384 MB`、`residency ended 26 of 50 blocks (10527 MB)`、streaming 峰值 14878 MB**。**dylib 的 `wired_pool_mb: rejected -- no model manager in this build` 在真实生成时未触发**（真实 pipeline 有 model manager；只有 `--gpu-info`/`--list-models` 跳过它）；`swap_allowance_mb` 默认 **4096** 日志明文可读 | `logs/r91/p178-{A,B}.log`（L11/L110/L136-137 等）；`report/snapshots/r91/p178-runtime-verdict.json` | 2026-12-20 01:18 | ★ **推翻 R90 的悬置口径**：R90 K709 说「运行时 reject 未验」；本轮实跑证明**不被 reject、反而精确生效**。**P178 核心不确定解除**（口径表可去掉「可能被拒」的警告） |
+| **K714** | ★★ **坑/观察：相同字节数 ≠ 相同视频**——Arm A/B mp4 **同为 1,401,884 B，但 sha256 不同**（`75c2ea53…` vs `8f0711f8…`）；池小一档 ⇒ 驻留 27 vs 26 块 ⇒ 像素有差（与 K686 噪声底同族）。判 A/B 一律 `shasum -a 256`，**不能看 `ls -l` 字节数**。另：`memory-plan` 预估 `diffusion-conditioner preloaded` 峰值 **27323 MB**（> 24576 物理 RAM，靠流式/换页），generate-video streaming 实测峰值 ~15 GB | `out/r91/p178-{A,B}.mp4`；`shasum -a 256`；`logs/r91/p178-{A,B}.log` 的 memory-plan 行 | 2026-12-20 01:18 | ★ **无冲突**；补强 K686「字节/大小不可作判据」 |
+
+### 本轮印证 / 冲突
+
+- **★★★ 推进（K713 ↔ R90 K709 / P178）**：R90 只做到 CLI 层「三绝对值标志接受、pct 是 env-only」；本轮**真实生成两臂**证明 `--wired-pool-mb` 精确生效（18431→16384、residency 27→26），dylib reject 串**不触发**。P178「会不会被拒 / 会不会静默 no-op」的核心疑问解除。
+- **★ 印证（K710/K711 ↔ R88–R90）**：主仓第 9 槽、ModelScope 第 4 槽连续零变化，`pushed_at` 抖动仍非新提交。
+- **★ 生态（K712）**：sd.cpp 增量全在 vulkan/AMD/VAE 子系统（本机不可复现）；LightX2V `#1844` LoRA alpha 缩放与 `#1834` MP4 faststart 与 H3 相关，属生态背景待复现。
+- **★★ 坑固化（K714）**：「同字节数 ≠ 同视频」——hash 才作判据。
+
+### 本轮实验
+
+**本轮跑了 1 个实验（P178 运行期，2 臂，零下载，约 10 分钟）。** 判据与产物见 K713/K714 与 `report/snapshots/r91/p178-runtime-verdict.json`。
+
+| 臂 | 命令（cwd=`~/AI-Models/vpipe-workspace`） | wired pool | wire budget | DiT residency | streaming 峰值 | mp4 字节/sha |
+|---|---|---|---|---|---|---|
+| A 默认 | `vpipe --launch ./pipelines/h3-t2v-turbo.vpipeline` | 18431 MB | 18431 MB | 27/50 (10932 MB) | 15269 MB | 1,401,884 / 75c2ea53… |
+| B 标志 | `vpipe --launch ./pipelines/h3-t2v-turbo.vpipeline --wired-pool-mb 16384` | 16384 MB | 16384 MB | 26/50 (10527 MB) | 14878 MB | 1,401,884 / 8f0711f8… |
+
+- **判决 PASS**：`--wired-pool-mb` 兑现；`swap_allowance_mb` 默认 4096 印证；`grep -c inert` 两臂均 **0**（无静默失败位）。
+- **产物**：`logs/r91/p178-{A,B}.log`、`out/r91/p178-{A,B}.mp4`、`report/snapshots/r91/p178-runtime-verdict.json`、脚本 `scripts/r91_p178_runtime.sh`。
+
+### 本轮踩的坑
+
+1. **★★ 坑①（前台超时）单臂 H3 生成 ≈ 5 分钟**：`h3-t2v-turbo`（544×960/120f）单次 `ran for 5 m 08 s`。首脚本把两臂塞进一个 `timeout 600000` 的前台命令，Arm A 跑完（约 5 min）后 Arm B 被 SIGTERM 截断 ⇒ 改成两臂分两次前台调用（各自 timeout ≥360000ms）。**教训：H3 整片生成按 ≥5 min/臂 预算，别把两臂塞进一个 10 min 窗口。**
+2. **★★ 坑②（同字节数）** K714：A/B mp4 都 1,401,884 B 但 sha 不同——`ls -l` 看着一模一样，容易误判「输出相同」。必须 `shasum`。
+3. **★ 坑③（memory-plan 预估 > 物理 RAM）**：`diffusion-conditioner preloaded 峰值 27323 MB > 24576 MB`，是预估/流式口径，不是真实常驻；读 memory-plan 行须区分「preloaded 预估」与「streaming 实测」。
+
+### 本轮结论
+
+上游主仓第 **9** 个连续静默槽、release 第 13 个静默日、ModelScope 第 4 槽零变化、卫星仓只有 sd.cpp perf（vulkan/AMD，本机不可复现）与 LightX2V `#1844` LoRA alpha / `#1834` MP4 faststart（生态背景）。**本轮真正产出是 P178 运行期兑现**：真实 H3 生成两臂证明 `--wired-pool-mb 16384` 把 wired pool 从默认 **18431 MB** 精确改成 **16384 MB**、DiT wire budget 同步、residency 少驻一块（27→26）、streaming 峰值 15269→14878 MB；dylib 的「no model manager」reject 串**在真实生成时不触发**。附带固化「同字节数 ≠ 同视频，必须 hash」的判据。P168 继续守 release；P178 由「可能被拒」升为「已证兑现」，剩「A/B 三环境变量（`VPIPE_RAM_LIMIT_MB`/`VPIPE_WIRED_POOL_ENFORCE`/`VPIPE_MOE_EXPERT_CACHE_MB`）的量化影响」待做。
+
+**下一步**：① P178 收尾——测 `VPIPE_WIRED_POOL_ENFORCE=1` 是否让 residency 变成硬上限（读 `enforce` 日志）；② P198（taomate_kv 默认落盘，需先备 TaoMate adapter 2.5 GB）；③ P191③（anyflow2 单测，需取 `2d1b8b16` 源码树）；④ P168 继续守 release。
