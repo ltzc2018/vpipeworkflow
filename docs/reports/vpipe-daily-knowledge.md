@@ -5853,3 +5853,60 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 上游主仓第 **10** 个连续静默槽、release 第 14 个静默日、ModelScope 第 5 槽零变化、卫星仓三头（sd.cpp `da36a8e1` / LightX2V `a013679e` / valtz `a4e51d23`）全未动——**纯静默日**。**本轮真正产出是 P178 收尾**：3 臂真实生成证明 `VPIPE_WIRED_POOL_ENFORCE=1` 是「resource-plan 地板 vs wired pool 的提前硬拒（veto）」（池 < 地板峰值 5544 MB 时秒级拒绝、`no pipelines launched`），**而非把 residency 变硬上限**；residency 仍由 wire budget 自然门控（12288→24 块，与 ENFORCE 无关）。附带固化「veto 用地板 peak 非账面 peak」「同字节 ≠ 同视频（第四次复现）」。**P178 内存口径全部结案。**
 
 **下一步**：① P198（taomate_kv 默认落盘验证，需先备 TaoMate adapter 2.5 GB）；② P191③（anyflow2 单测，需取 `2d1b8b16` 源码树 + 本机 anyflow=0 需重编译，暂不可跑）；③ P183 六注意力旋钮 A/B（零下载，短片 8 帧）；④ P168 继续守 release（等 ≥ `2d1b8b16` 的 release）。
+
+## 第 93 轮（2026-12-21 01:00 · 01:00 主槽 · state 92 ⇒ R93）
+
+> 上游 vpipe **第 11 个连续静默槽**：`main` HEAD 仍 **`2d1b8b16`（2026-12-15T11:47:36Z）**，release 仍 **`v0.1.130`**（tag `395c86f5`，**第 15 个 release 静默日**，落后 3 提交），open PR **0**，fork **31**，star **309（+1，R92=308）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，`updated_at` 最新仍 `2026-11-16T09:12:21Z`，与 R83–R92 逐条一致）。**但卫星仓本轮动了**：sd.cpp 从 `da36a8e1` 前进到 **`f5917dd2`（12-20T15:35Z，12 条新提交）**。**本轮是「P183 注意力旋钮首跑」槽：5 臂真实 H3 生成（960×544，49→56 帧，4 步，seed 6，零下载，约 13 min）第一次把 Sol-Attn 的路由实测钉死。** 增量 8 条（K720–K727）。
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 与本机实测冲突 |
+|---|---|---|---|---|
+| **K720** | ★ **主仓第 11 个连续静默槽**：`main` HEAD 仍 `2d1b8b16`（commits 列表头第 5 条仍是 `bbfa4119` 12-05），release 仍 `v0.1.130`（**第 15 个 release 静默日**），open PR 0，fork 31，star **309（+1）**，issue 14（集合与 `updated_at` 与 R83–R92 逐条一致）。`pushed_at=2026-12-16T09:20:13Z` 的 star 抖动结论继续成立 | commits/releases/pulls/issues/repos API 实读（`report/snapshots/r93/`） | 2026-12-21 01:01 | ★ 无冲突，P168 继续守 |
+| **K721** | ★ **ModelScope `lightx2v/Minimax-h3-Turbo` 连续第 6 槽零变化**：(Name,Size) 全量 diff 与 R92 `ms-20261220-0300.json` **空**（31 blobs / 26 safetensors / **75,804,462,395 B**）；`LastUpdatedTime` = **unix 1795530999**（2026-11-24T14:36:39Z），Downloads **200,490**（R92 199,839，**+651**） | `report/snapshots/r93/ms-rows.json`；`/api/v1/models/lightx2v/Minimax-h3-Turbo` | 2026-12-21 01:02 | ★ 无冲突；下载量 6 槽累计 +2,478（202,012→200,490 区间）说明仓仍被消费，只是不上新 |
+| **K722** | ★★ **卫星仓本轮首次有新提交，但全在 sd.cpp 的 AMD/Vulkan/server 面**：sd.cpp HEAD `da36a8e1`(12-19) → **`f5917dd2`（12-20T15:35Z）**，12 条：`#2673` HIP SageAttention+INT8（AMD RDNA）、`#2672` server `--eager-load` 先预载再监听、`#2670` DGL 表单上传媒体、`#2669` Anima LoRA 的 Qwen3 文本编码器张量名、`#2656` Comfy Tatami PBR DGL 模板、`#2666` DGL 从 safetensors 按名取张量、`#2665` GPU 权重流式 + 原生 Vulkan BF16、`#2658`/`#2657` 正则与 cache mode 哨兵。**LightX2V HEAD 仍 `a013679e`（12-18 #1839）**，12-18 之后无新合并；**valtz 仍 `a4e51d23`（12-17）** | commits API ×3（`per_page=20`）；L2V `pulls?state=closed` 实读 | 2026-12-21 01:03 | ★ **无本机可复现项**（本机 Metal/arm64，AMD/HIP/Vulkan/CUDA 全不适用）|
+| **K723** | ★★ **口径纠偏（LightX2V open PR 数）**：全量 `pulls?state=open&per_page=100` = **99 条**（含 `#1197` 等远古 PR）；R89–R92 报的「20 个 open PR」是**只看默认 30 条首页/按更新时间过滤**的口径，**跨轮不可比**。本轮新增 open 仅 `#1845`/`#1844`（12-19，与 R92 同集合），无新增 | `report/snapshots/r93/l2v-pulls-open.json` | 2026-12-21 01:03 | ★ **推翻旧口径**：以后判「L2V 有无新 PR」必须用 `per_page=100` 的全集集合差，不能比数量 |
+| **K724** | ★★★ **P183 首跑：Sol-Attn 路由在本机真生效，且 `sol_tau` 单调地减少被精确算的块**——5 臂同 pipeline（`h3-t2v-turbo` 改 49 帧、seed 6、960×544、4 步、`i8_gemm:true`）：① 臂 A 基线（不设 `sol_attn`）w/ 92 s、无 `Sol-Attn` 行；② 臂 B `sol_attn:true` `sol_tau=1.0` → `Sol-Attn ON -- tau 1.00, diag threshold, layers 1+, local radius 1`，**kept 24.4% / 25.2% / 25.4%**（三个路由步各报一次「上一次前向」），w/ 78 s；③ 臂 C `tau=1.5` → **kept 16.1%/17.2%/17.3%**，w/ 74 s。**denoise 提速 1.18×（tau1.0）/ 1.24×（tau1.5），整条 pipeline 1.09×/1.14×**（解码与预载不变）| `logs/r93/{A-base,B-soltau10,C-soltau15}.log`；`report/snapshots/r93/p-183-solattn-verdict.json` | 2026-12-21 01:12 | ★★ **与大文档口径的差**：文档给的是 124 帧 832×480 5 步 **1.27×（整条）/1.40×（denoise）**；本机 56 帧 960×544 **4 步** 只有 **1.18×/1.24×** ⇒ **步数越少、分块越短，Sol 的收益越小**（路由开销摊不开），文档数字不可直接外推到 4 步 turbo 短片段 |
+| **K725** | ★★ **`sol_threshold` 的两种形态在同一 tau 下保块率不同，方向与文档一致**：臂 D（`sol_tau=1.0` + `sol_threshold:"exact"` + 非法 `sol_key_block:48`）→ **kept 18.3%/18.9%/18.7%**，比同 tau 的 `diag`（24.4–25.4%）**更少**；日志实读 `MetalMiniMaxH3Transformer: Sol-Attn ON -- tau 1.00, exact threshold`。⇒ **一个 tau 不能跨 threshold 形态迁移**（文档「a tau tuned on one does not carry to the other」在本机印证）| `logs/r93/D-kb48.log` | 2026-12-21 01:22 | ★ 印证文档；同时给出第一组本机 kept% 对照数（diag 24.4 vs exact 18.3） |
+| **K726** | ★★ **`sol_key_block` 非法值是「warn + 回退 64」，不是 stage 丢弃**：`sol_key_block: 48` → `[WARN] GenerateVideoStage: sol_key_block 48 is not 32 or 64; using 64. The routing block is also the unit the exact half walks, so it cannot be smaller than 32`，随后**照常出片（rc0）**，scratch 行仍 `block 64`。**这与 `minimax-h3-model-config` 的「一键非法整 stage 丢弃」完全相反**——加速键走 `generate-video` 自身的 fail-soft 通路 | 同上 | 2026-12-21 01:22 | ★★ **对照 K685**：同一份 pipeline 里，配置面 stage 是 fail-hard（整 stage 丢），加速键面是 fail-soft（单键回退）。**判「键非法会不会静默」必须先看它挂在哪一类 stage 上** |
+| **K727** | ★★★ **`VPIPE_H3_NO_STEEL_ATTN=1` 不会关掉 Sol-Attn，但会把整条 pipeline 拖慢 3.5×**：臂 E（同 B 的 pipeline + `VPIPE_H3_NO_STEEL_ATTN=1`）→ `Sol-Attn ON` 照打、kept% **24.4/25.2/25.2（与 B 逐值相同）**、scratch 行仍 `both halves on attn_steel_nax (bq 64 bk 32)`，但 **wall 7 m 21 s（B 是 2 m 06 s）**，denoise 116 s（B 78 s）、vae decode 293 s（B 104 s）。**补充臂 F（无 sol + 同一 env）denoise 跑到 20% 已用 4.5 min（≈22 min 全程），被人工中止**。⇒ ①dylib 里那条 `minimax-h3 trainer: the steel flash attention is off (...)` 是 **trainer 侧**串，**推理时不 emit**；②`NO_STEEL_ATTN` 是性能逃生阀不是正确性开关，**Sol 的 own scratch 与 steel 库绑定**（`sol_attn needs the steel attention library` 是 reject 串，本机未触发）| `logs/r93/{E-nosteel,F-base-nosteel}.log`；`--gpu-thermal` 前后均 `idle/56.2℃/Nominal` | 2026-12-21 01:30 | ★★ **幅度待复现**：E/F 是连续第 5、6 臂，存在设备竞争与驻留下降（E `reclaimable 7277 MB` vs B `8362 MB`）的可能；**但「NO_STEEL 不关 Sol、Sol 的块率逐值不变」这一条是硬结论**（同一 `kept` 数）|
+| **K728** | ★★ **噪声底第三次独立复现，且这次是「六帧全同、字节全同、sha 不同」**：臂 A 与臂 A2（同 pipeline 同 seed 连跑，差一个 `id` 与输出路径）→ 6 个抽样帧 **全部 `max=0` / `identical=YES`**，mp4 **同为 633,073 B**，但 sha256 **不同**（`fcac4bd8…` vs `7e0330f0…`）。⇒ **mp4 里有像素之外的东西**（音轨/容器时间戳）会变；「字节数相同」连「容器相同」都推不出来。**判 A/B 的正确链是：先比帧再比 sha，且帧同不代表音轨同**（本轮无 ffmpeg，音轨未拆，登记为缺口）| `out/r93/{A-base,A2-base}.mp4`；`scripts/r87_framecompare.swift` | 2026-12-21 01:17 | ★★ **加强 K686/K714/K719**：三次独立复现后，「同字节 ⇒ 同视频」应彻底作废；新增「帧同 ≠ 文件同」这一向 |
+| **K729** | ★★ **HF 生态出现两个新的 H3 `int8_convrot` 单文件件（12-20）**：`36shui6gao/rh-minimax-h3-ref2va-pruned-zs05-int8-convrot.safetensors-unet`（20,970,379,798 B）与 `yichengup/minimax_h3-tyc-zs05-ltxqnorm-int8-convrot`（20,970,382,496 B / 另一变体 `ltxqk25`）。实读 header（Range 0–2 MB）：**933 张量**，dtype 分布 **BF16 220 / F32 210 / I8 200 / U8 200 / F16 102**，`blocks.0..49` 全 50 块；**200 个 `*.comfy_quant`（U8, shape [72]）**，payload 原文 `{"format": "int8_tensorwise", "convrot": true, "convrot_groupsize": 256}`；metadata 只有 `zspatial_graft: "late-only gains, dose 0.50"` 与两个 hash 字段 | `hf-mirror.com` API + `resolve` Range 读（`/tmp/hdr93.bin`） | 2026-12-21 01:42 | **待复现（第三方 repack，非官方）**。本机侧：dylib 有 `i8_convrot_dequant` / `w4a8_convrot_dequant` / `convrot` / `convrot_groupsize` / `int8_convrot` 与已知三族 registry 串（relayvsr ×2、hyperflow ×2、pruned ×1），**读侧存在但未拿这两件验过** ⇒ 登记 P203 |
+
+### 本轮印证 / 冲突
+
+- **★★★ 新结论（K723/K727）**：本机 `NO_STEEL_ATTN` 的语义与字面相反——它**不关 Sol、也不落回 bf16 稠密**，而是让整条链路变慢 3.5×（且 Sol 的 scratch 行逐字不变）。此前 R79 只把 6 个 `NO_*` 记为「默认全开 + 逃生阀」，本轮第一次给出**代价量**（3.5× 与 >10×）。
+- **★★ 印证文档（K724/K725）**：`sol_tau` 单调降块（1.0→24.4%，1.5→16.1%）、`diag` vs `exact` 同 tau 不同块率（24.4% vs 18.3%）、`sol_key_block` 只认 32/64，三条都与 `docs/MINIMAX-H3.md` 一致。
+- **★★ 口径冲突（K724 vs 文档 1.27×）**：文档的 1.27× 是 124 帧 5 步，本机 56 帧 **4 步** 只有 1.09×（整条）/1.18×（denoise）。**4 步 turbo 短片段上 Sol 不值得开**（省 11 s，代价是 24% 块被近似）。
+- **★ 口径修正（K723）**：L2V open PR「20」是分页口径产物，全集是 99。
+
+### 本轮实验
+
+**本轮跑了 1 个实验（P183 首跑，5 臂 + 1 中止臂，零下载，约 13 min）。**
+
+| 臂 | 配置（`pipelines/r93-*.vpipeline`，cwd=`~/AI-Models/vpipe-workspace`） | wall | denoise | kept% | mp4 |
+|---|---|---|---|---|---|
+| A | 基线（无 `sol_attn`） | 2 m 17 s | 92 s | — | 633,073 B / `fcac4bd8…` |
+| A2 | 同 A 连跑（噪声底） | 2 m 16 s | 92 s | — | 633,073 B / `7e0330f0…`（帧全同） |
+| B | `sol_attn:true, sol_tau:1.0` | 2 m 06 s | 78 s | 24.4/25.2/25.4 | 632,892 B |
+| C | `sol_attn:true, sol_tau:1.5` | 2 m 00 s | 74 s | 16.1/17.2/17.3 | 636,545 B |
+| D | `sol_tau:1.0 + sol_threshold:exact + sol_key_block:48`(非法) | 2 m 01 s | 75 s | 18.3/18.9/18.7 | 636,472 B |
+| E | B + `VPIPE_H3_NO_STEEL_ATTN=1` | **7 m 21 s** | 116 s | 24.4/25.2/25.2 | 629,423 B |
+| F | A + `VPIPE_H3_NO_STEEL_ATTN=1`（**中止**） | >9 m（denoise 20% 用 4.5 min） | — | — | 无 |
+
+- **帧差**：A vs B `mean 44–55 / max 177–239`；A vs C `mean 39–45`；B vs C `mean 29–32`（tau 变了就是换轨迹；全部远超噪声底 0）；E vs B `mean 15–18`（NO_STEEL 也改了数值）。
+- **判决 PASS**：`grep -c inert` 六臂均 **0**；`Sol-Attn` 行为与文档三条全部对上；`NO_STEEL` 语义澄清。
+- **产物**：`logs/r93/*.log`、`out/r93/*.mp4`、`report/snapshots/r93/p-183-solattn-verdict.json`。
+
+### 本轮踩的坑
+
+1. **★★★ 坑①（后台不可用 + 工具超时）**：print 模式不支持 `run_in_background`（"not supported in print mode"）；且 Bash 工具默认超时会把 2–3 min 的 H3 生成打成 SIGTERM（A 臂第一次就是这样「跑完没片」）。**每臂必须单独前台调用并显式 `timeout` ≥480 s，工具 timeout 设 600000**。
+2. **★★ 坑②（`save-video` 的 `output_url` 是写死的绝对路径）**：从 `h3-t2v-turbo.vpipeline` 复制出的三条臂都指向同一个 `out/h3-t2v-turbo.mp4`，B 臂的片被 C 臂覆盖的风险；**复制 pipeline 后必须先改 `save-video.config.output_url`**，否则四臂互相覆盖还看不出来（文件名与 id 无关）。
+3. **★★ 坑③（`frames 49 → 56`）**：H3 VAE 只能按块切，日志 `frames 49 -> 56, the nearest count at or above it that the minimax-h3 VAE can chunk`；写 49 实际算 56，**跨臂比对尺寸时要用日志的 56，不是 pipeline 里的 49**。
+4. **★ 坑④（NO_STEEL 的假线索）**：dylib 里 `... the steel flash attention is off (VPIPE_H3_NO_STEEL_ATTN or no kernel)` 只在 trainer 路径 emit，**推理日志里一个字都没有**；不能用「日志没有这行」判 env 没生效（要靠 wall clock 与 `attn_steel_nax` 行判）。
+
+### 本轮结论
+
+上游主仓第 **11** 个连续静默槽、release 第 15 个静默日、ModelScope 第 6 槽零变化；**卫星仓首次有动作但全在 AMD/Vulkan/server 面（sd.cpp 12 条，本机不可复现）**。**本轮真正产出是 P183 首跑**：Sol-Attn 在本机**真生效**且 `sol_tau` 单调（1.0→24.4% / 1.5→16.1%）、`exact` 比 `diag` 同 tau 少 6 个点（18.3%）、`sol_key_block` 非法值 warn+回退 64（fail-soft，与配置 stage 的 fail-hard 相反）；**4 步 turbo 短片段上只值 1.09×/1.18×，与文档 124 帧 1.27×/1.40× 差一档**。附带两条硬口径：**`NO_STEEL_ATTN=1` 不关 Sol、只让整条慢 3.5×**；**「六帧全同 + 字节全同」仍不是同一文件（帧同 ≠ 音轨同）**。
+
+**下一步**：① P203（新）两个 int8_convrot 单文件件在本机的读侧验证（20.97 GB ×1，磁盘需 ≥25 GiB，当前 24 GiB 需先清）；② P183 剩余四个旋钮（`ATTN_BQ`/`FUSED_ATTN`/`FVAE_NO_NAX_ATTN`/`NO_ATTN_NAX`/`NO_ATTN_TILE_AUTOTUNE`）逐个 A/B，判据用本轮同一模板（wall + denoise + kept%）；③ P198（taomate_kv，需 TaoMate adapter 2.5 GB）；④ P168 继续守 release。

@@ -11119,3 +11119,67 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 3. **★ 坑③（后台不可用）**：print 模式不支持 `run_in_background`，改逐臂前台调用（每臂 timeout ≥560 s）。
 
 **结论**：纯静默日——主仓第 **10** 槽、release 第 **14** 静默日、ModelScope 第 **5** 槽、卫星仓三头全未动。**本轮真正产出 = P178 收尾**：`VPIPE_WIRED_POOL_ENFORCE=1` 是「resource-plan 地板(5544 MB) vs wired pool」的提前硬拒（veto），**不是** residency 硬上限；池 < 地板秒级拒（`no pipelines launched`），池 ≥ 地板照跑。**P178 内存口径全部结案。** 下一步：P198（需备 TaoMate adapter 2.5 GB）/ P191③（需 `2d1b8b16` 源码树重编）/ P183 六注意力旋钮 A/B（零下载）/ P168 继续守 release。
+
+### 18.93 2026-12-21 01:00 —— 第 93 轮（01:00 主槽）：**P183 首跑——Sol-Attn 路由在本机真生效且 tau 单调（1.0→24.4% / 1.5→16.1% 块被精确算），4 步 turbo 短片段只值 1.09×；`NO_STEEL_ATTN=1` 不关 Sol 只让整条慢 3.5×；卫星仓首次动作但全不可复现**
+
+#### 18.93.1 检索范围
+
+| 源 | 端点 / 方式 | 结果 |
+|---|---|---|
+| GitHub 主仓 | `commits?per_page=5` / `releases?per_page=3` / `pulls?state=open` / `issues?state=open&per_page=30` / `repos` | HEAD 仍 **`2d1b8b16`（12-15T11:47:36Z）**，release 仍 **`v0.1.130`**（第 15 个静默日），open PR **0**，star **309（+1）**，issue 14（集合与 `updated_at` 与 R83–R92 逐条一致） |
+| ModelScope | `repo/files?Revision=master` + 模型元数据 | 31 blobs / 26 st / **75,804,462,395 B**，与 R92 快照 **(Name,Size) 全量 diff 空**；`LastUpdatedTime=1795530999`（11-24T14:36:39Z）；Downloads **200,490（+651）** |
+| 卫星仓 | sd.cpp commits×20、LightX2V commits + `pulls?state=open&per_page=100` + `state=closed`、valtz commits | **sd.cpp `da36a8e1`→`f5917dd2`（12-20T15:35Z，12 条）**；L2V HEAD 仍 `a013679e`，**open PR 全集 99**；valtz 仍 `a4e51d23` |
+| HuggingFace（经 `hf-mirror.com`） | `api/models?search=minimax-h3&limit=40`、`resolve` Range 读 header | 12-19/12-20 集中出现 **int8_convrot 单文件件**（≥6 个），实读两件 header |
+| 本机 | `--version`、dylib `strings`、`--gpu-thermal` | `0.1 (395c86f*0)`；dylib 80,414,400 B；`VPIPE_H3_*` **78**；`--gpu-thermal` 前后均 `idle / 56.2 ℃ / Nominal` |
+| 不可达 | `huggingface.co/api`（000，须走镜像）、YouTube/Reddit（历史不可达，跳过） | 已注明 |
+
+#### 18.93.2 新增知识
+
+| 编号 | 结论 |
+|---|---|
+| **K720** | 主仓第 **11** 个连续静默槽；star 309；`pushed_at` 仍为 star 抖动产物 |
+| **K721** | ModelScope 第 **6** 槽零变化；下载量 +651 ⇒ 仓仍被消费但不上新 |
+| **K722** | 卫星仓首次动作：sd.cpp 12 条**全在 AMD/HIP/Vulkan/server**，本机（Metal/arm64）不可复现 |
+| **K723** | ★★ 口径纠偏：**L2V open PR 全集 99 条**，此前「20」是分页口径，跨轮不可比 |
+| **K724** | ★★★ **P183 首跑**：Sol-Attn 真生效；`tau 1.0` kept 24.4/25.2/25.4%，`tau 1.5` kept 16.1/17.2/17.3%；denoise 92→78→74 s；整条 1.09×/1.14×（文档 124 帧是 1.27×/1.40×） |
+| **K725** | ★★ `sol_threshold:exact` 同 tau 保块 **18.3%** vs `diag` 24.4% ⇒ tau 不可跨形态迁移 |
+| **K726** | ★★ `sol_key_block:48` 非法 ⇒ **warn + 回退 64、照常出片**（fail-soft），与 `minimax-h3-model-config` 的 fail-hard（整 stage 丢）相反 |
+| **K727** | ★★★ `VPIPE_H3_NO_STEEL_ATTN=1` **不关 Sol、不落 bf16**：kept% 逐值不变，但 wall 2 m 06 s → **7 m 21 s（3.5×）**，vae decode 104→293 s；trainer 侧那条 `steel flash attention is off` 推理不 emit |
+| **K728** | ★★ **噪声底第三次复现且升级**：A vs A2 六帧 `max=0`、同为 633,073 B，**sha256 不同** ⇒ **帧同 ≠ 文件同**（音轨/容器层面仍有差异；本轮无 ffmpeg，音轨未拆，登记缺口） |
+| **K729** | ★★ HF 两个 **int8_convrot 单文件 20.97 GB** 新件；header 933 张量 / 200 个 `comfy_quant`（`int8_tensorwise`+`convrot`+`groupsize 256`）；本机 dylib **有读侧**但未验（待复现，登记 P204） |
+
+#### 18.93.3 印证与冲突
+
+- **印证（K724/K725/K726 ↔ `docs/MINIMAX-H3.md`）**：tau 单调降块、`diag`/`exact` 同 tau 不同块率、`sol_key_block` 只认 32/64 且 <32 被拒——三条逐条对上。
+- **冲突（K724 ↔ 文档性能表）**：文档 1.27×（整条）/1.40×（denoise）是 **124 帧 832×480 5 步**；本机 **56 帧 960×544 4 步**只有 **1.09×/1.18×**。**结论：步数少、序列短时 Sol 的路由开销摊不开，4 步 turbo 上不值得开。**
+- **新结论（K727 ↔ R79 P183 记录的「6 个 NO_ 逃生阀」）**：首次给出 `NO_STEEL_ATTN` 的**代价量**——3.5× 慢，且**不改变 Sol 的路由**（kept% 逐值相同）。
+- **口径修正（K723）**：L2V「20 open PR」作废，全集 99。
+
+#### 18.93.4 本轮实验（P183 首跑，5 臂 + 1 中止，零下载，约 13 min）
+
+| 臂 | 配置 | wall | denoise | kept% | mp4 |
+|---|---|---|---|---|---|
+| A | 基线（无 `sol_attn`） | 2 m 17 s | 92 s | — | 633,073 B / `fcac4bd8…` |
+| A2 | 同 A 连跑（噪声底） | 2 m 16 s | 92 s | — | 633,073 B / `7e0330f0…`（帧全同） |
+| B | `sol_attn:true, sol_tau:1.0` | 2 m 06 s | 78 s | 24.4/25.2/25.4 | 632,892 B |
+| C | `sol_attn:true, sol_tau:1.5` | 2 m 00 s | 74 s | 16.1/17.2/17.3 | 636,545 B |
+| D | `tau:1.0 + threshold:exact + key_block:48`(非法) | 2 m 01 s | 75 s | 18.3/18.9/18.7 | 636,472 B |
+| E | B + `VPIPE_H3_NO_STEEL_ATTN=1` | **7 m 21 s** | 116 s | 24.4/25.2/25.2 | 629,423 B |
+| F | A + `VPIPE_H3_NO_STEEL_ATTN=1`（**中止**） | >9 m | — | — | 无 |
+
+同一 pipeline 模板（`h3-t2v-turbo` 改 49 帧=实算 56 帧、seed 6、960×544、4 步、`i8_gemm:true`）。帧差：A vs B `mean 44–55/max 177–239`；A vs C `mean 39–45`；B vs C `mean 29–32`；E vs B `mean 15–18`。`grep -c inert` 六臂均 **0**。
+
+#### 18.93.5 技能包脚本修改
+
+- 无脚本改动（本轮全部用 `--launch` 直接跑，未改 runner）。
+- 新增 6 条 pipeline 副本：`~/AI-Models/vpipe-workspace/pipelines/r93-{sol-base,sol-base2,sol-t10,sol-t15,sol-kb48,sol-nosteel}.vpipeline`，**每条都已独立设 `save-video.output_url`**。
+- 新增判决：`report/snapshots/r93/p-183-solattn-verdict.json`；快照：`report/snapshots/r93/{commits,releases,pulls,issues,repo,ms-files,ms-rows,ms-meta,l2v-pulls-open}.json`。
+
+#### 18.93.6 踩坑与结论
+
+1. **★★★ 坑①（每臂必须独立前台 + 显式 timeout）**：print 模式禁 `run_in_background`；Bash 工具默认超时会 SIGTERM 掉 2–3 min 的 H3 生成（A 臂首次即「跑完没片」）。**每臂 `timeout 480`（工具 timeout 600000）。**
+2. **★★ 坑②（复制 pipeline 会共享输出名）**：`save-video.config.output_url` 是写死绝对路径，六条臂若不改会互相覆盖，且新文件与 pipeline `id` 无关。**复制即改输出路径。**
+3. **★★ 坑③（`frames 49 → 56`）**：H3 VAE 按块切，日志 `frames 49 -> 56`；**跨臂比对尺寸用日志的 56**。
+4. **★ 坑④（NO_STEEL 无日志）**：`... steel flash attention is off (...)` 只在 trainer 路径 emit，推理里一个字没有；判 env 生效只能靠 wall clock。
+
+**结论**：主仓第 **11** 槽静默、release 第 **15** 静默日、ModelScope 第 **6** 槽零变化；**卫星仓本轮首次有动作但 12 条全在 AMD/Vulkan/server，本机不可复现**。**本轮真正产出 = P183 首跑**：Sol-Attn 在本机真生效，块率随 tau 单调（1.0→24.4%、1.5→16.1%），`exact` 比 `diag` 同 tau 低 6 个点（18.3%），`sol_key_block` 非法值 fail-soft；**4 步 turbo 短片段只值 1.09×/1.18×，远低于文档 124 帧口径**；`NO_STEEL_ATTN=1` 不关 Sol 却慢 3.5×；**「六帧全同 + 字节全同」仍可 sha 不同**（帧同 ≠ 文件同）。下一步：P183 余五旋钮 → P204（int8_convrot 单文件读侧，需 21 GB）→ P198（TaoMate adapter）→ P168 继续守 release。

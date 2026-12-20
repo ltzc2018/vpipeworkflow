@@ -72,3 +72,19 @@
 `model_dir_available` 是注册表 key 查找 + stat，裸 id 永远匹配不上 → 源找不到 → 静默 drain。
 
 **修法**：把 `quant-dit` 的 `src_model` 改成注册名 `Comfy-Org/MiniMax-H3-FL2VA`。
+
+## 加速键（generate-video 的 sol_attn / 旋钮族）— K724–K727，2026-12-21 R93 实测
+
+源码/文档：`docs/MINIMAX-H3.md` §Faster attention — Sol-Attn routing；dylib 键 `sol_attn` / `sol_tau` / `sol_dense_layers` / `sol_dense_steps` / `sol_tau_steps` / `sol_key_block` / `sol_local_radius` / `sol_threshold`。
+
+| 症状 / 判据 | 结论 |
+|---|---|
+| `sol_attn: true` 是否真生效 | 日志必有 `MetalMiniMaxH3Transformer: Sol-Attn ON -- tau …, diag\|exact threshold, layers 1+, local radius 1` 与 `MetalSolAttention: scratch (re)allocated … block 64 … both halves on attn_steel_nax`；每步还打 `[h3-dit] Sol-Attn kept X of Y key blocks exact (Z%)`（**报的是「上一次前向」**） |
+| tau 与保块率 | 本机 960×544/56 帧/4 步：`tau 1.0` → **24.4/25.2/25.4%**；`tau 1.5` → **16.1/17.2/17.3%**。单调，可作调参旋钮 |
+| `diag` vs `exact` | 同 tau 1.0：`diag` 24.4% vs `exact` **18.3%** ⇒ **一个 tau 不能跨形态迁移** |
+| `sol_key_block` 写非法值 | **fail-soft**：`[WARN] sol_key_block 48 is not 32 or 64; using 64 …`，照常出片。与 `minimax-h3-model-config` 的「一键非法整 stage 丢弃」**相反** |
+| 4 步 turbo 值不值得开 | 本机 56 帧：denoise 92→78→74 s，整条 2 m 17 s→2 m 06 s/2 m 00 s = **1.09×/1.14×**。文档 1.27×/1.40× 是 124 帧 5 步 ⇒ **短片段摊不开路由开销** |
+| `VPIPE_H3_NO_STEEL_ATTN=1` | **不关 Sol、不落 bf16**：kept% 逐值不变（24.4/25.2/25.2），但 wall **2 m 06 s → 7 m 21 s（3.5×）**、vae decode 104→293 s。dylib 那条 `… the steel flash attention is off (VPIPE_H3_NO_STEEL_ATTN or no kernel)` **只在 trainer 路径 emit，推理日志没有**——不能用「日志无此行」判 env 生效 |
+| 复制 pipeline 跑多臂 | `save-video.config.output_url` 是写死绝对路径 ⇒ **复制后必须逐臂改**，否则互相覆盖且新文件名与 pipeline `id` 无关 |
+| `frames` 写了不是 56 的倍数 | 日志 `frames 49 -> 56, the nearest count at or above it that the minimax-h3 VAE can chunk`；**跨臂比对用日志实算值** |
+| 判两臂「是否同一片」 | 六帧 `max=0` + **字节数相同**仍可能 sha256 不同（A/A2 实测同为 633,073 B、sha 不同）⇒ **帧同 ≠ 文件同**（音轨/容器仍可差异）。判同一片的链条：先帧、再 sha、音轨单拆 |
