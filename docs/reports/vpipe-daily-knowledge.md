@@ -5910,3 +5910,53 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 上游主仓第 **11** 个连续静默槽、release 第 15 个静默日、ModelScope 第 6 槽零变化；**卫星仓首次有动作但全在 AMD/Vulkan/server 面（sd.cpp 12 条，本机不可复现）**。**本轮真正产出是 P183 首跑**：Sol-Attn 在本机**真生效**且 `sol_tau` 单调（1.0→24.4% / 1.5→16.1%）、`exact` 比 `diag` 同 tau 少 6 个点（18.3%）、`sol_key_block` 非法值 warn+回退 64（fail-soft，与配置 stage 的 fail-hard 相反）；**4 步 turbo 短片段上只值 1.09×/1.18×，与文档 124 帧 1.27×/1.40× 差一档**。附带两条硬口径：**`NO_STEEL_ATTN=1` 不关 Sol、只让整条慢 3.5×**；**「六帧全同 + 字节全同」仍不是同一文件（帧同 ≠ 音轨同）**。
 
 **下一步**：① P203（新）两个 int8_convrot 单文件件在本机的读侧验证（20.97 GB ×1，磁盘需 ≥25 GiB，当前 24 GiB 需先清）；② P183 剩余四个旋钮（`ATTN_BQ`/`FUSED_ATTN`/`FVAE_NO_NAX_ATTN`/`NO_ATTN_NAX`/`NO_ATTN_TILE_AUTOTUNE`）逐个 A/B，判据用本轮同一模板（wall + denoise + kept%）；③ P198（taomate_kv，需 TaoMate adapter 2.5 GB）；④ P168 继续守 release。
+
+## 第 94 轮（2026-12-21 03:00 · 03:00 补偿槽 · state 93 ⇒ R94）
+
+> 上游 vpipe **第 12 个连续静默槽**：`main` HEAD 仍 **`2d1b8b16`（2026-12-15T11:47:36Z）**，release 仍 **`v0.1.130`**（tag `395c86f5`，**第 16 个 release 静默日**，落后 3 提交），open PR **0**，fork **31**，star **309（持平）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，`updated_at` 最新仍 `2026-11-16T09:12:21Z`）。**三个卫星仓本轮全静默**（sd.cpp `f5917dd2` / LightX2V `a013679e` / valtz `a4e51d23` 均与 R93 相同）。**本轮是「P183 余五旋钮结案」槽：6 臂真实 H3 生成（960×544，24→? 帧，4 步，seed 6，零下载，约 12 min）+ 1 次基线重复量噪声底。** 增量 5 条（K730–K734）。
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 与本机实测冲突 |
+|---|---|---|---|---|
+| **K730** | ★★★ **P183 余五注意力旋钮一次结案**（基座 `h3-t2v-turbo` 改 24 帧 / 4 步 / seed 6 / 544×960 / i8_gemm true，每臂单设一个 env=1，解码 8 帧比对）：① `ATTN_BQ=1` 101 s、**8/8 帧 max=0 全同** ⇒ 无观测效应；② `FUSED_ATTN=1` 102 s、**mean 10.1–10.7 / max 147–169 / p99 76–78（全异）** ⇒ 真换 kernel **但不改速度**；③ `FVAE_NO_NAX_ATTN=1` 102 s、**全同** ⇒ 无效应；④ `NO_ATTN_NAX=1` **135 s（+32%）**、**mean 8.4–9.4 / max 151–168 / p99 71–80（全异）** ⇒ **NAX 是本机默认 attention 快路，关掉又慢又改数值**；⑤ `NO_ATTN_TILE_AUTOTUNE=1` 103 s、**全同** ⇒ 无效应。**四键墙钟差 ≤2 s（噪声内），只有 `NO_ATTN_NAX` 有独立墙钟信号** | `logs/r94/{B,C,D,E,F}-*.log`；`report/snapshots/r94/p183-rest-verdict.json`；`scripts/r94_p183_rest.sh` | 2026-12-21 03:14 | ★★ 五键都真存在于 `libvpipe.0.dylib`（各 1 串），但**「存在≠本 config 有观测效应」**；「无效应」仅指本 24 帧 4 步短片段，不排除更长/更高分辨率才触发 |
+| **K731** | ★★ **本次会话噪声底 = 0**：基线连跑两次（A/A2，仅差 id 与输出路径）→ **8/8 帧 `max=0` 全同**（R93 是同一 pipeline 连跑 `mean 1.6–2.0` 的浮动噪声底；本轮驻留块未浮动）。**且六臂 sha256 全不同、但 B/D/F 解码帧逐位相同** ⇒ 「同像素 ≠ 同文件」第五+次复现。**判 A/B 用解码帧，不用 sha/字节数** | `out/r94/{A,A2}.mp4`、`scripts/r87_framecompare.swift` | 2026-12-21 03:20 | ★ 加强 K686/K714/K719/K728；噪声底可 0 可 1.6–2.0，**每轮必须现场量，不能沿用上轮数** |
+| **K732** | ★ **主仓第 12 个连续静默槽 / release 第 16 静默日 / 三卫星仓全静默**：`main` HEAD `2d1b8b16`（commits 列表头 + 第 5 条 `bbfa4119` 均未动）、release `v0.1.130`（tag `395c86f5`）、open PR 0、fork 31、star **309（持平 R93）**、issue 14（集合与 `updated_at` 逐条同 R83–R93）。sd.cpp `f5917dd2`、LightX2V `a013679e`（open PR 15 条与 R93 同集合）、valtz `a4e51d23` **全未动** | commits/releases/pulls/issues/repos API ×4 + 卫星仓 commits ×3（`report/snapshots/r94/`） | 2026-12-21 03:05 | ★ 无冲突；P168 继续守（落后 main 3 提交） |
+| **K733** | ★ **ModelScope `lightx2v/Minimax-h3-Turbo` 第 7 槽文件零变化**：31 files / **75,804,462,395 B** 与 R93 全量 (Name,Size) 一致；`LastUpdatedTime` 仍 **1795530999**（2026-11-24）；Downloads **200,554**（R93 200,490，**+64**） | `curl /api/v1/models/lightx2v/Minimax-h3-Turbo/repo/files?Recursive=true` | 2026-12-21 03:06 | ★ 无冲突；仓仍被下载但不上新 |
+| **K734** | ★★ **HF 社区 12-20 三枚新件（均第三方 repack，待复现）**：① **`36shui6gao/minimax_h3_latent_upscaler_3d_fp16_V2`**（690,592,672 B，单文件）→ header 实读 **322 张量全 F16**，`conv_in [512,24,3,3,3]`→`conv_out [24,512,3,3,3]`、`embed.0 [64,1]` ⇒ **3D 卷积潜空间上采样器（24 通道=H3 latent 通道）**，与 relayvsr（像素/keyframe）不同族；② **`Xylolabs/MiniMax-H3-Image-NVFP4`**（12.53 GB，附 BENCHMARKS/accuracy.csv）→ 量化质量表：**NVFP4 W4A16 PSNR 17.2 dB vs pruned / SSIM 0.752**，**W4A4 16.5 dB / SSIM 0.672**；provider 方差大（BennyDaBall 17.2 / LSDJesus·Comfy-Org 15.1），同 recipe RTN 15.26 ⇒ **W4A16 > W4A4，provider 配方影响 ~2 dB**；③ **`EveX3X/Minimax-H3-mixed-nvfp4-3step-fused`**（15.18 GB `H3-3STEP-NVFP4.safetensors` + 样例 mp4）⇒ 混合 NVFP4 3 步融合视频件 | `hf-mirror.com` API + `resolve` Range 读 header + `resolve MANIFEST/accuracy-by-csv` | 2026-12-21 03:28 | **待复现**。三者本机均无对应 registry 与权重，**不能并入已验证能力**；latent upscaler 是否需新 stage、NVFP4 是否走本机 `nvfp4_dequant`（K639 input_scale=1 无标定）均待验 |
+
+### 本轮印证 / 冲突
+
+- **★★★ 新结论（K730）**：P183 五旋钮一次跑完——只有 `NO_ATTN_NAX=1` 有速度信号（+32%，NAX 是默认快路），`FUSED_ATTN=1` 与 `NO_ATTN_NAX=1` 大幅改像素（mean 8–11、max≈150–170），`ATTN_BQ`/`FVAE_NO_NAX_ATTN`/`NO_ATTN_TILE_AUTOTUNE` 在本 config 完全无效应。**「键存在」到「有观测效应」之间还隔一层 config 依赖**，与 K685/K726 同族。
+- **★★ 印证 K728（K731）**：同像素不同文件第五+次；且**噪声底本轮=0**，说明噪声底依会话浮动，必须现场量。
+- **★ 口径（K732/K733）**：主仓+release+三卫星仓 + ModelScope 全静默，纯静默日。
+- **★ 社区（K734）**：HF 12-20 活跃但全是第三方 repack（latent upscaler / NVFP4-Image / mixed-NVFP4 3step），本机无权重、无 registry，标注待复现。
+
+### 本轮实验
+
+**本轮跑了 1 个实验（P183 余五旋钮，6 臂 + 1 基线重复，零下载，约 12 min）。**
+
+| 臂 | env=1（基座 24 帧/4 步/seed6/544×960/`i8_gemm`/turbo-lora） | wall | 8 帧 vs A（mean/max/p99） | mp4 |
+|---|---|---|---|---|
+| A | 基线 | 103 s | — | 441,238 B / `d3a27eb2…` |
+| A2 | 基线重复（噪声底） | 101 s | **全 0/0/0** | 441,238 B / 与 A 帧全同、sha 不同 |
+| B | `VPIPE_H3_ATTN_BQ=1` | 101 s | **全 0/0/0** | 441,238 B / `d35fdef1…` |
+| C | `VPIPE_H3_FUSED_ATTN=1` | 102 s | **10.1–10.7 / 147–169 / 76–78** | 442,092 B |
+| D | `VPIPE_H3_FVAE_NO_NAX_ATTN=1` | 102 s | **全 0/0/0** | 441,238 B |
+| E | `VPIPE_H3_NO_ATTN_NAX=1` | **135 s** | **8.4–9.4 / 151–168 / 71–80** | 442,207 B |
+| F | `VPIPE_H3_NO_ATTN_TILE_AUTOTUNE=1` | 103 s | **全 0/0/0** | 441,238 B |
+
+- **判决 PASS**：`grep -c inert` 七臂均 **0**；噪声底 A2≡A（帧全同）；C/E 差异远超噪声底（0）⇒ 真 kernel 切换。
+- **产物**：`logs/r94/*.log`、`~/AI-Models/vpipe-workspace/out/[A-F]-*.mp4`、`report/snapshots/r94/p183-rest-verdict.json`、脚本 `scripts/r94_p183_rest.sh`、pipeline `pipelines/r94-*.vpipeline`。
+
+### 本轮踩的坑
+
+1. **★★ 坑①（输出路径写死 + 文件名带 TAG 前缀）**：R93 `save-video.output_url` 写死绝对路径，本轮每臂改为 `{WS}/out/<TAG>-<name>.mp4`；但 `name` 已含 TAG ⇒ 实际文件是 `A-A-base.mp4`（双层前缀）。**用 glob `A-*.mp4` 会同时命中 R93 的旧 `A-base.mp4`**，shasum/stat 报 "No such file" 且算错行——**判产物必须用完整精确文件名，别用宽松 glob**。
+2. **★ 坑②（`dur` 与 log「ran for」差 1–2 s）**：脚本按 `date +%s` 首尾取整，log 报 `2 m 15 s`；两者一致可比，但**跨臂比速度用 log 的整数秒**更稳。
+3. **★ 坑③（噪声底 0）**：本轮 A2≡A 帧全同（噪声底 0），与 R93 的 1.6–2.0 不同——**不能沿用旧噪声底，每轮现场连跑两次量**（K731）。本轮所幸为 0，C/E 的 mean 8–11 才敢直接判真效应。
+
+### 本轮结论
+
+上游**第 12 连续静默槽 / release 第 16 静默日 / 三卫星仓全静默 / ModelScope 第 7 槽零变化**——纯静默日。**真正产出是 P183 余五旋钮结案（K730）**：`NO_ATTN_NAX` 是本机默认 attention 快路（关掉 +32% 慢且改像素）、`FUSED_ATTN=1` 真换 kernel（改像素不改速度）、`ATTN_BQ`/`FVAE_NO_NAX_ATTN`/`NO_ATTN_TILE_AUTOTUNE` 在本 config 无观测效应。**噪声底本轮=0（K731），同像素不同文件第五+次复现。** 社区 HF 12-20 三枚第三方 repack（latent upscaler 3D / NVFP4-Image 量化基准 / mixed-NVFP4 3step）只登记待复现（K734）。
+
+**下一步**：① P204（int8_convrot 单文件读侧，20.97 GB ×1，磁盘需 ≥25 GiB，当前 19 GiB 须先清）；② P198（taomate_kv 默认落盘，需 TaoMate adapter 2.5 GB）；③ K734 的 latent upscaler / NVFP4-Image 若后续有 registry 支持再验；④ P168 继续守 release。

@@ -88,3 +88,21 @@
 | 复制 pipeline 跑多臂 | `save-video.config.output_url` 是写死绝对路径 ⇒ **复制后必须逐臂改**，否则互相覆盖且新文件名与 pipeline `id` 无关 |
 | `frames` 写了不是 56 的倍数 | 日志 `frames 49 -> 56, the nearest count at or above it that the minimax-h3 VAE can chunk`；**跨臂比对用日志实算值** |
 | 判两臂「是否同一片」 | 六帧 `max=0` + **字节数相同**仍可能 sha256 不同（A/A2 实测同为 633,073 B、sha 不同）⇒ **帧同 ≠ 文件同**（音轨/容器仍可差异）。判同一片的链条：先帧、再 sha、音轨单拆 |
+
+## 余下五个注意力旋钮实测（ATTN_BQ / FUSED_ATTN / FVAE_NO_NAX_ATTN / NO_ATTN_NAX / NO_ATTN_TILE_AUTOTUNE）— K730/K731，2026-12-21 R94 实测
+
+判据模板：基座 `h3-t2v-turbo` 改 **frames 24 / steps 4 / seed 6 / 544×960 / i8_gemm true / lora larryvrh turbo**，每臂单独设一个 env=1；解码帧比对（`AVAssetImageGenerator` 取 8 帧，逐像素 mean/max/p99）。**本次会话噪声底 = 0**（基线连跑两次 A2≡A，8/8 帧 max=0）。
+
+| env=1 的旋钮 | 时长 vs 基线 102 s | 8 帧像素 vs 基线 | 判定 |
+|---|---|---|---|
+| `VPIPE_H3_ATTN_BQ` | 101 s（同） | **8/8 max=0 全同** | **本配置下无观测效应**（默认已是此路径 / 本 config 不走） |
+| `VPIPE_H3_FUSED_ATTN` | 102 s（同） | **mean≈10.1–10.7、max 147–169、p99 76–78（全异）** | **真改数值路径**（换 attention kernel），但**不改速度** |
+| `VPIPE_H3_FVAE_NO_NAX_ATTN` | 102 s（同） | **8/8 max=0 全同** | 本配置下无观测效应（fast-VAE 未跑 / 默认同） |
+| `VPIPE_H3_NO_ATTN_NAX` | **135 s（+32%）** | **mean≈8.4–9.4、max 151–168、p99 71–80（全异）** | **NAX 是本机默认 attention 快路**：关掉既慢又改数值 |
+| `VPIPE_H3_NO_ATTN_TILE_AUTOTUNE` | 103 s（同） | **8/8 max=0 全同** | 本配置下无观测效应（无 tile / 默认同） |
+
+**要点**：
+- 五键都真实存在于 `libvpipe.0.dylib`（各 1 条串），**存在 ≠ 本 config 有观测效应**；「无效应」只代表本 24 帧 4 步 FL2VA 短片段下像素与墙钟都不变，不排除更高分辨率/更长片段才触发。
+- 只有 `NO_ATTN_NAX=1` 有**速度**信号（+32%），是唯一能靠墙钟独立判定的旋钮；其余四个墙钟差 ≤2 s（噪声内）。
+- `FUSED_ATTN=1` 与 `NO_ATTN_NAX=1` 都**大幅改像素**（mean 8–11、max≈150–170），远超 0 噪声底 ⇒ 是真 kernel 切换，不是抖动。
+- **sha256 六个全不同，但 B/D/F 解码帧逐位相同** ⇒ 又一次「同像素 ≠ 同文件」；判「同片」必须比**解码帧**，sha/字节数只作辅证。
