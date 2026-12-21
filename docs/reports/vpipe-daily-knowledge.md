@@ -6018,3 +6018,66 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 **本轮真正产出是 P206 结案（K738–K741）**：`VPIPE_H3_ADALN_BAKE_MAX_MB` 是**表 MB 数 vs 预算的硬比较**（4 步需 64 MB，100/1024/4096 都过，1 不过），**被拒 fail-soft 照常出片**，**烘焙不改像素只快 8.7%**（111 s → 102 s），`footprint` 行是准入的预指示器（21 GB/退役 12 GB = 过；34 GB/退役 0 = 不过）；`VPIPE_H3_REBAKE` 在单次 pipeline 内**不可观测**。附带两条纠偏：**HF `..._V2` upscaler 与官方 v1 是 `lfs.oid` 相同的同一文件**（R94 K734 口径作废）；**同配置离群臂必须复跑**（F → F2 从 mean 7 回到 0）。
 
 **下一步**：① P204（int8_convrot 单文件读侧，需 20.97 GB，磁盘 37 GiB 可用，可跑但费时，建议放在无实验压力的槽）；② P198（taomate_kv 默认落盘，需 TaoMate adapter 2.5 GB）；③ P207（新）**多生成进程内验 `VPIPE_H3_REBAKE`**——同一 pipeline 里串两个 `generate-video`，看第二次是否打 `kept from the last bake`（零下载，一臂即可）；④ P168 继续守 release。
+
+---
+
+## 第 96 轮 · 2026-12-22 03:00（03:00 补偿槽）—— Kandinsky ImageSR 2.0 本机首跑（P171 结案）
+
+> 上游 vpipe **第 14 个连续静默槽**：`main` HEAD 仍 **`2d1b8b16`（2026-12-15T11:47:36Z）**，release 仍 **`v0.1.130`**（tag `395c86f5`，**第 18 个 release 静默日**，落后 3 提交），open PR **0**，fork **31**，star **310（持平 R95）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，`updated_at` 最新仍 `2026-11-16T09:12:21Z`）。**卫星仓：sd.cpp 再推进一条（`#2678` Kandinsky ImageSR 2.0 Flash + creativity presets），LightX2V 与 valtz 均未动。** **本轮是「Kandinsky ImageSR 2.0 本机首跑」槽：8 个成功臂 + 6 个拒绝臂（单图输入、零生成、约 4 min 计算 + 约 5 min 下载 11.7 GB）。** 增量 9 条（K744–K752）。
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 与本机实测冲突 |
+|---|---|---|---|---|
+| **K744** | ★ **主仓第 14 个连续静默槽**：`main` HEAD 仍 `2d1b8b16`，release 仍 `v0.1.130`（**第 18 个 release 静默日**），open PR 0，fork 31，star **310（持平 R95）**，issue 14 集合与 `updated_at` 与 R83–R95 逐条一致。**ModelScope `lightx2v/Minimax-h3-Turbo` 第 9 槽零变化**（31 blobs / **75,804,462,395 B**，(Name,Size,Sha256) 全量 diff 为空）。valtz 仍 `a4e51d23`（12-17） | commits/releases/issues/repos API + `repo/files` 实读（`report/snapshots/r96/`） | 2026-12-22 03:05 | ★ 无冲突，P168 继续守（落后 3 提交） |
+| **K745** | ★★ **sd.cpp `b76a6c3a`（12-21T17:21Z，`#2678`）把 Kandinsky ImageSR 2.0 拆成「4B / Flash 2B 两家族」，并首次引入 creativity 预设表**：新增 `dgl-templates/kandinsky_imagesr/flash-upscale.dgl`（+77）、`kandinsky_imagesr.hpp` +119/−31。**关键结构差异**：Flash 用 `ImageSRConfig::detect_from_weights()` 靠 `visual_transformer_blocks.0.self_attention.qkv.weight` 是否存在判族（**qkv 融合**），4B 走 `to_query/to_key/to_value` 三件；Flash 有 `bridge.weight`/`bridge_bias` 残差桥、**47 层**、`flash_window = 31`（31 token 邻域 = 496 px on 16-px patch grid）；阈值表按 factor 分三档 `x1/x2/x4` 各 9 级 | `commits/b76a6c3a` + `contents?ref=b76a6c3a` 实读 diff | 2026-12-22 03:04 | ★★ **本机 build 130 无对应**：dylib `flash_layout` 0 / `bridge.weight` 0 / `self_attention.qkv` 0 / `flash window` 0；本机 KSR 只有 4B 单族（`visual_transformer_blocks.{}` + `to_query/to_key/to_value` + `query_norm/key_norm`）。**同轮实测 H 臂亦证否**（K750） |
+| **K746** | ★★★ **Kandinsky ImageSR 2.0 在本机 build 130 真跑通（P171 结案）**：`kandinsky-image-sr` stage 从 `kandinskylab/Kandinsky-ImageSR-2.0` bundle 加载 **50 blocks × 2560 → 7554 MB held**，`GEMMs on the matrix cores`，`load 2.6–3.2 s`（首次冷启 27.4 s）。**四种组合全部 rc0、`inert=0`**：x1（768²，1 tile，3.6 s）、x2（1536²，4 tiles，13.9 s）、x4（3072²，16 tiles，57.0 s）；**creativity 到 timestep 的映射与 `model_index.json` 的 `one_step_t_by_factor{x1:0.05,x2:0.15,x4:0.244}` 逐值吻合**（实测 x1c4→0.05、x2c0→0.07、x2c4→0.15、x2c8→0.30、x4c4→0.244） | `logs/r96/A|B|C|D|K-*.log`、`report/snapshots/r96/p171-ksr-verdict.json` | 2026-12-22 03:19 | ★★★ **与看板 P171「需 7.7 GB 下载」一致**（实测 transformer `7,929,931,224 B` + vae `167,666,902 B` = 7.52 GiB），**但 P171 原文说「x1/x2/x4 图像修复，7.7 GB」未提 VAE 是 FLUX.1-schnell 的同一份 AutoencoderKL**（本机日志 `FLUX.2 VAE decode: EXACT TILED 1024x1024 in 3710 MB`） |
+| **K747** | ★★★ **一步模型的噪声底 = 0，且是「逐位相同」而非「像素相同」**：A 与 A2（同 config 两跑）**sha256 完全相同 `8ab77feb0675f143…`**、字节同为 **2,860,505**、`meanAbs=0 / p99=0 / max=0`。**与 H3 视频的噪声底（mean 1.6–2.0、max 70–100）形成硬对照** ⇒ **噪声底不是「本机」的属性，是「模型 × 流」的属性**：H3 视频的浮动来自 DiT 驻留块数随空闲内存变化（K686）；KSR 的 transformer 一次性全驻留 7554 MB、无 residency 浮动，所以路径恒定。**判据**：对新 stage 做 A/B 前，先在它自己这条流上量噪声底，**不可跨流借用**（与 K695「音频噪声底 0 但视频帧 1/39」同族） | `logs/r96/A-*.log` vs `A2-*.log`；`scripts/r96_imgdiff.swift` | 2026-12-22 03:14 | ★★ **加强 K686/K695/K731**：第三次证明「噪声底必须现场量、按流量」 |
+| **K748** | ★★ **KSR stage 有两种不同的失败位，都不产片、都 rc0**：① **越界参数 = `[WARN] stage 'kandinsky-image-sr' invalid config: … skipping initialize/process`**——覆盖 `creativity=9`（>0..8）、`upscale_factor=3`（非 1/2/4）、`overlap=0.95`（>0..0.9），三种都**14–24 ms 结束、无 png**；② **`timestep=0.16`（非 26 个烘焙值之一）= initialize 期 `[ERROR]` + `[WARN] … skipping initialize`**，并把全部 26 个合法值列进错误串。**① 是 schema 校验（stage 根本没 initialize），② 是模型参数校验（读到了 config 才发现）**。两者都 rc0，**判「跑没跑」必须看有没有 `Kandinsky ImageSR loaded in` 行，不能看退出码** | `logs/r96/r96-{E-c9,F-f3,M-ov95,L-t016}.log` | 2026-12-22 03:17 | ★★ 与 K726（`sol_key_block` fail-soft 回退）/K685（H3 config 整 stage 丢弃）并列：**这是「整 stage 丢弃」的第 3 种措辞**（`invalid config: … skipping initialize/process` vs H3 的 `invalid config: … skipping initialize/process` —— **措辞相同，行为相同**，说明这是 stage 框架层的统一策略，不是某一 stage 自己写的） |
+| **K749** | ★★ **4B INT8-ConvRot 单文件可以「放进 bundle 目录当 transformer」直接跑通，且省一半内存**：把 `Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors`（`4,002,479,920 B`，1307 张量 / I8 300 + U8 300 + BF16 354 + F32 353，300 个 `comfy_quant`）改名为 `bundle/transformer/diffusion_pytorch_model.safetensors` 后：**`50 blocks × 2560 (3809 MB held)`**（bf16 是 7554 MB，**−49%**），x2 仍 14.6 s，像素 `mean 0.313 / p99 3 / max 58 / 22.65% 样本变`。⇒ **本机 KSR 读侧认 `weight`(I8)+`weight_scale`(F32)+`comfy_quant`(U8) 三件套**，不需要新 stage | `logs/r96/I-int8.log`、`/tmp/r96/img/I-int8.png`、header 实读 | 2026-12-22 03:18 | ★★ **Revises 上游文档**：`docs/KANDINSKY-IMAGE-SR.md` 原文「The card also links GGUF, INT8 ConvRot and W4A8 ConvRot repacks; those are not catalogued and have not been run here.」——**本轮证明 INT8 ConvRot 在 build 130 能跑，只是不走 registry**。判据是「单文件放 bundle 的 transformer/ 下」，不是「必须 prepare」 |
+| **K750** | ★★ **Flash 2B 在本机两条路都堵，且堵在两处不同地方**：① 直接把 `…-Flash-INT8-ConvRot/` 目录当 `hf_dir` → `is not a Kandinsky ImageSR bundle (a directory holding model_index.json … with transformer/ and vae/)`；② 补齐 `model_index.json` + `vae/` + `transformer/config.json`（含 `flash_layout` 47 条）后再跑 → **`relayvsr: 'visual_transformer_blocks.0.feed_forward.in_layer.weight' has no scale`**。**②的根因是 Flash 的 int8 件把 scale 命名为 `weight_scale`（旁挂张量），而本机解引用器要的 scale 不在它找的位置**；叠加上 K745 的 `qkv` vs `to_query/to_key/to_value` 命名差 ⇒ **Flash 2B 不是「同一 stage 加个 config」能开的能力，需要新读侧** | `logs/r96/r96-G-flash.log`、`logs/r96/H-flashbundle.log` | 2026-12-22 03:16 | ★★ **给了「同族变体自检须写判别式」一个新实例**：Flash 与 4B 的判别式 = ① `self_attention.qkv.weight` 在不在；② 层数 47 还是 50；③ 有没有 `bridge.weight`。**三条都不在本机** |
+| **K751** | ★★ **坑：`hf_dir` 写注册表名会误报「不是 bundle」，而 `rc=0` + 41 ms 静默结束**：`"hf_dir": "kandinskylab/Kandinsky-ImageSR-2.0"`（上游 `kandinsky-image-sr-upscale.vpipeline` 原文写法）在本机 → `'kandinskylab/Kandinsky-ImageSR-2.0' is not a Kandinsky ImageSR bundle`、`ran for 41 ms`、**rc 0**、日志里 `inert=0`（因为它不是 `inert`，是 ERROR）。改 `./models/kandinskylab/Kandinsky-ImageSR-2.0` 立刻 45 s 出图。**⇒ KSR 的 `hf_dir` 不做 registry 解析**（与 `lora` 的 registry 名可解析相反，K700）。**判据**：跑 KSR 后必须 `grep "Kandinsky ImageSR loaded in"`，不能只看 `inert` 或 rc | `logs/r96/A-r96-A-x2-c4.log`（第一跑 41 ms）vs `logs/r96/r96-T-relative.log`（45 s） | 2026-12-22 03:13 | ★★ **这是「跑 vpipeline 三个静默失败位」的第 4 例**（前三是 cwd 相对路径、lora registry、reset 退出码）；**并且它与记忆里「lora 可写 registry 名」不矛盾**——两条通路不同、解析器不同 |
+| **K752** | ★★ **HF 官方域名本轮 `000`（连不上），`hf-mirror.com` 是唯一可用通道**；且镜像能读 `x-linked-size`，用 `curl -r` 分段读 header 完全可行（`8+header_len` 偏移，本次两个 SR 件各 112 KB / 172 KB header 一次读全）。**Kandinsky ImageSR 生态压力表（12-20~12-22）**：`kandinskylab/Kandinsky-ImageSR-2.0` downloads **17,170 / likes 1,484**（12-19 更新）；四个 Flash 变体 12-18 同日建仓（Flash / Flash-INT8-ConvRot 919 dl / Flash-W4A8-ConvRot 229 dl / Flash-GGUF 507 dl）；社区 `Kelsey1217/Kandinsky-ImageSR-2.0-NPU-BFP16`（12-20）、`leogaudin/kandinsky-imagesr-2.0-4bit-mlx`（12-17）、`tigre-solitario/…-mlx-8bit`（12-10）——**全部待复现**。MiniMax-H3 侧 12-21 新增四个社区仓（`kavin2027/minimax-h3-bf16` 等），**均 0 下载、无实质内容** | `hf-mirror.com/api/models?search=` 实读 | 2026-12-22 03:06 | ★（无冲突）。**口径**：`downloads` 是 30 日滚动，不是累计 |
+
+### 印证与冲突
+
+- **★ 印证（K744）**：主仓第 14 槽、release 第 18 日、ModelScope 第 9 槽、valtz 全静默 —— 与 R83–R95 的静默结论一致，无新增上游能力。
+- **★★ 印证（K746/K747/K749）**：本机 `kandinsky-image-sr` 是一条**完全确定**的流（两跑 sha 相同），与 H3 视频的 1.6–2.0 噪声底形成对照 ⇒ **同一个 build 里两条流的可复现性可以完全不同**，这解释了为什么此前「字节相同」判据在 H3 上失效、在 KSR 上成立。
+- **★★★ 冲突/纠偏（K745 vs 本机）**：sd.cpp 12-21 把 SR 扩成两家族，`docs/` 里也写了 Flash；**但本机 dylib 只有 4B 那一族**——上游文档的覆盖面不等于本机构建的覆盖面，这是「上游『新增』须与上一基线同文件 diff」的第 5 个实例。
+- **★ 纠偏（P171 原文）**：看板把 P171 记成「需 7.7 GB 下载」，实测 **7.52 GiB**（7,929,931,224 + 167,666,902 B），且 VAE 是 FLUX.1-schnell 同一份 `AutoencoderKL`（168 MB，可复用 FLUX 系 VAE）。
+
+### 本轮实验（P171 结案，8 成功臂 + 6 拒绝臂）
+
+| 臂 | config | t | 像素 | 墙钟 | stage | 产物字节 | rc / inert |
+|---|---|---|---|---|---|---|---|
+| A | x2, c4 | 0.15 | 1536² | 18.1 s | 13.9 s | 2,860,505 | 0 / 0 |
+| A2 | A 复跑 | 0.15 | 1536² | 19.1 s | 14.8 s | **2,860,505（sha 相同）** | 0 / 0 |
+| B | x2, c0 | **0.07** | 1536² | 18.2 s | 14.1 s | 2,650,749 | 0 / 0 |
+| C | x1, c4 | **0.05** | 768² | 7.1 s | 3.6 s | 780,006 | 0 / 0 |
+| D | x4, c4 | **0.244** | 3072² | 63.0 s | 57.0 s | 9,268,948 | 0 / 0 |
+| I | x2 c4 + 4B INT8-ConvRot | 0.15 | 1536² | 18.2 s | 14.6 s | 2,859,317 | 0 / 0 |
+| J | x2, **c0 + timestep 0.15** | 0.15 | 1536² | 18.8 s | 14.6 s | 2,860,505 | 0 / 0 |
+| K | x2, **c8** | **0.30** | 1536² | 18.1 s | 14.1 s | 2,799,712 | 0 / 0 |
+
+**像素判决**：`A vs A2 = max 0`（噪声底 0）；`A vs B = mean 2.862 / p99 25 / max 141 / 64.1% 变`；`A vs K = mean 4.996 / p99 51 / max 234 / 68.4% 变`；**`A vs J = mean 0.000 / max 0（逐位相同）` ⇒ 显式 `timestep` 与 `creativity` 映射到同一 timestep 时完全等价**；`A vs I = mean 0.313 / p99 3 / max 58 / 22.7% 变`（int8 损失极小）；`输入 vs C（x1）= mean 3.317 / 88.2% 变`（x1 是真「修复」而非恒等）。
+
+**拒绝臂**：E `creativity=9` / F `upscale_factor=3` / M `overlap=0.95` → 三种都是 `invalid config: … skipping initialize/process`、**14–24 ms、无 png、rc0**；L `timestep=0.16` → initialize 期 `ERROR … is not one the model was baked at` 并列出 26 值、无 png、rc0；G（Flash 目录直指）/H（Flash 包成 bundle）→ 两处不同报错、rc0。
+
+- **产物**：`logs/r96/*.log`（14 份）、`/tmp/r96/img/{A,A2,B,C,D,I,J,K}-*.png`、`report/snapshots/r96/p171-ksr-verdict.json`、`scripts/r96_{ksr,dl_ksr,dl_flash,dl_int8,imgdiff}.{sh,swift}`、pipeline `~/AI-Models/vpipe-workspace/pipelines/r96-*.vpipeline`（13 份）。
+- **磁盘**：本轮下载 11.7 GB（7.53 GB bf16 bundle + 4.00 GB int8 + 2.08 GB Flash），跑完后删掉两份重复副本（int8 bundle / flash bundle / 两个下载目录），**净增 7.5 GB**；结束时空闲 23 GiB。
+
+### 本轮踩的坑
+
+1. **★★ 坑①（`hf_dir` 注册表名 → 41 ms 空跑 rc0）**：见 K751。**这是本轮最贵的一次错误**：第一跑 41 ms 结束、rc0、`inert=0`，三者全部「看起来正常」，只有 ERROR 行里写着 `is not a … bundle`。
+2. **★★ 坑②（`inert` 不是通用判据）**：`grep -c inert` 只对模型加载器（transformer/tokenizer）有效；KSR 走 bundle 路径，失败时打的是 `is not a … bundle` / `has no scale`，**`inert=0` 完全无信息**。**每类 stage 要有自己的「真跑起来了」标志行**（KSR = `Kandinsky ImageSR loaded in`，H3 = `DiT residency`/`h3-denoise`）。
+3. **★★ 坑③（Flash 的 `weight_scale` 报错被归到 `relayvsr` 名下）**：日志 `relayvsr: 'visual_transformer_blocks.0.feed_forward.in_layer.weight' has no scale`——**报错前缀是 `relayvsr` 而不是 `kandinsky-image-sr`**（两者共用同一个图像解引用器）。**按 stage 名 grep 报错会漏**。
+4. **★ 坑④（`downloads` 字段是 30 日滚动）**：`Kandinsky-ImageSR-2.0` 显示 17,170 downloads，不能当累计量报。
+5. **★ 坑⑤（磁盘）：三份 11.7 GB 权重同时落盘把空闲从 37 GiB 压到 12 GiB**，跑完立刻清副本才回到 23 GiB。**KSR 的 int8 验证不需要保留 bundle 副本**（bf16 bundle 里的 vae/ 是同一份，可软链）。
+
+### 本轮结论
+
+上游主仓**第 14 连续静默槽 / release 第 18 静默日 / ModelScope 第 9 槽零变化 / valtz 静默**；sd.cpp 再推一条（`#2678` 把 ImageSR 拆成 4B + Flash 2B 两家族），**本机只认 4B 那一族**。
+
+**本轮真正产出是 P171 结案（K746–K751）**：Kandinsky ImageSR 2.0 在本机 build 130 **真跑通**（x1/x2/x4 三档、`creativity` 到 timestep 的映射与 `one_step_t_by_factor` 逐值吻合、显式 `timestep` 与 `creativity` 等价时逐位相同）；**这条流的噪声底是 0（两跑 sha 完全相同）**，与 H3 视频的 1.6–2.0 形成「噪声底是模型×流属性」的硬对照；**4B INT8-ConvRot 单文件放进 bundle 即省 49% 内存**（7554 → 3809 MB held）且像素几乎不改（mean 0.313）；**Flash 2B 在本机两条路都堵**（无 bundle 形态 / `weight_scale` 解引用不匹配 / `qkv` 命名不同）。
+
+**下一步**：① **P208（新）Flash 2B 读侧判据**——等上游 release 或本机换 build 后，量 `flash_layout` / `bridge.weight` / `self_attention.qkv` 三串；② P207（多生成进程内验 `VPIPE_H3_REBAKE`，零下载）；③ P198（TaoMate adapter 2.5 GB）；④ P204（int8_convrot 21 GB，磁盘 23 GiB 尚可）；⑤ P168 继续守 release。

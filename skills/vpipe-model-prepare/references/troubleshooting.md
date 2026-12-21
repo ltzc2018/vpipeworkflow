@@ -125,3 +125,30 @@
 `scripts/framediff.sh` import PIL/numpy，**本机 `/usr/bin/python3` 没有科学栈 ⇒ 该脚本实际跑不起来**。可用通路：`scripts/r87_framecompare.swift`（自包含 Swift/AVFoundation，`swiftc -O` 编译一次 ~20 s，逐像素 mean/max/p99，128×72 ×6 帧）。这是本机唯一可靠的帧级判据工具。
 
 **证据**：`logs/r87-p199-{a-drop,b-lora1,c-lora0-drop,d-lora0-valid}.log`、`out/r87/p199-*.mp4`、`report/snapshots/r87/p199-verdict.json`（lab 目录）。
+
+
+### 5. KSR / bundle 型 stage 的静默空跑与两种失败位（2026-12-22 R96）
+
+**`hf_dir` 写注册表名会 41 ms 空跑、rc0、`inert=0`**（本轮最贵的错）：
+
+```
+[ERROR] KandinskyImageSrStage('kandinsky-image-sr'): 'kandinskylab/Kandinsky-ImageSR-2.0':
+        ... is not a Kandinsky ImageSR bundle (a directory holding model_index.json -- KandinskyImageSRPipeline -- with transformer/ and vae/)
+[INFO] PipelineRuntime: pipeline 'r96-A-x2-c4' ran for 41 ms
+```
+
+改 `./models/kandinskylab/Kandinsky-ImageSR-2.0` 立刻 45 s 出图。⇒ **KSR 的 `hf_dir` 不做 registry 解析**（与 `lora` 键可写 registry 名相反，见 model-registry.md）。
+
+**三种判据必须换**：
+1. **`inert` 不是通用判据**——它只对模型加载器（transformer/tokenizer）有效；bundle 型 stage 失败时打的是 `is not a … bundle` / `has no scale`，`inert=0` 完全无信息。
+2. **rc 不是判据**——所有失败臂都 rc0。
+3. **每类 stage 要有自己的「真跑起来了」标志行**：KSR = `Kandinsky ImageSR loaded in`；H3 = `DiT residency` / `h3-denoise`。
+
+**两种失败位**：
+
+| 触发 | 日志 | 行为 |
+|---|---|---|
+| 越界参数（`creativity=9` / `upscale_factor=3` / `overlap=0.95`） | `[WARN] stage '…' invalid config: … skipping initialize/process` | 14–24 ms、无产物、rc0（**stage 根本没 initialize**） |
+| 非法 `timestep`（如 0.16） | `[ERROR] … timestep 0.16 is not one the model was baked at (26 值全列)` + `[WARN] … skipping initialize` | 同 16 ms、无产物、rc0（**读到 config 后才发现**） |
+
+**与 H3 的关系**：H3 的 `minimax-h3-model-config` 非法键打的是**同一句** `invalid config: … skipping initialize/process` ⇒ 这是 stage 框架层的统一策略，不是某 stage 自己写的；但 H3 的 `sol_key_block` 走的是 fail-soft 回退（不同层）。

@@ -226,3 +226,63 @@ vpipe 上游自带原生 Metal 视频超分，**不升 main 就能跑**（本地
 
 - **memory-plan 预估**：`diffusion-conditioner preloaded` 峰值 **27323 MB**（预估值，> 24576 MB 物理 RAM，说明该 stage 靠流式/换页），generate-video streaming 实测峰值 ~15 GB。
 - 产物：`logs/r91/p178-{A,B}.log`、`out/r91/p178-{A,B}.mp4`、`report/snapshots/r91/p178-runtime-verdict.json`。
+
+
+---
+
+## 2026-12-22（第 96 轮）Kandinsky ImageSR 2.0 本机首跑实测（P171 结案，build 130）
+
+来源：`kandinskylab/Kandinsky-ImageSR-2.0`（HF，12-19 更新）；本机 `Helpers/vpipe --version` = `0.1 (395c86f*0)`。产物 `logs/r96/*.log`（lab）。
+
+### 一、权重与加载
+
+| 项 | 值 |
+|---|---|
+| transformer | `7,929,931,224 B`（7.39 GiB，`transformer/diffusion_pytorch_model.safetensors`） |
+| vae | `167,666,902 B`（160 MiB，**就是 FLUX.1-schnell 的 `AutoencoderKL`**，日志 `FLUX.2 VAE decode: EXACT TILED 1024x1024 in 3710 MB`） |
+| 合计 | **7.52 GiB**（上游文档口径 8.1 GB 磁盘 / 7.7 GB 权重） |
+| 加载日志 | `Kandinsky ImageSR loaded in {2.6–3.2 s} -- 50 blocks x 2560 (7554 MB held), GEMMs on the matrix cores` |
+
+### 二、速度（768×768 输入，M5 Pro 24 GB）
+
+| 档 | 输出 | tiles | stage 耗时 | 整条 pipeline | 产物 |
+|---|---|---|---|---|---|
+| x1 creativity 4 | 768×768 | 1 | **3.6 s** | 7.1 s | 780,006 B |
+| x2 creativity 4 | 1536×1536 | 4 | **13.9 s** | 18.1 s | 2,860,505 B |
+| x4 creativity 4 | 3072×3072 | 16 | **57.0 s** | 63.0 s | 9,268,948 B |
+| x2 + 4B INT8-ConvRot | 1536×1536 | 4 | 14.6 s（**held 3809 MB**） | 18.2 s | 2,859,317 B |
+
+- **int8 版省 49% 内存**（7554 → 3809 MB held）、**速度不变**、像素差 `mean 0.313 / p99 3 / max 58`。
+- tile 数 = `ceil(W/1024)×ceil(H/1024)` 在 1024 px tile + 0.25 overlap 下的实测值（768² x2 → 1536² 需 4 tiles；x4 → 3072² 需 16 tiles）。
+
+### 三、`creativity` → `timestep` 映射（与 `model_index.json` `one_step_t_by_factor` 逐值吻合）
+
+| factor | 预设表 | creativity 0 | creativity 4 | creativity 8 |
+|---|---|---|---|---|
+| x1 | `[0.005 … 0.118]` | — | **0.05** | — |
+| x2 | `[0.07 … 0.30]` | **0.07** | **0.15** | **0.30** |
+| x4 | `[0.17 … 0.38]` | — | **0.244** | — |
+
+**`timestep=0.15` 与 `creativity=4`(x2) 输出逐位相同**（`mean 0 / max 0`）⇒ 两参数是同一自由度。
+
+### 四、像素判决（同一输入 panda768.png）
+
+| 对 | mean | p99 | max | 变化样本 |
+|---|---|---|---|---|
+| A vs A2（同 config 两跑） | **0.000** | 0 | **0** | 0% |
+| A(x2,c4) vs B(x2,c0) | 2.862 | 25 | 141 | 64.1% |
+| A(x2,c4) vs K(x2,c8) | 4.996 | 51 | 234 | 68.4% |
+| A(x2,c4) vs I(int8) | 0.313 | 3 | 58 | 22.7% |
+| 输入 vs C(x1,c4) | 3.317 | 26 | 105 | 88.2% |
+
+**A 与 A2 的 sha256 完全相同（`8ab77feb0675f143…`）⇒ 一步模型的噪声底 = 0，是「逐位相同」而非「像素相同」。** 与 H3 视频的噪声底（mean 1.6–2.0 / max 70–100）对照 ⇒ **噪声底是「模型 × 流」的属性，不是「本机」的属性；新 stage 的 A/B 必须先在该流上量底，不可跨流借用。**
+
+### 五、int8 单文件怎么跑（不走 registry）
+
+把 `Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors`（`4,002,479,920 B`，1307 张量 / I8 300 + U8 300 + BF16 354 + F32 353 / 300 个 `comfy_quant`）**改名为 `bundle/transformer/diffusion_pytorch_model.safetensors`**，另放 `bundle/model_index.json` + `bundle/vae/`（可复用 4B bundle 的 vae/），`hf_dir` 指 `./models/.../bundle` 即可。**上游文档说「INT8 ConvRot repack 未编目、未运行」，本机实测能跑。**
+
+### 六、Flash 2B 在本机不通
+
+- 目录直指 `…-Flash-INT8-ConvRot/` → `is not a Kandinsky ImageSR bundle (a directory holding model_index.json … with transformer/ and vae/)`
+- 补齐 `model_index.json` + `vae/` + `transformer/config.json`（含 `flash_layout` 47 条）后 → **`relayvsr: 'visual_transformer_blocks.0.feed_forward.in_layer.weight' has no scale`**（报错前缀是 `relayvsr`，不是 `kandinsky-image-sr`）
+- 结构差（sd.cpp `#2678` 与 HF header 双向读出）：Flash 用 **`self_attention.qkv.weight`（融合 qkv）+ `bridge.weight`/`bridge_bias` + 47 层**；4B 用 **`to_query/to_key/to_value` 三件 + 50 层 + 无 bridge**。本机 build 130 dylib：`flash_layout` **0** / `bridge.weight` **0** / `self_attention.qkv` **0** ⇒ **只认 4B。**
