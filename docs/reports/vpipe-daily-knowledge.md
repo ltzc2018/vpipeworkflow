@@ -5960,3 +5960,61 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 上游**第 12 连续静默槽 / release 第 16 静默日 / 三卫星仓全静默 / ModelScope 第 7 槽零变化**——纯静默日。**真正产出是 P183 余五旋钮结案（K730）**：`NO_ATTN_NAX` 是本机默认 attention 快路（关掉 +32% 慢且改像素）、`FUSED_ATTN=1` 真换 kernel（改像素不改速度）、`ATTN_BQ`/`FVAE_NO_NAX_ATTN`/`NO_ATTN_TILE_AUTOTUNE` 在本 config 无观测效应。**噪声底本轮=0（K731），同像素不同文件第五+次复现。** 社区 HF 12-20 三枚第三方 repack（latent upscaler 3D / NVFP4-Image 量化基准 / mixed-NVFP4 3step）只登记待复现（K734）。
 
 **下一步**：① P204（int8_convrot 单文件读侧，20.97 GB ×1，磁盘需 ≥25 GiB，当前 19 GiB 须先清）；② P198（taomate_kv 默认落盘，需 TaoMate adapter 2.5 GB）；③ K734 的 latent upscaler / NVFP4-Image 若后续有 registry 支持再验；④ P168 继续守 release。
+
+## 第 95 轮（2026-12-22 01:00 · 01:00 主槽 · state 94 ⇒ R95）
+
+> 上游 vpipe **第 13 个连续静默槽**：`main` HEAD 仍 **`2d1b8b16`（2026-12-15T11:47:36Z）**，release 仍 **`v0.1.130`**（tag `395c86f5`，**第 17 个 release 静默日**，落后 3 提交），open PR **0**，fork **31**，star **310（+1，R94=309）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，`updated_at` 最新仍 `2026-11-16T09:12:21Z`）。**但三个卫星仓本轮全部推进**：sd.cpp 两条（含 `#2676` 纯 H3 优化）、LightX2V **5 条**（含 `#1848` 纯 H3/perf）。**本轮是「AdaLN bake 预算三态」槽：7 臂真实 H3 生成（960×544，24 帧，4 步，seed 6，零下载，约 12 min），第一次把 `VPIPE_H3_ADALN_BAKE_MAX_MB` 的准入判据与「烘焙不改像素」钉死。** 增量 7 条（K735–K741）。
+
+### 逐条新增知识
+
+| 编号 | 结论 | 证据 | 日期 | 与本机实测冲突 |
+|---|---|---|---|---|
+| **K735** | ★ **主仓第 13 个连续静默槽**：`main` HEAD 仍 `2d1b8b16`（commits 列表头第 5 条仍是 `bbfa4119` 12-05），release 仍 `v0.1.130`（**第 17 个 release 静默日**），open PR 0，fork 31，star **310（+1）**，issue 14（集合与 `updated_at` 与 R83–R94 逐条一致），`pushed_at=2026-12-16T09:20:13Z` 继续只是 star 抖动 | commits/releases/pulls/issues/repos API 实读（`report/snapshots/r95/`） | 2026-12-22 01:01 | ★ 无冲突，P168 继续守（落后 3 提交） |
+| **K736** | ★★ **sd.cpp 首次出现纯 H3 提交，但整条落在 CUDA 面**：HEAD `f5917dd2`(12-20) → **`e368242a`（12-21T16:15Z）** = `#2676 perf: optimize MiniMax H3 inference and CUDA kernel fusion`，25 文件（`src/core/cuda/*` 11 个：`sage_attention.cu` +114/−6、`rope.cu` +198/−7、`i8_gated_residual.cu` +103/−17、`i8_gemm.cu` +61/−9、`modulate.cu` +53、`sageattention/attn_fp8.cuh` +64/−42），**模型侧只改 `minimax_h3.hpp` +92/−32 与 `residency_prefetch_policy.cpp` +15/−1**。核心是 **`indexed_modulation`：把 6 张紧凑 modulation 表移出 projection 链，让 CUDA 在 quantizer/epilogue 里做行查表**（新头 `src/core/indexed_modulation.h`）；另有 `weights.md` +12 说明「graph-cut 计划记住实测 workspace 尺寸，后续同 layout 直接走分段执行」与「CUDA 上传预留整个 segment 的 padding（≤1/64 才做）」 | commits API + `commits/e368242a` 逐 file patch | 2026-12-22 01:03 | ★ **无本机可复现项**（Metal/arm64）；另有 `#2675` `6e8dc5d6`（`fix(taehv): preserve the frame and channel axes for LingBot`，仅 `src/model/vae/tae.hpp` +16/−7）。**本机 dylib 对 `indexed_modulation` / `modulation_indices` 均 0 命中** ⇒ 本机 AdaLN 走的是另一条路（烘焙成表，K738） |
+| **K737** | ★★ **LightX2V 一日 5 条，其中 `#1848` 是纯 H3 大改（约 1200 行、60 文件）**：HEAD `a013679e`(12-18) → **`29ba2b3b`（12-21T12:06Z）**。`#1848 perf(minimax-h3): optimize multi-GPU inference and VAE decoding` 含 **`infer/fused_adaln.py`（新增 Triton kernel `_adaln_kernel`：行索引查表 + rsqrt RMSNorm + AdaLN + 可选 residual gate，融合成一个 kernel）**、`video_vae.py` +91/−44（`fused_silu_mul` / `fused_qk_norm_rope` 两个可注入融合点）、`schedulers/minimax_h3/scheduler.py` +42/−58（`_make_schedule` 改成先在 CPU fp32 造 σ 再搬 device，并**在移位后加「必须严格下降」校验**）、`parallel.py` / `ulysses_ipc.py` / `pre_infer.py`（`cu_seqlens` 按 backend 缓存）。另 4 条为 `#1836` HunyuanImage3 平台、`#1853` CUDA IPC with torch.compile、`#1850` xpu 清理、`#1854` 死码清理 | commits API ×15 + `commits/fe5e0a8c` 逐 file patch | 2026-12-22 01:05 | ★ **本机零对应**（`fused_adaln`/`silu_mul`/`scaled_add_rms_norm`/`packed_row_slice`/`cu_seqlens`/`ulysses` 在 dylib 全部 0 命中；只有 `qk_norm_rope` 命中 4）。**但 `_make_schedule` 的「移位后校验严格下降」是一条可借的判据**：本机 K683 已实测点数必须 = 步数+1，而 L2V 是在**移位之后**再查单调性——两者合起来才是完整防线 |
+| **K738** | ★★★ **`VPIPE_H3_ADALN_BAKE_MAX_MB` 的准入判据 = 「需要的表 MB 数 vs 预算 MB 数」，是硬比较、无余量**：7 臂实测（24 帧/4 步/seed 6/544×960/`i8_gemm`/turbo-lora）——① 默认（不设 env）**baked**：`baked AdaLN for 4 steps (7 rows) -- 51 projections (13216 MB of weights) replaced by 64 MB of tables, and no longer streamed per step`；② `=100` **baked**（100>64）；③ `=1024` / `=4096` **baked**（逐项同 A）；④ `=1` **不 bake**：`denoise: AdaLN not baked (minimax-h3 bake_adaln: 4 steps would need 64 MB of tables, over the 1 MB budget (VPIPE_H3_ADALN_BAKE_MAX_MB)); running the projections per step`。**「64 MB」是本机 4 步 7 行的税额，不是常量表大小**（`rows = 2×steps−1`，K680），步数变则税额变 | `logs/r95/{A,A2,B,C,D,E,F,F2,A3}-*.log`；`report/snapshots/r95/p206-adaln-bake-verdict.json`；`scripts/r95_adaln_bake.sh` | 2026-12-22 01:10 | ★★ **fail-soft**：`=1` 被拒后**照常出片（rc0）**，只打一行 NORMAL 就退回「每步跑 projection」。与 `minimax-h3-model-config` 的 fail-hard（整 stage 丢，K685）再次相反 ⇒ 「env 旋钮几乎全是 fail-soft」这一族又添一例 |
+| **K739** | ★★★ **烘焙是纯速度/内存交易，4 步短片段上「逐像素零差异」**：臂 B（1 MB，不 bake）与 C（同 B + `VPIPE_H3_REBAKE=1`）**8/8 帧 vs A `max=0` 全同**；代价只有墙钟 **111 s vs 102–103 s（+9 s / +8.7%）**。**⇒ 若只看画面，开不开 bake 无关；关心的是 denoise 期的内存与速度**。同时 `footprint` 行是**准入的预指示器**：baked 的臂一律打 `21 GB (others 34 GB, less 12 GB the AdaLN bake retires)`，被拒的臂打 `34 GB (others 34 GB, less 0 GB)`——**这行在 denoise 之前就出现，可不看后面的 bake 行就判准入** | 同上 + `scripts/r87_framecompare.swift`（8 帧 @128×72） | 2026-12-22 01:12 | ★★ **口径**：R85 K676 记的「`lora_scale=0` 与无 adapter 六帧 max=0 + 字节相同」与这里的「bake/不 bake 帧全同」是**同一族**（都是纯配置改动不改数值），但本轮**字节数也全同 441,238 B**、sha 全不同 ⇒ **再一次「同字节 ≠ 同文件」**（第六次） |
+| **K740** | ★★ **`VPIPE_H3_REBAKE` 在「单次 pipeline 内」不可观测**：臂 C 设了 `VPIPE_H3_REBAKE=1`，日志里**没有任何 `AdaLN tables for these N steps kept from the last bake` 行**（dylib 有这条串）。原因是在同一条 pipeline 里只 bake 一次、没有「上一次烘焙」可留；该 env 只在**同进程连续多次生成**（例如 webui 连跑、或一个 pipeline 里两次 `generate-video`）时才有意义。⇒ **别用单臂日志判 REBAKE 生效** | `logs/r95/C-C-rebake.log`（bakeLines=5，全是 B 那 5 行，无 kept 行）；dylib 串 `AdaLN tables for these {} steps kept from the last bake` / `VPIPE_H3_REBAKE` 各 1 | 2026-12-22 01:14 | ★ **推翻一个想当然**：不是「设了 REBAKE 就复用」，而是「没有上一次烘焙时它什么也不做，且不说」 |
+| **K741** | ★★ **同配置连跑出现一次性离群臂（F 预算 1024）→ 必须复跑再判效应**：臂 F（`=1024`，日志与 F2 逐行同、同样 baked 7 行）**8/8 帧 mean 6.8–7.5 / max 144–218 / p99 66–79**，而**同配置的 F2 与 A/A3 `max=0` 全同**、F2 的 mp4 也是 441,238 B（F 是 442,431 B）。**⇒ F 是一次性离群，不是旋钮效应；判 A/B 的最小纪律是「任何一臂与同配置重复臂不一致就先复跑该臂」** | `logs/r95/{F,F2}-*.log`；`out/r95/r95-{F,F2}-bake1024.mp4` | 2026-12-22 01:22 | ★★ **加强 K731/K728**：本会话噪声底为 **0**（A/A2/A3 三跑 8/8 全同），因此 F 的 mean 7 无法用噪声解释 ⇒ 是**真的一次性路径分叉**（未定位；可能与 `residency probe reclaimable` 在 6434 vs 6558 MB 之间浮动导致的块驻留差有关——这正是 K686 的机制，只是这次幅度到了 7 而非 1.6） |
+| **K742** | ★★ **`36shui6gao/minimax_h3_latent_upscaler_3d_fp16_V2` 与官方 v1 是字节级同一文件，「V2」只是重命名**：两件 `lfs.oid` **完全相同** `043e5a48…812eb55c2`（690,592,672 B），header 逐字节同（32232 B / 322 张量全 F16 / `conv_in[512,24,3,3,3]`），数据区两处抽样（偏移 3e8、6e8 各 64 KiB）sha 亦同。**⇒ R94 K734 把它登记为「新出的 latent upscaler」是错的**：`George0667/MiniMax_Temporal_Upscaler` 的 `v2_fp16`（K245，同 690,592,736 B 但数据区不同）才是重训件；本件只是 SOLRICKS v1 的再上传。**判「同件」必须先读 `lfs.oid`（HF API `tree/main`），不要读名字里的版本号** | `hf-mirror.com/api/models/<id>/tree/main`（两件 lfs.oid 逐字节同）+ Range 读头/两处 64 KiB 抽样 | 2026-12-22 01:16 | ★★ **推翻 R94 K734 的 ① 项口径**（登记为 P205 的判据 ① 也随之作废；本机本来就有 `latent-upscale` stage，见 K743） |
+
+### 本轮印证 / 冲突
+
+- **★★★ 新结论（K738/K739/K740）**：AdaLN bake 的三态第一次被完整测出——**准入是 MB 硬比较**（64 MB 需 vs 预算）、**被拒是 fail-soft**（照常出片，只打一行）、**烘焙不改像素**（8/8 帧 max=0，只快 8.7%）；`VPIPE_H3_REBAKE` 单次 pipeline 不可观测。
+- **★★ 纠偏（K742）**：R94 把 `..._V2` 当新 latent upscaler 记进 K734/P205，实为官方 v1 的字节级副本；**HF 上的版本号命名不可信，判同件读 `lfs.oid`**。
+- **★★ 方法论（K741）**：本会话噪声底 0（三跑全同），F 臂 mean 7 属**真离群**，复跑即消——「同配置重复臂不一致先复跑」要写进 A/B 模板。
+- **★ 口径（K735/K736/K737）**：主仓第 13 槽静默；卫星仓两边都在动（sd.cpp `#2676` 纯 H3 但全 CUDA、L2V `#1848` 纯 H3 大改但全是 Triton/CUDA），**本机 Metal 侧零对应**。
+
+### 本轮实验
+
+**本轮跑了 1 个实验（P206 AdaLN bake 预算三态，9 臂含 2 次重复，零下载，约 12 min）。**
+
+| 臂 | env（`VPIPE_H3_ADALN_BAKE_MAX_MB`） | wall | bake | footprint 行 | 8 帧 vs A | mp4 |
+|---|---|---|---|---|---|---|
+| A | 不设（默认） | 103 s | ✅ 7 行/64 MB | 21 GB / 退役 12 GB | — | 441,238 B |
+| A2 | 不设（重复） | 102 s | ✅ | 21 GB | **max=0** | 441,238 B |
+| A3 | 不设（第三跑） | 101 s | ✅ | 21 GB | **max=0** | 441,238 B |
+| B | **1** | **111 s** | ❌ `over the 1 MB budget` | **34 GB / 退役 0 GB** | **max=0** | 441,238 B |
+| C | 1 + `VPIPE_H3_REBAKE=1` | 111 s | ❌ | 34 GB | **max=0** | 441,238 B |
+| D | 100 | 102 s | ✅ | 21 GB | **max=0** | 441,238 B |
+| E | 4096 | 101 s | ✅ | 21 GB | **max=0** | 441,238 B |
+| F | 1024 | 101 s | ✅ | 21 GB | **mean 6.8–7.5**（离群） | 442,431 B |
+| F2 | 1024（复跑） | 101 s | ✅ | 21 GB | **max=0** | 441,238 B |
+
+- **判决 PASS**：`grep -c inert` 九臂均 **0**；噪声底 = 0（A/A2/A3 三跑全同）；B/C 与 A 全同 ⇒ **bake 不参与数值路径**；F 复跑即消 ⇒ 离群而非效应。
+- **产物**：`logs/r95/*.log`、`~/AI-Models/vpipe-workspace/out/r95-*.mp4`、`report/snapshots/r95/p206-adaln-bake-verdict.json`、脚本 `scripts/r95_adaln_bake.sh`、pipeline `~/AI-Models/vpipe-workspace/pipelines/r95-*.vpipeline`。
+
+### 本轮踩的坑
+
+1. **★★ 坑①（`A2` 臂漏建 pipeline）**：脚本里 A/A2 共用同一个 pipeline 名，但文件只按 `r95-A-base2` 建了一份，A2 找 `r95-A2-base2.vpipeline` 直接 `failed to read` ⇒ rc1 / 0 s / 无片。**每臂必须有自己的 pipeline 文件，或脚本里显式把 A2 指到 A 的文件。**
+2. **★★ 坑②（F 臂离群差点被当成「1024 预算的效应」）**：F 的 mean 7 与 A/A2/A3 的 0 差得足够远，若只跑一次就会得出「预算 1024 会改画面」的错结论。**同配置复跑（F2）立刻打回原形。**
+3. **★ 坑③（`VPIPE_H3_REBAKE` 没有任何可观测行）**：设了 env、baked 也发生了，但 `kept from the last bake` 一次没出现；**这不能判成 env 写错**（dylib 有该串），只能在多生成进程里验。
+4. **★ 坑④（`bakeLines=grep -c bak` 不可作状态判据）**：baked 与 not-baked 两态的 `bak` 命中数都是 5（`footprint`/`baked AdaLN`/`bake_adaln` 名词重叠），**要逐行读 `baked AdaLN` vs `AdaLN not baked`**。
+
+### 本轮结论
+
+上游主仓第 **13** 个连续静默槽、release 第 **17** 个静默日、ModelScope 第 8 槽零变化（31 blobs / **75,804,462,395 B**，Downloads **201,266**，R94 200,554 → **+712**）；**但两个卫星仓都推进了**：sd.cpp `e368242a`（`#2676` 纯 H3 优化，全 CUDA）、LightX2V `29ba2b3b`（`#1848` 含 Triton `fused_adaln`，全 GPU/CUDA）。**本机 Metal 对两者零对应**（`indexed_modulation` 0 / `fused_adaln` 0），但**它们印证了本机走的是另一条路**：本机把 AdaLN 直接**烘焙成表**（`13216 MB 权重 → 64 MB 表`），而不是像 CUDA 那样做行索引查表 kernel。
+
+**本轮真正产出是 P206 结案（K738–K741）**：`VPIPE_H3_ADALN_BAKE_MAX_MB` 是**表 MB 数 vs 预算的硬比较**（4 步需 64 MB，100/1024/4096 都过，1 不过），**被拒 fail-soft 照常出片**，**烘焙不改像素只快 8.7%**（111 s → 102 s），`footprint` 行是准入的预指示器（21 GB/退役 12 GB = 过；34 GB/退役 0 = 不过）；`VPIPE_H3_REBAKE` 在单次 pipeline 内**不可观测**。附带两条纠偏：**HF `..._V2` upscaler 与官方 v1 是 `lfs.oid` 相同的同一文件**（R94 K734 口径作废）；**同配置离群臂必须复跑**（F → F2 从 mean 7 回到 0）。
+
+**下一步**：① P204（int8_convrot 单文件读侧，需 20.97 GB，磁盘 37 GiB 可用，可跑但费时，建议放在无实验压力的槽）；② P198（taomate_kv 默认落盘，需 TaoMate adapter 2.5 GB）；③ P207（新）**多生成进程内验 `VPIPE_H3_REBAKE`**——同一 pipeline 里串两个 `generate-video`，看第二次是否打 `kept from the last bake`（零下载，一臂即可）；④ P168 继续守 release。

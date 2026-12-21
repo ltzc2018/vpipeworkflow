@@ -1,0 +1,14 @@
+# -*- coding: utf-8 -*-
+import io
+p='/Users/minichen/WorkBuddy/2026-11-12-21-10-11/vpipe-lab/report/vpipe-后续计划任务-v2.md'
+s=io.open(p,encoding='utf-8').read()
+s=s.replace("| GitHub | star **310（R95 实读，R94=309）**（R94 实读，与 R93 持平；`updated_at` 仍只是 star 抖动）** / fork 31 / open issue **14**（集合 R79–R94 逐项一致",
+            "| GitHub | star **310（R95 实读，R94=309）**（`updated_at` 仍只是 star 抖动） / fork 31 / open issue **14**（集合 R79–R95 逐项一致")
+anchor="\n---\n\n## 0. 版本基线"
+row = u"""
+**第 95 轮 · 2026-12-22 01:00 01:00 主槽 · 判决**：上游 **第 13 个连续静默槽**——`main` HEAD 仍 **`2d1b8b16`（12-15T11:47:36Z）**，release 仍 **`v0.1.130`**（tag `395c86f5`，**第 17 个 release 静默日**，落后 3 提交），open PR **0**，fork **31**，star **310（+1，R94=309）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`，`updated_at` 最新仍 `2026-11-16T09:12:21Z`）。**但两个卫星仓本轮都推进了，且都是纯 H3**：sd.cpp `f5917dd2`(12-20) → **`e368242a`（12-21T16:15Z，`#2676` perf optimize MiniMax H3 + CUDA kernel fusion，25 文件）**，LightX2V `a013679e`(12-18) → **`29ba2b3b`（12-21T12:06Z，含 `#1848` perf(minimax-h3) multi-GPU + VAE decode，约 1200 行 / 60 文件）**；**本机 Metal 侧零对应**（`indexed_modulation` 0 命中、`fused_adaln` 0 命中）。**本轮是「P206 AdaLN bake 预算三态」槽：9 臂真实 H3 生成（960×544，24 帧，4 步，seed 6，零下载，约 12 min）。** 增量 8 条（K735–K742）：① ★ 主仓第 13 槽（K735）；② ★★ **sd.cpp 首条纯 H3 提交但全在 CUDA 面**——`#2676` 引入 `indexed_modulation`（6 张调制表移出 projection 链，让 CUDA 在 quantizer/epilogue 行查表），`minimax_h3.hpp` +92/−32（K736）；③ ★★ **LightX2V 一日 5 条、含 Triton `fused_adaln`**（行索引查表 + rsqrt RMSNorm + AdaLN + residual gate 融成一个 kernel）与 `video_vae.py` 的 `fused_qk_norm_rope`/`fused_silu_mul` 注入点；其 `scheduler._make_schedule` 改成「CPU fp32 造 σ → 移位 → **再查严格下降**」（K737）；④ ★★★ **`VPIPE_H3_ADALN_BAKE_MAX_MB` = 「表 MB vs 预算 MB」硬比较**：4 步需 **64 MB**（7 行），`100/1024/4096` 全过、`1` 不过；**被拒 fail-soft**（`AdaLN not baked … running the projections per step`，rc0 照常出片）（K738）；⑤ ★★★ **烘焙不改像素**：不 bake（B/C）vs bake（A）**8/8 帧 `max=0`**、mp4 同 **441,238 B**，只快 **111 s → 102 s（8.7%）**；且 **`footprint` 行是准入预指示器**（`21 GB / less 12 GB` = 过；`34 GB / less 0 GB` = 不过）（K739）；⑥ ★★ **`VPIPE_H3_REBAKE` 单次 pipeline 内不可观测**（无「上一次烘焙」可留，`kept from the last bake` 不 emit）（K740）；⑦ ★★ **同配置离群臂必须复跑**：F（预算 1024）一次跑出 mean 6.8–7.5，F2 同配置复跑 `max=0` ⇒ 一次性路径分叉而非效应（本会话噪声底 **0**，A/A2/A3 三跑全同）（K741）；⑧ ★★ **纠正 R94 K734 的 ①**：`36shui6gao/…_V2` 与 `SOLRICKS` v1 的 **`lfs.oid` 完全相同**（`043e5a48…`）⇒ **同一个文件的改名**，不是新 latent upscaler；判同件读 `lfs.oid` 不读版本号（K742）。**本轮跑了实验**（P206 9 臂，`logs/r95/*.log`、`~/AI-Models/vpipe-workspace/out/r95-*.mp4`、`report/snapshots/r95/p206-adaln-bake-verdict.json`、`scripts/r95_adaln_bake.sh`）。**✅ P206 结案；新增 P207（多生成进程内验 REBAKE）；P205 的判据 ① 作废；P168 继续守。**
+"""
+assert anchor in s
+s=s.replace(anchor, row+anchor, 1)
+io.open(p,'w',encoding='utf-8').write(s)
+print('row inserted')
