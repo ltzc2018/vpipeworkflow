@@ -6081,3 +6081,42 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 **本轮真正产出是 P171 结案（K746–K751）**：Kandinsky ImageSR 2.0 在本机 build 130 **真跑通**（x1/x2/x4 三档、`creativity` 到 timestep 的映射与 `one_step_t_by_factor` 逐值吻合、显式 `timestep` 与 `creativity` 等价时逐位相同）；**这条流的噪声底是 0（两跑 sha 完全相同）**，与 H3 视频的 1.6–2.0 形成「噪声底是模型×流属性」的硬对照；**4B INT8-ConvRot 单文件放进 bundle 即省 49% 内存**（7554 → 3809 MB held）且像素几乎不改（mean 0.313）；**Flash 2B 在本机两条路都堵**（无 bundle 形态 / `weight_scale` 解引用不匹配 / `qkv` 命名不同）。
 
 **下一步**：① **P208（新）Flash 2B 读侧判据**——等上游 release 或本机换 build 后，量 `flash_layout` / `bridge.weight` / `self_attention.qkv` 三串；② P207（多生成进程内验 `VPIPE_H3_REBAKE`，零下载）；③ P198（TaoMate adapter 2.5 GB）；④ P204（int8_convrot 21 GB，磁盘 23 GiB 尚可）；⑤ P168 继续守 release。
+
+---
+
+## 第 97 轮 · 2026-12-23 00:05 · 人工触发（调度复核 + P207 / P209 双结案）
+
+> **本轮性质**：不是夜间槽，是人工在「查学习状态 → 优化调度 → 清未结测试」这条指令下手动跑的一轮。轮次编号按 `feedback_round-state-authority` 取 **R97**（state 96 → 97）。
+
+### 调度面（先查后改）
+
+- **★ 坑①（双调度源）**：automation 侧的 01:00 / 03:00 两条槽**处于 ACTIVE**，而 launchd `com.vpipe.nightly` 同样是 01:00 + 03:00 双槽 ⇒ 同一时刻可能两个调度器各起一个 runner。判别依据不是猜：`logs/p39-launchd.out.log` 里 12-22 01:00:05 / 03:00:05 的启动记录来自 **launchd**，automation 侧无对应记录 ⇒ 实际执行者是 launchd，automation 属**误置**。已回置 **PAUSED**（prompt / rrule 原样保留，回滚只改 `status`）。
+- **★ 坑②（看板记载会过期）**：看板第 5 节写的「4 槽 automation 全 PAUSED」在 12-23 复核时**已不成立**。调度表必须**每次用 `automation_update list` 实读**，不能拿文档当事实源。
+- **★ 守卫四场景实测**：`nightly_guard.sh test 01:00` 与 `test 03:00` 的四个场景（今天已跑 / 到点 check / 点击 force / 并发锁新鲜）**全部符合预期**（RUN / RUN / RUN / SKIP(11)），且该 test 是隔离的（临时文件，不碰真实 state 与 lock）。
+
+### P207 结案：REBAKE 复用路径在 CLI **不可达**
+
+- **★★ K753（口径修正，R95 K740 作废）**：`metal-minimax-h3-transformer.cc:7935-7947` 的复用分支条件是
+  `!_adaln_tab.empty() && all == _baked_t && all_r == _baked_r && scales == _baked_scales && std::getenv("VPIPE_H3_REBAKE") == nullptr`
+  ⇒ **`VPIPE_H3_REBAKE` 是反向开关：设了它就禁用复用**。R95 的 C 臂（`VPIPE_H3_ADALN_BAKE_MAX_MB=1 VPIPE_H3_REBAKE=1`）**从设计上就不可能**观测到 `kept from the last bake`，R95「单跑不可观测」的结论要升级为「**该臂根本不在复用路径上**」。
+- **★ K754（复用的四个必要条件）**：① 同一 DiT 实例热态（`keep_loaded` 把构建好的 DiT 交给下一个 graph）；② **严格时间顺序**（先 bake 完，后一个才谈得上「沿用」）；③ 相同 timesteps + 相同 shift + 相同 lora scales（`all == _baked_t && all_r == _baked_r && scales == _baked_scales`）；④ **未设** `VPIPE_H3_REBAKE`。
+- **★ K755（同图两个 generate-video 是并行的）**：臂 A 把两个 `generate-video` 放进同一条 pipeline（共享 model-select / conditioner / model-config），日志显示两路 denoise 的 PROGRESS 时间戳**交错**（00:24:21 与 00:24:22 各起一路 0/200）⇒ 调度器把它们放进**同一 clock domain 并行**；两次各自 bake（bake×2）、`kept` = 0 ⇒ **并行下必然没有复用**。
+- **★ K756（串行的代价 = 额外 conditioning）**：要让 gen2 排在 gen1 之后，只能给 gen2 接一个对 gen1 的数据依赖。可用的 latent 入口只有 **iport5 = `ref_latent0`**（iport0 条件 / iport1 negative / iport2 model / iport3 sampler / iport4 scheduler / iport5 ref_latent0 / iport6 ref_latent1 / iport7 ref video / iport8 ref audio / iport9 model_config）。把 gen1 的 clip latent 接进去后，gen2 的 forward rows 涨到 **7340**，直接 `not enough memory for a 7340-row forward`（要 ~2141 MB scratch）⇒ rc0 但无片。**串行必须付出额外 conditioning 的代价，而本机 24 GB 装不下**。
+- **★ K757′（CLI 没有顺序多 graph 的入口）**：`vpipe --help` 明写 `--launch` 重复是 **repeat to run pipelines concurrently**（并发），不是顺序 ⇒ CLI 单进程内不存在「顺序跑两个 graph」的入口。`keep_loaded` 注释里的「taken back by the next graph's」指向的是**同进程内下一个 graph**，即 **webui** 场景。⇒ **P207 判决：复用路径在 CLI 不可达，转 P210（webui 进程内连跑两次）**。
+
+### P209 结案：KSR x4 的拼接缝**不可检出**，overlap 的真代价是 tile 数
+
+- **★ K758（缝的量化判据）**：对 3072² 输出算行/列方向相邻像素梯度跳变——跨 1024 边界的**亮度阶跃**只有全图中位数的 **1.37×（overlap 0.1）/ 0.85×（0.25）/ 0.70×（0.5）**；**边界带（±2 px）梯度 ÷ 紧邻环带（±3–16 px）梯度 = 1.018 / 1.001 / 0.989 ≈ 1.00** ⇒ 边界处既无错位台阶也无异常平滑。
+- **★ K759（最大梯度跳变在内容处，不在缝处）**：行方向 argmax 恒为 **y=1708**、列方向恒为 **x≈1146**，三档 overlap 位置完全一致 ⇒ 这是画面纹理自身的边缘，与 overlap 无关。**要判缝必须先证明 argmax 不落在 tile 边界**（本轮 argmax 距最近边界 684 px）。
+- **★★ K760（overlap → tile 数是超线性爆炸）**：0.1 / 0.25 → **16 tiles / 800 步 / ~51 s**；0.5 → **25 tiles / 1250 步 / 79.4 s**（+55%）；**0.9 → 484 tiles / 24200 步**，15 min 只到 58% 被超时杀（rc=124，无产物）⇒ **0.9 不可用**。另：overlap 只改 **3–9% 的像素**（混合带，OV10↔OV25 差 8.87% >8、OV25↔OV50 2.97%），其余逐像素相同 ⇒ KSR x4 对 overlap 不敏感。
+- **选型结论**：**默认 `overlap=0.25` 最优**；0.1 无缝指标增益、0.5 慢 1.55× 且指标不改善、0.9 禁用。
+
+### 本轮结论
+
+上游未复查（本轮专注调度与两项 P 结案，静默计数待下轮补）。**真正产出是三条**：
+
+1. **调度收敛**：automation 01:00 / 03:00 两条回置 PAUSED，**launchd 成为唯一调度器**（双槽 + 守卫四场景实测通过）；
+2. **P207 结案**：`VPIPE_H3_REBAKE` 的真实语义被纠正（反向开关），复用路径的可达性在 CLI 被证明为**不可达**，遗留转 P210；
+3. **P209 结案**：KSR x4 的 16-tile 拼接缝在像素层面**不可检出**，overlap 的真正代价是 tile 数爆炸（0.9 = 484 tiles），默认 0.25 保持。
+
+**下一步**：① **P210（新）** webui 进程内连跑两次观测 `kept from the last bake`（需先摸清 webui 接口）；② P198（TaoMate adapter 2.5 GB，**下一实跑候选**）；③ P204（int8_convrot 21 GB，磁盘 23 GiB 尚可）；④ P208（等 build 131）；⑤ P168 继续守 release；⑥ 下轮补上游静默计数复查。

@@ -1,0 +1,46 @@
+{
+  "id": "r97-ksr-ov90",
+  "stages": [
+    {
+      "id": "load-image",
+      "type": "load-image",
+      "iports": [],
+      "config": {
+        "url": [
+          "/tmp/r97/img/panda768.png"
+        ]
+      }
+    },
+    {
+      "id": "kandinsky-image-sr",
+      "type": "kandinsky-image-sr",
+      "iports": [
+        {
+          "src": "load-image",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "hf_dir": "./models/kandinskylab/Kandinsky-ImageSR-2.0",
+        "upscale_factor": 4,
+        "creativity": 4,
+        "overlap": 0.9
+      }
+    },
+    {
+      "id": "save-image",
+      "type": "save-image",
+      "iports": [
+        {
+          "src": "kandinsky-image-sr",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "path": "/tmp/r97/img/OV90.png"
+      }
+    }
+  ],
+  "subpipelines": [],
+  "aux": {}
+}

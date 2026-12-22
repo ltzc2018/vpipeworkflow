@@ -1,0 +1,303 @@
+{
+  "id": "r97-rebake-serial",
+  "stages": [
+    {
+      "id": "model-select",
+      "type": "model-select",
+      "iports": [],
+      "config": {
+        "hf_dir": "local/MiniMax-H3-FL2VA-8bit"
+      }
+    },
+    {
+      "id": "text-prompt",
+      "type": "text-prompt",
+      "iports": [],
+      "config": {
+        "text": "Cinematic wide shot of a blonde woman running lightly along a wet beach as the tide recedes, golden hour backlight, ocean spray drifting in the air, camera slowly tracking her. Audio: rhythmic soft footsteps crunching on wet sand, steady sea breeze, distant rolling ocean waves, gentle white noise of surf, light wind through her hair."
+      }
+    },
+    {
+      "id": "diffusion-conditioner",
+      "type": "diffusion-conditioner",
+      "iports": [
+        {
+          "src": "text-prompt",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "model-select",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "unload_when_idle": "always"
+      }
+    },
+    {
+      "id": "minimax-h3-model-config",
+      "type": "minimax-h3-model-config",
+      "iports": [],
+      "config": {
+        "video_shift": 12.0,
+        "audio_shift": 3.0,
+        "condition_timestep": 1.0,
+        "audio_seconds": 0.0,
+        "lora": "larryvrh/MiniMax-H3-Turbo-Lora-v4-600-ema",
+        "lora_scale": 1.0
+      }
+    },
+    {
+      "id": "generate-video-1",
+      "type": "generate-video",
+      "iports": [
+        {
+          "src": "diffusion-conditioner",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "model-select",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "minimax-h3-model-config",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "height": 544,
+        "width": 960,
+        "frames": 24,
+        "fps": 24,
+        "steps": 4,
+        "seed": 6,
+        "i8_gemm": true,
+        "unload_when_idle": "never",
+        "keep_loaded": 600
+      }
+    },
+    {
+      "id": "generate-video-2",
+      "type": "generate-video",
+      "iports": [
+        {
+          "src": "diffusion-conditioner",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "model-select",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "generate-video-1",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "",
+          "oport": 0
+        },
+        {
+          "src": "minimax-h3-model-config",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "height": 544,
+        "width": 960,
+        "frames": 24,
+        "fps": 24,
+        "steps": 4,
+        "seed": 7,
+        "i8_gemm": true,
+        "unload_when_idle": "never",
+        "keep_loaded": 600
+      }
+    },
+    {
+      "id": "audio-vae-decode-1",
+      "type": "audio-vae-decode",
+      "iports": [
+        {
+          "src": "generate-video-1",
+          "oport": 1
+        },
+        {
+          "src": "model-select",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "unload_when_idle": "never"
+      }
+    },
+    {
+      "id": "audio-vae-decode-2",
+      "type": "audio-vae-decode",
+      "iports": [
+        {
+          "src": "generate-video-2",
+          "oport": 1
+        },
+        {
+          "src": "model-select",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "unload_when_idle": "never"
+      }
+    },
+    {
+      "id": "vae-decode-1",
+      "type": "vae-decode",
+      "iports": [
+        {
+          "src": "generate-video-1",
+          "oport": 0
+        },
+        {
+          "src": "model-select",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "unload_when_idle": "never"
+      }
+    },
+    {
+      "id": "vae-decode-2",
+      "type": "vae-decode",
+      "iports": [
+        {
+          "src": "generate-video-2",
+          "oport": 0
+        },
+        {
+          "src": "model-select",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "unload_when_idle": "never"
+      }
+    },
+    {
+      "id": "rgb-to-video-1",
+      "type": "rgb-to-video",
+      "iports": [
+        {
+          "src": "vae-decode-1",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "fps": 24
+      }
+    },
+    {
+      "id": "rgb-to-video-2",
+      "type": "rgb-to-video",
+      "iports": [
+        {
+          "src": "vae-decode-2",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "fps": 24
+      }
+    },
+    {
+      "id": "save-video-1",
+      "type": "save-video",
+      "iports": [
+        {
+          "src": "rgb-to-video-1",
+          "oport": 0
+        },
+        {
+          "src": "audio-vae-decode-1",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "output_url": "/Users/minichen/AI-Models/vpipe-workspace/out/r97-serial-gen1.mp4",
+        "enable_video": true,
+        "enable_audio": true
+      }
+    },
+    {
+      "id": "save-video-2",
+      "type": "save-video",
+      "iports": [
+        {
+          "src": "rgb-to-video-2",
+          "oport": 0
+        },
+        {
+          "src": "audio-vae-decode-2",
+          "oport": 0
+        }
+      ],
+      "config": {
+        "output_url": "/Users/minichen/AI-Models/vpipe-workspace/out/r97-serial-gen2.mp4",
+        "enable_video": true,
+        "enable_audio": true
+      }
+    }
+  ],
+  "subpipelines": [],
+  "aux": {}
+}

@@ -11367,3 +11367,24 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 **结论**：上游主仓**第 14 连续静默槽 / release 第 18 静默日 / ModelScope 第 9 槽 / valtz 静默**；sd.cpp 再推一条（`#2678` 拆两家族），**本机只认 4B 族**。**本轮真正产出是 P171 结案**：Kandinsky ImageSR 2.0 在本机真跑通（三档分辨率、creativity 映射逐值吻合、显式 timestep 等价）；**这条流的噪声底是 0 且逐位相同**，与 H3 的 1.6–2.0 形成「噪声底按流」的硬对照；**4B INT8-ConvRot 单文件省 49% 内存**且像素几乎不改；**Flash 2B 两路皆堵**（无 bundle 形态 / `weight_scale` 解引用不匹配 / `qkv` 命名不同）。
 
 **下一步**：**P209（新，零下载，KSR x4 拼接缝 + overlap 三档，约 3 min）** → P207（多生成进程内验 `VPIPE_H3_REBAKE`，零下载）→ P198（TaoMate adapter 2.5 GB）→ P204（int8_convrot 21 GB，磁盘 23 GiB 尚可）→ P208（Flash 2B 读侧，等 release 出 build 131）→ P168 继续守 release。
+
+---
+
+### 18.97 第 97 轮（2026-12-23 00:05，人工触发）— 调度收敛 + P207 / P209 双结案
+
+**调度面**：复核发现 automation 的 01:00 / 03:00 两条槽处于 **ACTIVE**，与 launchd `com.vpipe.nightly` 的同刻双槽构成**双调度源**；`logs/p39-launchd.out.log` 证实实际执行者是 launchd（12-22 两槽均有启动记录）⇒ 判定为误置，已回置 **PAUSED**（prompt / rrule 原样保留）。`nightly_guard.sh test 01:00 / 03:00` 四场景（今天已跑 / 到点 / force / 并发锁新鲜）全部符合预期，隔离测试不触碰真实 state 与 lock。
+
+**P207 结案（REBAKE 复用路径在 CLI 不可达）**：
+- `metal-minimax-h3-transformer.cc:7935-7947` 的复用分支含 `std::getenv("VPIPE_H3_REBAKE") == nullptr` ⇒ **`VPIPE_H3_REBAKE` 是反向开关，设了即禁用复用**；R95 的 C 臂从设计上不在复用路径上，R95「单跑不可观测」的结论据此升级修正。
+- 复用的四个必要条件：同一 DiT 实例热态（`keep_loaded` 交接）、严格时间顺序、相同 timesteps + shift + lora scales、未设 REBAKE。
+- 臂 A（同 pipeline 两个 `generate-video`）→ 被调度为**同域并行**（两路 denoise 时间戳交错），两次各自 bake，`kept` = 0；
+- 臂 B（`gen2.iport5(ref_latent0) ← gen1.oport0` + `keep_loaded=600`）→ 强制串行，但 gen2 的 forward rows 涨到 **7340**，报 `not enough memory for a 7340-row forward`，rc0 无片；
+- `vpipe --help` 明确多个 `--launch` 是**并发** ⇒ CLI 无「顺序多 graph」入口，唯一可达路径是 webui 进程内连跑 ⇒ 转 **P210**。
+
+**P209 结案（KSR x4 拼接缝不可检出）**：4 臂 overlap 0.1 / 0.25 / 0.5 / 0.9，同一 768² 输入 → 3072² 输出。
+- 跨 1024 边界的亮度阶跃 = 全图中位数的 **1.37× / 0.85× / 0.70×**；边界带梯度 ÷ 邻域环带梯度 = **1.018 / 1.001 / 0.989 ≈ 1.00** ⇒ 无缝；
+- 最大梯度跳变恒在内容处（行 y=1708、列 x≈1146，三档同位置），距最近 tile 边界 684 px ⇒ 与 overlap 无关；
+- **overlap → tile 数超线性爆炸**：16 tiles / 800 步 / 51 s（0.1、0.25）、25 tiles / 1250 步 / 79.4 s（0.5）、**484 tiles / 24200 步（0.9，15 min 跑到 58% 被杀）** ⇒ 0.9 不可用；
+- overlap 仅改 3–9% 像素（混合带），其余逐像素相同 ⇒ 默认 **0.25 最优**。
+
+**下一步**：**P210（webui 进程内连跑两次观测 `kept from the last bake`）** → P198（TaoMate adapter 2.5 GB，下一实跑候选）→ P204（int8_convrot 21 GB）→ P208（等 build 131）→ P168 继续守 release。

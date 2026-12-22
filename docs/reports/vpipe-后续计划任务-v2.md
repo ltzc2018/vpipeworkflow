@@ -4,8 +4,9 @@
 > **依据三源**：① `v0.1.110 → v0.1.130` 的 release notes 原文 + `/compare`（20 commits / 300 files）；② `tgo-app-dev/vpipe` 全仓档案（`git/trees/main?recursive=1` 2080 条目 + `/tmp/vpipe` depth-1 克隆实读）；③ 旧看板未结案项（P44 / P97 / P105 / P111 / P119–P167）。
 > **④ 2026-12-13 人工深度复盘**：通读 README（784 行）/ EXAMPLES（475 行）/ `docs/STAGE-COMMANDS.md`（404 行）/ `docs/MODEL-MEMORY.md`（2884 行）/ `docs/PLUGINS.md`（2324 行）+ `docs/pipelines/` 190 件 + 15 篇模型文档 ⇒ **修正 P177 / P178 口径，新增 P185 / P186，记于第 7 节**。
 > **⑤ 2026-12-13 19:40 调度收敛**：4 槽 automation 全 PAUSED，唯一调度器 = launchd `com.vpipe.nightly` 的 **01:00 主槽 + 03:00 补偿槽**；见第 5 节。
+> **⑥ 2026-12-23 00:05 调度复核与二次收敛**：复核发现 01:00 / 03:00 两条 automation 处于 **ACTIVE**（与「4 槽全 PAUSED」的记载不符）⇒ 与 launchd 双槽构成**双调度源**。已核实实际执行者仍是 launchd（`logs/p39-launchd.out.log` 有 12-22 两槽的启动记录），判定为 automation 侧被误置 ACTIVE，**已回置 PAUSED**，恢复「launchd 唯一调度器」；prompt / rrule 原样保留，回滚只改 `status`。
 > **机器**：Mac mini M5 Pro / 24 GB / 15 核 / macOS 27.2
-> **轮次编号延续旧看板**：开工时 `report/.auto-round-state.json` = `{"round": 90, "last_run": "2026-12-19 03:00"}`，**本轮 = R91（2026-12-20 01:00 主槽）**，完成后 state 推进到 91、下一轮 R92。
+> **轮次编号延续旧看板**：开工时 `report/.auto-round-state.json` = `{"round": 96, "last_run": "2026-12-22 03:00"}`，**本轮 = R97（2026-12-23 00:05 人工触发，非夜间槽）**，完成后 state 推进到 97、下一轮 R98。
 
 ---
 
@@ -252,7 +253,7 @@ release body 逐字（结尾逗号是原文）：
 | # | 项 | 内容 | 优先级 |
 |---|---|---|---|
 | **✅ P206** | **AdaLN bake 预算三态 + 烘焙是否改像素** | **R95 结案**。9 臂（A/A2/A3 默认三轮、B `=1`、C `=1+REBAKE`、D `=100`、E `=4096`、F `=1024`、F2 `=1024` 复跑），零下载约 12 min。**判决**：① 准入是「表 MB vs 预算 MB」**硬比较**——4 步 7 行需 **64 MB**，`100/1024/4096` 全 baked，`1` 被拒（K738）；② **被拒 fail-soft**：`AdaLN not baked (…would need 64 MB of tables, over the 1 MB budget…)`，**rc0 照常出片**（与 `minimax-h3-model-config` 的 fail-hard 相反）；③ **烘焙不改像素**：B/C vs A **8/8 帧 max=0**、mp4 同 441,238 B、只快 **111 s → 102 s**（K739）；④ **`footprint` 行是准入预指示器**（`21 GB / less 12 GB` = 过；`34 GB / less 0 GB` = 不过），出现在 denoise 之前（K739）；⑤ **`VPIPE_H3_REBAKE=1` 单次 pipeline 不可观测**，`kept from the last bake` 不 emit（K740）；⑥ **同配置离群臂必须复跑**：F 一次 mean 6.8–7.5，F2 同配置 max=0（本会话噪声底 0，K741）。产物 `logs/r95/*.log`、`out/r95-*.mp4`、`report/snapshots/r95/p206-adaln-bake-verdict.json`、`scripts/r95_adaln_bake.sh` | ✅ 已完成 |
-| **P207 ★★（新）** | **多生成进程内验 `VPIPE_H3_REBAKE`** | R95 K740：单条 pipeline 只 bake 一次，`kept from the last bake` 永不 emit。**判据**：同一条 pipeline 里串**两个 `generate-video`**（或 webui 连跑两次），看第二次是否打 `MetalMiniMaxH3Transformer: AdaLN tables for these N steps kept from the last bake`，并记录第二次是否省掉 bake 时间（首次 bake 的开销可从 A vs B 的差里估）。**零下载，一臂约 3–4 min**（两次 24 帧短片）。 | ★★ |
+| **✅ P207** | **多生成进程内验 `VPIPE_H3_REBAKE`** | **R97 结案（结论：CLI 路径不可达）**。2 臂实跑 + 源码级判据。**判决**：① **`VPIPE_H3_REBAKE` 是反向开关**——`metal-minimax-h3-transformer.cc:7935-7947` 的复用分支条件含 `std::getenv("VPIPE_H3_REBAKE") == nullptr` ⇒ **设了它就禁用复用**；**R95 C 臂（`REBAKE=1`）从设计上就不可能观测到 kept，本轮修正 K740 口径**（K753）；② 复用的**四个必要条件**：同一 DiT 实例热态（`keep_loaded` 交接）/ 严格时间顺序 / 相同 timesteps+shift+lora scales / 未设 REBAKE（K754）；③ **臂 A（同图两个 generate-video，无依赖）**：调度器把两者放进同一 clock domain **并行**跑（两路 denoise PROGRESS 时间戳交错 00:24:21/00:24:22），两次各自 bake（bake×2）、`kept`=0 ⇒ 并行下不可能复用（K755）；④ **臂 B（强制串行：`gen2.iport5(ref_latent0) ← gen1.oport0` + `keep_loaded=600`）**：gen1 成功 bake 并出片 441,239 B，但 gen2 因 clip latent 作 i2v 条件使 forward rows 涨到 **7340**、`not enough memory for a 7340-row forward` 超预算失败（rc0 无片）⇒ **串行必须付出额外 conditioning 的代价**（K756）；⑤ `--help` 明确多个 `--launch` 是**并发**（repeat to run pipelines concurrently）⇒ CLI 单进程内不存在「顺序跑两个 graph」的入口，**唯一可达路径是 webui 进程内连跑**（`keep_loaded` 把热 DiT 交给下一个 graph）⇒ 转 P210。产物 `logs/r97/r97-rebake-two-gen.log`、`logs/r97/r97-rebake-serial.log`、`scripts/r97_rebake.sh`、`scripts/r97_rebake_serial.sh`、pipeline `r97-rebake-two-gen` / `r97-rebake-serial` | ✅ 已完成 |
 | **P205（判据 ① 作废）** | HF 社区 repack 本机可行性 | R95 K742 纠正：`36shui6gao/minimax_h3_latent_upscaler_3d_fp16_V2` 与 `SOLRICKS` v1 **`lfs.oid` 完全相同** ⇒ 不是新件，**判据 ①（「本机有无对应 stage」）无需再验**（本机 `latent-upscale` stage 已在，`LatentUpscaleStage` 17 命中）。剩 ② NVFP4-Image / ③ mixed-NVFP4-3step 仍待复现（12–15 GB 级，磁盘受限）。 | ★（低） |
 
 ### 4.14 第 96 轮（P171 结案 / P208、P209 新登记）
@@ -261,7 +262,13 @@ release body 逐字（结尾逗号是原文）：
 |---|---|---|---|
 | **✅ P171** | **Kandinsky-ImageSR-2 本机首跑** | **R96 结案**。8 成功臂 + 6 拒绝臂，单图输入、零生成。**判决**：① **真跑通**——`kandinskylab/Kandinsky-ImageSR-2.0` bundle（transformer `7,929,931,224 B` + vae `167,666,902 B`）加载 `50 blocks × 2560 → 7554 MB held`、`GEMMs on the matrix cores`、冷启 27.4 s / 热 2.6–3.2 s；x1(768²,1 tile,3.6 s)/x2(1536²,4 tiles,13.9 s)/x4(3072²,16 tiles,57.0 s) 全 rc0、`inert=0`（K746）；② **creativity→timestep 与 `model_index.json` 的 `one_step_t_by_factor{x1:0.05,x2:0.15,x4:0.244}` 逐值吻合**（x2c0→0.07、x2c4→0.15、x2c8→0.30），且**显式 `timestep=0.15` 与 `creativity=4`(x2) 输出逐位相同**（K746）；③ **噪声底 = 0 且逐位相同**——A/A2 两跑 sha256 同 `8ab77feb…`、字节同 2,860,505、`max=0`（K747）；④ **两种失败位都 rc0 无片**：越界参数 = `invalid config: … skipping initialize/process`（14–24 ms）；非法 `timestep=0.16` = initialize 期 ERROR 列出 26 个合法值（K748）；⑤ **4B INT8-ConvRot 单文件放进 `bundle/transformer/diffusion_pytorch_model.safetensors` 即跑通**，held **7554→3809 MB（−49%）**、x2 仍 14.6 s、像素 `mean 0.313 / p99 3 / max 58`（K749）；⑥ **Flash 2B 堵在两条路上**：目录直指报「不是 bundle」，补齐 `model_index.json` + `vae/` + `transformer/config.json`（含 `flash_layout` 47 条）后报 **`relayvsr: … weight has no scale`**（K750）；⑦ **KSR 的 `hf_dir` 不做 registry 解析**——写注册表名 → 41 ms 空跑 rc0 + `inert=0`（K751）。产物 `logs/r96/*.log`、`report/snapshots/r96/p171-ksr-verdict.json`、`scripts/r96_ksr.sh`、pipeline 13 份 | ✅ 已完成 |
 | **P208 ★（新）** | **Kandinsky ImageSR Flash 2B 的本机读侧判据** | R96 K745/K750：sd.cpp `#2678` 把 SR 拆成 4B / Flash 2B 两族，**本机 build 130 只有 4B**。**判据（换 build 后一次量完）**：① dylib `flash_layout` > 0；② `bridge.weight`/`bridge_bias` > 0；③ `self_attention.qkv.weight` > 0（4B 是 `to_query/to_key/to_value`）；④ 跑一条 Flash bundle 看是否不再报 `… weight has no scale`。**零成本 grep，前置 = 等 release 出 build 131**（当前 release 落后 3 提交）。权重本轮已下过（`…-Flash-INT8-ConvRot` 2.08 GB，跑完已删，重下 ~1 min @ hf-mirror） | ★（低成本，等 release） |
-| **P209 ★★（新）** | **KSR x4 的 16-tile 拼接质量与 `overlap` 的量化判据** | R96：x4 3072² 用 16 tiles、57.0 s；`overlap` 默认 0.25，越界 0.95 被拒。**未验的是拼接缝**：`overlap` 0.1/0.5/0.9 三档在同一图上跑，用行/列方向的梯度跳变（`seam_grad_ratio`，与 P140 同法）量缝强度，并取一条恰好跨 1024 边界的区域比 `max`。**零下载，3 臂 × 57 s ≈ 3 min** | ★★ |
+| **✅ P209** | **KSR x4 的 16-tile 拼接质量与 `overlap` 的量化判据** | **R97 结案**。4 臂（overlap **0.1 / 0.25 基线 / 0.5 / 0.9**），同一 768² 输入（`cs/panda_ref.jpg` → 768²），x4 输出 3072²，零下载。**判决**：① **拼接缝不可检出**——跨 1024 边界的亮度阶跃只有全图中位数的 **1.37×（0.1）/ 0.85×（0.25）/ 0.70×（0.5）**，边界带梯度 ÷ 紧邻环带梯度 = **1.018 / 1.001 / 0.989（≈1.00）** ⇒ 无错位台阶（K757）；② **最大梯度跳变在内容处而非缝处**：row 方向 argmax 恒在 **y=1708**、col 方向恒在 **x≈1146**，三档位置完全一致 ⇒ 与 overlap 无关，是画面纹理本身（K758）；③ **overlap 的真实代价是 tile 数超线性爆炸**：0.1 / 0.25 → **16 tiles / 800 步 / 51 s**；0.5 → **25 tiles / 1250 步 / 79.4 s（+55%）**；0.9 → **484 tiles / 24200 步**，15 min 只跑到 58% 即被超时杀（rc=124）⇒ **0.9 不可用**（K759）；④ overlap 只改 **3–9% 的像素**（混合带）：OV10↔OV25 差 8.87% >8、OV10↔OV50 8.80%、OV25↔OV50 2.97%，其余逐像素相同 ⇒ KSR x4 对 overlap 不敏感（K760）；⑤ **选型结论：默认 0.25 最优**——0.1 在缝指标上无增益、0.5 慢 1.55× 且指标不改善、0.9 禁用。产物 `logs/r97/OV*.log`、`/tmp/r97/img/OV*.png`、`report/snapshots/r97/p209-seam-verdict.json`、`p209-seam-verdict2.json`、`scripts/r97_ksr_seam.sh`、`scripts/r97_seam.py`、`scripts/r97_seam2.py` | ✅ 已完成 |
+
+### 4.15 第 97 轮（P207 / P209 结案 / P210 新登记）
+
+| # | 项 | 内容 | 优先级 |
+|---|---|---|---|
+| **P210 ★★（新）** | **webui 进程内连跑两次观测 `kept from the last bake`** | R97 结案 P207 的遗留：CLI 单进程无法顺序跑两个 graph（`--launch` 重复是并发），复用路径在 CLI 不可达。**判据**：起 `vpipe-web-ui`，用其 API 连跑同一条 H3 短片 pipeline **两次**（gen1 结束后 DiT 以 `keep_loaded` 保持热态），第二次的日志应打 `MetalMiniMaxH3Transformer: AdaLN tables for these 4 steps kept from the last bake`，并对比两次 denoise 耗时差（第二次应省掉 bake 开销）。**前置**：需先摸清 webui 的 HTTP/WS 接口（本轮未测）；零下载，两次 24 帧短片 | ★★ |
 
 ### 执行顺序（v2 定案）
 
@@ -290,8 +297,9 @@ P162a 验收 ✅（2026-12-13 00:45 三条判据全通过，见第 1 节）
   → ✅ P178 内存口径「兑现」验证（R91 结案核心：真实 H3 生成默认 wired pool **18431 MB/22528 MB**；`--wired-pool-mb 16384` → wire budget 16384、residency 27→26、streaming 峰值 15269→14878 MB；`swap_allowance_mb` 默认 4096；dylib `no model manager` reject 串**真实生成不触发**。**R92 K718 结清 ENFORCE：`VPIPE_WIRED_POOL_ENFORCE=1` 是地板(5544 MB) vs pool 的提前硬拒，不是 residency 硬上限——4096+ENFORCE 秒级 VETO、12288+ENFORCE 照跑**。P178 全部结案）
   → ✅ P183 全部结案（R93 首跑 Sol-Attn 三键 + NO_STEEL；R94 余五旋钮 K730：`NO_ATTN_NAX` +32% 慢改像素、`FUSED_ATTN` 改像素不改速度、`ATTN_BQ`/`FVAE_NO_NAX_ATTN`/`NO_ATTN_TILE_AUTOTUNE` 无效应）→ P204 int8_convrot 单文件读侧（需 21 GB，磁盘 19 GiB 须先清）/ P205 latent upscaler 690 MB 单文件直挂
   → ✅ P171 Kandinsky ImageSR 2.0 首跑（R96 结案：本机真跑通、噪声底 0 逐位相同、int8 省 49% 内存、Flash 2B 两路皆堵）
-  → P209（新，零下载，KSR x4 拼接缝 + overlap 三档，约 3 min）
-  → P207（新，零下载，多生成进程内验 `VPIPE_H3_REBAKE`）／ ✅ P206 AdaLN bake 三态（R95 结案）
+  → ✅ P209 KSR x4 拼接缝 + overlap 三档（R97 结案：缝不可检出；overlap 的真实代价是 tile 数爆炸，0.9 = 484 tiles / 24200 步不可用；默认 0.25 最优）
+  → ✅ P207 多生成进程内验 REBAKE（R97 结案：`VPIPE_H3_REBAKE` 是反向开关 ⇒ R95 口径修正；CLI 路径不可达，转 P210）
+  → P210（新，★★，webui 进程内连跑两次观测 `kept from the last bake`，需先摸清 webui 接口）
   → P198 taomate_kv 默认落盘验证（**下一实跑候选**：需先备 TaoMate adapter 2.5 GB；本机现 0 命中。备选 P191③ 需先取 `2d1b8b16` 源码树拿 anyflow2 单测参考值，本机 repo/vpipe @ d72c22f 早于 anyflow，`dylib` anyflow=0 ⇒ 当前不可跑）
   → P44 _lite_r32 绑定只跑 → P161 → P147 AppleDouble 守卫
   → P168（等上游 ≥ `2d1b8b16` 的 release；**R83 起 release 落后 3 个提交，R92 已第 10 个连续静默槽 / 第 14 个 release 静默日**）→ P191 ② / P164 / P165 / P167 / P145 复现
@@ -334,11 +342,11 @@ P162a 验收 ✅（2026-12-13 00:45 三条判据全通过，见第 1 节）
 
 | 项 | 旧 | 新 |
 |---|---|---|
-| automation | 4 个（00:30 / 02:30 / 04:30 / 06:30），**全 PAUSED** | **保持 PAUSED**（prompt / rrule 原样，回滚只需把 `status` 改回 `ACTIVE`） |
-| launchd | `com.vpipe.nightly`，单条 `StartCalendarInterval{Hour:1,Minute:0}` | **数组双槽**：`{1:00}` 深度学习主槽 + **`{3:00}` 补偿槽**（覆盖 01:00 静默僵死的 6 h 空窗） |
+| automation | 4 个（00:30 / 02:30 / 04:30 / 06:30），**全 PAUSED** | **保持 PAUSED**（prompt / rrule 原样，回滚只需把 `status` 改回 `ACTIVE`）——**2026-12-23 复核实测**：01:00 / 03:00 两条曾被误置 ACTIVE，已回置 PAUSED，见文件头 ⑥ |
+| launchd | `com.vpipe.nightly`，单条 `StartCalendarInterval{Hour:1,Minute:0}` | **数组双槽**：`{1:00}` 深度学习主槽 + **`{3:00}` 补偿槽**（覆盖 01:00 静默僵死的 6 h 空窗）——2026-12-23 实测 `launchctl print` 确认两槽在册、guard 无锁 |
 | 执行器 | `scripts/p39_headless_runner.sh --launchd-- check` | 不变；槽位推断加 `03) SLOT="03:00"` |
 | SOP | 标题「每日 4 轮共用」 | **单槽 01:00 + 补偿槽 03:00**；SOP 第 9.3 节记录收敛 |
-| 轮次 | round 79 | 延续为 **80**（R80 = 19:40 手动补跑，已 `release`）；禁止手工改，只能 `nightly_guard.sh release` |
+| 轮次 | round 79 | 延续为 **96**（R96 = 12-22 03:00 补偿槽，已 `release`）；本轮 **R97**（12-23 00:05 人工触发）；禁止手工改，只能 `nightly_guard.sh release` |
 | 收尾两步 | 第 5 步 `nightly_sync.sh` + 第 6 步 `release` | **仍不可省略**（没有 sync 的轮次 = 白跑） |
 
 **为什么补偿槽必要**：R79 日志 `p39-run-0100-20261213-010005.log` 显示 attempt 1 / attempt 2 **均在 240 s 无 trace 时被 watchdog 终止**（第二次仍闭环成功）⇒ 「01:00 可能整天空转」。
@@ -418,3 +426,5 @@ bash vpipe-lab/scripts/p188_flag_probe.sh
 
 | **R89** | 12-19 01:00 | 01:00 主槽 | HEAD `2d1b8b16` **第 7 槽**未动（`since=12-15` 只返 1 条）；release `v0.1.130` **第 11 日**；PR 0；fork 31；star 307（持平）；issue 14（同集合）；sd.cpp `#2639`/`#2638`/`#2637`（12-18 residency/prefetch）；LightX2V `#1842`/`#1825`/`#1834` | **K699–K704（6 条）** | ① 读源码 `model-fetch-stage.cc`/`model-registry.cc` + 单测；② 读 LMDB `data.mdb`（Pika 两 variant 记录）；③ `--launch prepare-pika-h3-flex`（3.14 ms 零下载）；④ `--launch pika-t2v-preview-fast`（registry 名 → 208 modules at scale 1，inert=0）；⑤ ModelScope diff（空） | **跑了（P197 结案）** | **prepare=落地+DB登记、不建目录/软链**；**registry 名可解析（真因是相对 local_path 依赖 cwd）**；修正记忆 gotcha#2 |
 | **R91** | 12-20 01:00 | 01:00 主槽 | HEAD `2d1b8b16` **第 9 槽**未动；release `v0.1.130` **第 13 日**；PR 0；fork 31；star 307（持平）；issue 14（同集合）；sd.cpp 前进至 `da36a8e1`（vulkan/AMD/VAE perf）；LightX2V HEAD 未动、新 open PR `#1845`/`#1844`（LoRA alpha 缩放）/`#1834` | **K710–K714（5 条）** | ① GitHub repos/commits/releases/pulls/issues 实读；② ModelScope (Name,Size) 全量 diff（**空**，31 blobs/75,804,462,395 B）；③ **P178 两臂真实 H3 生成**（h3-t2v-turbo 544×960/120f，各约 5 min，零下载） | **跑了（P178 兑现）** | **`--wired-pool-mb` 真被 model manager 兑现**（默认 18431→16384 MB，residency 27→26，reject 串不触发）；**同字节数 ≠ 同视频（hash 才作判据）** |
+
+| **R97** | 12-23 00:05 | **人工触发**（非夜间槽） | 上游**未复查**（本轮专注调度与两项 P 结案；主仓 HEAD 仍 `2d1b8b16`、release 仍 `v0.1.130` 的静默计数待下轮补） | **K753–K760（8 条）** | ① **调度复核**：发现 01:00 / 03:00 两条 automation 处于 **ACTIVE** ⇒ 与 launchd 双槽构成**双调度源**；核实实际执行者为 launchd（`logs/p39-launchd.out.log` 有 12-22 两槽启动记录）⇒ 判定为误置，**已回置 PAUSED**，恢复「launchd 唯一调度器」（prompt / rrule 原样保留，回滚只改 `status`）；② `nightly_guard.sh test 01:00 / 03:00` **四场景全对**（今天已跑→RUN / 到点→RUN / force→RUN / 并发锁新鲜→SKIP(11)），隔离测试不碰真实 state/lock；③ **P209 四臂**：KSR x4、overlap 0.1/0.25/0.5/0.9，同一 768² 输入 → 3072² | ① **P207 结案（CLI 不可达）**：`VPIPE_H3_REBAKE` 是**反向开关**（复用分支要求 `getenv==nullptr`）⇒ 修正 R95 K740 口径；臂 A 并行（bake×2、kept=0）、臂 B 串行（gen2 带 ref_latent0 ⇒ rows 7340 超内存预算失败）；`--launch` 重复是并发 ⇒ 转 **P210**；② **P209 结案**：跨 1024 边界的亮度阶跃 ≤ 中位数的 1.37×，边界带/邻域梯度比 ≈1.00 ⇒ **缝不可检出**；最大梯度跳变恒在内容处（y=1708 / x≈1146）；**overlap 的代价是 tile 数爆炸**（0.5→25 tiles、0.9→**484 tiles/24200 步** 超时被杀）⇒ 默认 **0.25 最优** | **调度优化 + P207 / P209 双结案 + 新登记 P210**
