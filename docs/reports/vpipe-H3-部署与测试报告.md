@@ -11453,3 +11453,68 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑③（`has ~0 MB` 是 PRELOAD 指纹）**：一旦 `-> PRELOAD`，wire budget 被权重吃满，**压小形状救不回来**（566 行仍要 1.2 GB）。判据：日志出现 `-> PRELOAD` 即应预期 OOM，不必再试更小形状。
 - **结论**：本轮是**「上游三条 H3 主线一次实读 + 本机全零命中 + 一条结构性封锁被证实」**的槽。**真正新增的判据级知识是三条**：① **Spark 的三步法**（reblock/topk/reweight，且「无 local band」是它与 Sol 的结构差）；② **attention map 下 Sol 的 local band 语义漂移**（第 3 个「参数语义随布局」实例）；③ **`bounded` 是本机 H3 一切热态策略的总闸**——`keep_loaded`、`--wired-pool-mb`、AdaLN bake 预算三者都在它的下游。
 
+### 18.99 2026-12-23 03:00 —— 第 99 轮（03:00 补偿槽）：**`autotune` 管耗时不管像素；四臂零下载实测推翻「residency 块数浮动 ⇒ 数值路径变」的因果**（上游第 15 个静默槽 + HF 新件 CrispVAE 结构判据）
+
+#### 18.99.1 检索范围
+
+- **主仓**（全部实读，非引用）：`repos`（`pushed_at 2026-12-22T11:36:49Z`、`updated_at 2026-12-21T02:27Z`、star 310、fork 31、open_issues 14）、`commits?per_page=5`、`releases?per_page=3`、`compare/v0.1.130...main`、`pulls?state=open`（0）、`issues?state=open`（14 条逐条 `updated_at`）。
+- **新 HEAD 全文**（按 `?ref=` 直取，不起 clone）：`docs/MINIMAX-H3.md` @ `62358c9a`（**6,033 行 / 与 `e4c67b68` 版差 453 行**，本轮逐节提取：pin / soundtrack / attention map / control 并置 / several controls / pixel upscale / second pass / Spark / MotionCache / ANE）、`generative-models/accel-keys.h` @ `62358c9a`（13,910 B，与 `e4c67b68` 版 **diff 只有 Spark 六键 18 行**）。
+- **本机**：`Contents/Frameworks/libvpipe.0.dylib`（80,414,400 B）逐串探测 30+ 次（含锚定正则 `^[a-z][a-z0-9._-]*/[0-9]+$` 计 feature 号，以及 `grep -v dsv41` 排撞名）；`Helpers/vpipe --version`；`--list-models` 家族面（`vae_fast` / `StreamRender` / `Sol-H3` / `crisp` 五串）。
+- **卫星仓**：sd.cpp `commits?per_page=8`（12-22 一天 7 条）、LightX2V `commits?per_page=8`、ModelScope `lightx2v/Minimax-h3-Turbo` files API。
+- **HF 镜像**：`hf-mirror.com/api/models?search=minimax-h3&sort=lastModified`（20 条按 lastModified，**12-22 一天 14 条**）+ 两个候选仓 `api/models/<id>` + `tree/main` + README（11,849 B）+ **safetensors 头 Range 读（8 B 长度 + 54,392 B 头）**。
+- **不可达 / 口径**：`huggingface.co` 直连按纪律改走 `hf-mirror.com`（HTTP 200）；YouTube/Reddit 未尝试。**两个新工具**：`/tmp/vfd_full.swift`（AVFoundation 全分辨率抽帧，去掉 r85 版写死的 256×256）、`/tmp/pcmdump.swift`（AVAssetReader 出 16-bit PCM）——**本机无任何 ffmpeg 二进制**，见 18.99.6 坑②。
+
+#### 18.99.2 新增知识（K775–K779，5 条）
+
+| K | 级别 | 结论 |
+|---|---|---|
+| K775 | ★ | 主仓**第 15 个连续静默槽**：`pushed_at` 与 R98 **逐字相同**（`2026-12-22T11:36:49Z`），HEAD 仍 `62358c9a`，release `v0.1.130` **第 20 静默日**，ahead_by **4** / behind_by 0，PR 0 / star 310 / issue 14 全不变。**口径补**：锚定正则够 75，不锚定会数出 132 |
+| K776 | ★★ | **sd.cpp 12-22 一天 7 条，正把「权重驻留/预取」当一等问题修**：`#2649` 只映射 model-file 需要的范围、`#2686` 内存压力下预取与传输重叠、`#2687` read-ahead、`#2680` wav2vec2 Metal；`#2688`/`#2679`（R98 已记）；`addada67` server 端口 8368。**与本机 `DiT residency` 块数浮动是同一类问题的两侧**（ggml 侧 vs Metal 自研内核侧） |
+| K777 | ★ | LightX2V HEAD `40f0ea7c` **与 R98 逐字同**，三条全 refactor 无 H3 模型层；ModelScope **第 12 槽零变化**（31 files / 75,804,462,395 B） |
+| K778 | ★★ | **HF `indhic-ai/MiniMax-H3-CrispVAE`**（12-22T18:50:44Z）：**decoder-only**、**从 NVIDIA 24 层 `Efficient-Large-Model/Sol-H3-VAE` 起步**、+ `clip-wide content anchor` + `detail head`、对着 36 层 H3 VAE 训练；int8 **1,671,838,006 B** / bf16 3,279,869,446 B；RTX 5090 tela INT8 下 5 s 1280×736 解码 **1.66 s**、15 s **4.70 s**，比 tela 分块 INT8 的 36 层快 **2.2–2.4×**。**与本机 `vae_fast` 通路同基座，但件头结构不符**（详见 18.99.3 冲突③） |
+| K779 | ★★★ | **四臂实跑：`autotune` 管的是耗时不是像素，且本轮 `residency` 块数浮动（30 vs 32 of 50）而像素与 PCM 仍逐位相同** ⇒ **推翻 R86 K686 建立的「驻留块数浮动 ⇒ 数值路径变」因果**（至少在本形状/本量化上既不充分也不必要）。见 18.99.4 |
+
+#### 18.99.3 印证与冲突
+
+- **印证①**：本轮 `autotune:false` **确实生效**（`[h3-dit] first forward … gemm autotune` 从 **5018/5009 ms 掉到 0/0**），与 **第 3 轮 P15 / K49 家族的结论方向一致**（那个开关是真开关，不是空键）；**新增的是「生效在耗时、不在像素」这条边界**。
+- **印证②**：R86 那轮的噪声底（mean 1.6–2.0 / p99 7–9 / max 70–100）**在本轮不复现**（本轮 0），与 **R93 K728 / R94 K731 的「噪声底要每轮现场量」** 同一结论 —— 本轮是该纪律的**第三次独立复现**，且这次把「块数」这个解释也排除了。
+- **冲突①（修正 K686）**：R86 把噪声底直接归因于 `DiT residency ended at 31 vs 32 of 50 blocks (12105 vs 12495 MB)`。**本轮 A 臂两跑同样是 30 vs 32（12146 vs 12956 MB）而 6 帧全 `max=0`、PCM 100% 同** ⇒ **块数不是像素分叉源**。可能的真因（未验）：R86 那轮空闲内存压力更大导致**连 kernel 候选也换**（本轮 A 臂 `gemm autotune 5018` 与 `5009` 只差 9 ms，说明候选一致）；或 R86 用了更大的形状。**判据固化：判噪声底必须现场跑两遍量，且不得用「块数」作解释。**
+- **冲突②（修正 K692/K728 的判据强度）**：「同像素 ≠ 同文件」成立（本轮四臂 sha 全不同、mp4 全 441,239 B），但**反向也要记**：本轮**同像素下 PCM 也可能差 1 LSB**（B1 vs B2 2/104000 样本）⇒ **`cmp` 的 DIFFERS 不等于「音频变了」**，须用逐样本统计。
+- **冲突③（口径，P212 的由来）**：CrispVAE **与本机 fast decoder 同基座**（都是 NVIDIA Sol-H3-VAE 24 层，本机串明写 `from NVIDIA's StreamRender-H3` + `24-layer ViT over windows of 5 latent frames`），但**件头不是本机 loader 的形状**：CrispVAE 顶层 `blocks.`/`detail.`/`anchor.`/`tap_gate.`/`tap_up.`/`norm_out.`，**无 `decoder.conv_pre`/`x_embedder`/`proj_out`**；scale 是 **per-output-channel F32 `[N,1]`**，本机只认 `token`（per-token 旋转）/`token_plain`（Draw Things i8x）。**本机 `anchor` 43 命中全是 keyframe 语义、`tap_gate`/`detail.h_blocks` 0 命中** ⇒ 即便改名塞进 `vae_fast/`，**最多只读到 `blocks.*` 子集，`anchor`/`detail`/`tap_*` 三组（= 全部增益）会被静默丢弃** —— 登记 P212，**不得据此宣称「本机多了一条 VAE」**。
+
+#### 18.99.4 本轮实验（K779，四臂）
+
+- **目的**：`accel-keys.h` 注释断言「two identical MiniMax-H3 runs measured **21 dB apart**」（因 kernel tuner 实测竞速），而本机多轮记的噪声底是 **max 70–100 / mean 1.6–2.0** —— 两者差一个量级。本轮用 `autotune` 开关直接对号。
+- **设计**：`local/MiniMax-H3-FL2VA-8bit`、960×544、**24 帧**、**4 步**、seed 6、`i8_gemm:true`、`lora` = `larryvrh/MiniMax-H3-Turbo-Lora-v4-600-ema` @1.0。**A 臂 ×2 = 默认（`autotune` on）**；**B 臂 ×2 = `generate-video` + `vae-decode` + `audio-vae-decode` 三处 `autotune: false`**。严格串行，零下载。
+
+| 臂 | `autotune` | rc | 墙钟 | `gemm autotune` | 首帧前总耗 | residency | mp4 字节 | sha256(16) |
+|---|---|---|---|---|---|---|---|---|
+| A-on1 | 默认 on | 0 | **87 s** | **5018 ms** | 5192 ms | **30/50**（12146 MB） | 441,239 | `1bb0acb5851380cd` |
+| A-on2 | 默认 on | 0 | **88 s** | **5009 ms** | 5191 ms | **32/50**（12956 MB） | 441,239 | `2a9807ecb2a4e8a3` |
+| B-off1 | **三处 false** | 0 | **82 s** | **0** | 173 ms | **32/50**（12956 MB） | 441,239 | `d987ae70e0dc8830` |
+| B-off2 | **三处 false** | 0 | **83 s** | **0** | 167 ms | **33/50**（13361 MB） | 441,239 | `a3b8be59a9526768` |
+
+- **像素**（960×544 原生、6 帧均匀采样，`/tmp/imgdiff`）：
+
+| 对照 | f0–f5 |
+|---|---|
+| **A-on1 vs A-on2**（同臂，**residency 30 vs 32**） | 全部 `meanAbs=0.000 p99=0 max=0 changedPct=0.00` |
+| **B-off1 vs B-off2**（同臂，residency 32 vs 33） | 全部 `max=0` |
+| **A-on1 vs B-off1**（跨臂，**竞速开 vs 关**） | 全部 `max=0` |
+
+- **音频**（208,000 B / 104,000 样本，16-bit PCM）：**A1 vs A2 = 104,000/104,000 逐样本相同（maxdiff 0）**；**A1 vs B1 = 104,000/104,000 相同（maxdiff 0）**；**B1 vs B2 = 103,998/104,000 相同（`maxdiff 1`，2 个 1-LSB 样本）**。
+- **判决**：**① `autotune:false` 真生效，但只买耗时**（首帧前 **5192 → 173 ms**，墙钟 **−5.7%**；整条 4 步短片里竞速是首帧前的固定开销，摊薄后只剩 5%）。**② 像素与音频在「竞速开/关」与「residency 30/32/33」下都不变** ⇒ accel-keys.h 的 21 dB 断言**在本机 960×544×24/4 步上不成立**（它是上游在其测试形状上的自述，未给形状）；**③ R86 K686 的因果链被推翻**（见 18.99.3 冲突①）。**④ 剩下的缺口是「R86 那轮为什么有噪声」** —— 本轮**没有复现**，无法归因，只能记「未复现」并保持「每轮现场量」的纪律。
+
+#### 18.99.5 技能包脚本修改
+
+- **本轮未改 `~/.workbuddy/skills/vpipe-*/references/*.md`**（欠账，与 R98 的欠账合并）：K779 要改的落点是 **`sampler-spec.md` / `texture-boiling.md` 里「`autotune:false` → bit-for-bit」的那三行** —— 它们现在写的是「关掉就逐位可复现」，本轮证明**本机在竞速开着时也可能逐位相同**，正确表述应为「**`autotune:false` 消除的是首帧前的竞速开销（−5.7% 墙钟），不是像素分叉的唯一来源；噪声底必须每轮两跑现场量**」。**同时 `references/relayvsr-flashvsr.md:106` 的「accurate 档 kernel tuner 是否测量。关掉 → 一次运行精确复现」也需同样收敛措辞。** 因时间预算（已用 17/90 min，但 sync 优先）本轮只登记不改，**下轮首件事**。
+- **建议固化两个工具**（本轮放 `/tmp`，有被系统清风险）：`scripts/vfd_full.swift`（AVFoundation 全分辨率抽帧，**r85 版写死 256×256 不可用于逐位判据**）、`scripts/pcmdump.swift`（AVAssetReader → 16-bit PCM，绕开「本机无 ffmpeg」）。**这两个是本机所有「逐位/音频」判据的通路，缺了就只能靠 sha/字节，而 sha 已被证明必然不同。**
+- 新增：`scripts/r99_autotune_ab.sh`、`pipelines/r99-{A-on1,A-on2,B-off1,B-off2}.vpipeline`、`logs/r99/{*.log,*.done,frames/,frames-full/,pcm/,run-all.txt}`。
+
+#### 18.99.6 踩坑与结论
+
+- **坑①（`imgdiff` 的 `load fail` 是参数传递问题，不是图坏）**：`set -- $pair` + `$1-$i.png` 的写法稳定 `load fail`，改显式两参后**同一批文件**正常出 `meanAbs`。**判据：`load fail` 先打两个路径 + `ls` 验，别当图像损坏。**
+- **坑②（本机根本没有 ffmpeg）**：`which -a ffmpeg ffprobe avconv` 全空，`ffmpeg-lgpl/` 只有 `include/lib/share/src`**没有 bin**。⇒ 抽帧/取 PCM 一律 AVFoundation。**这条会反复咬人**（R88 的音频实验用过 PCM，当时必有别的通路；本轮重建了两个 swift 工具）。
+- **坑③（`cmp` 的 DIFFERS ≠ 内容变了）**：B1 vs B2 的 PCM `cmp` 报 DIFFERS，逐样本却是 103,998/104,000 同、maxdiff 1。**音频判据必须用逐样本统计（identical/n、maxdiff），不能用 `cmp`/sha。**
+- **坑④（不锚定的 feature 正则会虚高 76%）**：`grep -oE "[a-z][a-z0-9._-]*/[0-9]+"` 数出 **132**，锚定 `^…$` 才是 **75**。**这是 R83 K673 坑③ 的同一件事，本轮再次踩中同一根线 —— 说明该口径必须写进脚本而不是靠记忆。**
+- **结论**：本轮是**「上游静默 + 一条长期归因被推翻 + 一个 HF 新件的结构判据」**的槽。**真正新增的判据级知识三条**：① **`autotune` 买耗时、不买像素**（首帧前 5 s → 0，墙钟 −5.7%，像素 `max=0`）；② **`residency` 块数浮动不是像素分叉源**（30 vs 32 而全同）⇒ **K686 的因果要降级为「未复现」**；③ **CrispVAE 与本机 fast decoder 同基座但件头不同族**（`blocks.*` vs `decoder.*`，无 anchor/detail/tap 头）⇒ **「同基座」不等于「可挂」，判据必须落到张量名与前缀上**。**下一步**：P168 继续守（release 第 20 静默日）；P211（等 build 131）与 P212 并列；**并把两个 swift 判据工具固化进 `scripts/`**（否则下轮音频/逐位判据又要重建）。
