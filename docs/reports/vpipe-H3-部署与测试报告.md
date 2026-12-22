@@ -11388,3 +11388,68 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - overlap 仅改 3–9% 像素（混合带），其余逐像素相同 ⇒ 默认 **0.25 最优**。
 
 **下一步**：**P210（webui 进程内连跑两次观测 `kept from the last bake`）** → P198（TaoMate adapter 2.5 GB，下一实跑候选）→ P204（int8_convrot 21 GB）→ P208（等 build 131）→ P168 继续守 release。
+
+### 18.98 2026-12-23 01:00 —— 第 98 轮：Spark-Attn / video token attention map / refine 走 adapter 网格（上游 `62358c9a`）+ P210 结案「本机热态交接结构上不存在」
+
+#### 18.98.1 检索范围
+
+- **主仓**：`repos`（`pushed_at 2026-12-22T11:36:49Z`、star 310、fork 31）、`commits?per_page=3`、`releases?per_page=2`、`issues?state=open`（14 条，集合与 `updated_at 2026-11-16T09:12:21Z` 与 R83–R96 逐条一致）、`pulls?state=open`（0）、`compare/v0.1.130...62358c9a`（**ahead_by 4**）。
+- **新 HEAD 全文**：`commits/62358c9a`（200 文件清单）+ `contents?ref=62358c9a` 直取 `docs/MINIMAX-H3.md`（328,469 B）、`generative-models/shared/spark-attention.h`（8,274 B）、`metal-spark-attention.h`、`spark_attn.metal`（920 行）、`stages/minimax-h3-model-config-stage.cc`（864 行）、`stages/generate-video-stage.cc`（9,839 行）、`tests/unit-tests/spark-attention-h3.cc`。
+- **本机**：`Contents/Frameworks/libvpipe.0.dylib`（80,414,400 B）逐串探测（含 `^[a-z][a-z0-9._-]*/[0-9]+$` 特征号计数）。
+- **卫星仓**：sd.cpp commits×6 + PR `#2683`/`#2662`/`#2684`、LightX2V commits×3 + open PR 列表、ComfyUI commits×6 + PR `#18626` + issue `#17988` 状态。
+- **生态**：hf-mirror `api/models?search=minimax-h3`（25 条按 lastModified）、六个候选仓文件树、`sayakpaul/MiniMax-H3-Residual-Forecast` README、`Xylolabs/…Tenstorrent-Tensix` README + BENCHMARKS、`AXERA-TECH/…AX8860-1222` README；ModelScope `lightx2v/Minimax-h3-Turbo` 文件树。
+- **不可达**：`huggingface.co` 直连**两次 000 超时** ⇒ 全部走 `hf-mirror.com`（HTTP 200）。YouTube/Reddit 按纪律跳过。
+
+#### 18.98.2 新增知识（K761–K774，14 条）
+
+| K | 级别 | 结论 |
+|---|---|---|
+| K761 | ★★ | 主仓第 14 槽推进：`2d1b8b16` → **`62358c9a`**（committer 2026-12-22T09:55:20Z），200 文件 / +70,492 −442，落后 release **4** 提交；release `v0.1.130` 第 **19** 静默日。**口径修正**：`2d1b8b16` author 12-15T11:47Z vs committer 12-16T08:24Z（差 20 h），今后 HEAD 记 **committer** |
+| K762 | ★★★ | **Spark-Attn = 改「块的定义」的三步法**：Reblock（Q 在 K 二阶矩下比、K 在 Q 二阶矩下比，余弦 + 递归二分到块容量，V 跟随 K，输出回原序）+ Route（每 query block 精确算 10% 的 key block，**无 local band**）+ Reweight（其余块以单 term `AK/AV/LM` 进 softmax，**在 q=a 处精确**，`LM` = 该块有效 key 数的熵）。**与 release 有意偏离**：每层各拟合 32 landmark（release 一次分 ≤16 子节点）、M2 采样取块中点（release 走 Hilbert 曲线）⇒ 非逐位复现 |
+| K763 | ★★ | **Spark vs Sol**：合成数据 32k 行 4.6×/6.1×；**stack 内真片段 Spark 248 s vs Sol 163 s（Spark 慢）但 PSNR 21.3 vs 13.9 dB（Spark 准）**；Spark **占 ~1.1 GB**（Sol 零内存）；`spark_min_tokens=8192` 是**隐性 total-dense 开关**；`spark_dense_steps=-1` = ⌈steps/5⌉；与 `sol_attn` 同真 = **构建期 fail_config 硬拒** |
+| K764 | ★★★ | **Sol 的 local band 在 map 下量的是 gathered keys** ⇒ 远参考组被 gather 到某 run 旁边会「读成近」而落入恒精确带 ⇒ **参数语义随 key 集合漂移**（第 3 个此类实例，前两个是 K659 与 K661） |
+| K765 | ★★★ | **video token attention map 五键 + 三判据**：`video_attention_{chunks,guide,map,chunk_frames,pins}` 在 `minimax-h3-model-config`、单位 latent 帧；**双向共享是硬要求**（单向必切镜头）；**pin `all` 26.6 dB（每段都持构图）vs pin `chunk` 27.7 dB（第一段开自己的镜头）**；与 VDN hybrid / TaoMate streaming 互斥 |
+| K766 | ★★ | **能力协商是静默降级**：旧 host 忽略 map 键跑 dense；TP peer 老则它那批 head 跑 dense、**保持同步、不报错**（上游原文 "the clip comes out wrong without a sign"），而「两路部分和舍入 3.6e-3–6.3e-3」正好掩盖「一半 head 跑 dense」⇒ **第 9 类静默失效位** |
+| K767 | ★★ | **refine 走 adapter 自己网格**（`minimax-h3-second-pass-grid/1`）：Flash 8 步→3 步 from 0.8349 / Pika 6→3 from 0.8 / AnyFlow 4→2 from 0.9；`refine_start_sigma` **不读**（warn）；代码侧 `RefineContract{kRefused,kGrid,kReplaced}`，二次 pass RNG 流换 `0x72656e32`（避免把 draft 噪声按行重铺）⇒ **修正 R85 K668 的推断** |
+| K768 | ★★ | **本机 build 130 全零命中**：Spark 六键 0（`spark_attn` 7 命中全在 `dsv41_spark_attn` 撞名）、`video_attention_*` 5 键 0、四个新 feature 号 0、mesh/gaussians/depth-anything/person-reid/personvit/sapiens2/normal-estimate 全 0；**feature 号仍 75**（与 build 130 基线逐一对应 ⇒ 未换二进制） |
+| K769 | ★★★ | **P210 五臂：`keep_loaded` 在本机两条路都不可达**（见 18.98.4） |
+| K770 | ★★ | sd.cpp `#2688` **BF16 SwiGLU + indexed modulation 扩到 Vulkan**（运行时 `ggml_init` 探针 + 6 张紧表移出投影链）、`#2679` **预检失败重试可恢复分配**（storage block 经 backend 回收再复用 prefetch buffer；AMD Vulkan 双大上传 margin）；open PR `#2683` **H3-Image 后端默认 2048²**（检查点工作区间 4–20 MP、最小面积 4,194,304 px）**而本机默认 0 = 按请求尺寸**；`#2662` 写 ComfyUI 格式 INT8 ConvRot（与本机 P204 读侧成对） |
+| K771 | ★★ | **HF `Residual-Forecast` + ComfyUI `ForecastCache` 同族**：残差**外推**（用最近两次真实 forward）且**音视频分流拟合**；1.61×（B200）。**本机 MotionCache 是上一代**（单一残差、不分流、不外推），且文档串自述「Turbo few-step 线 warm-up 后几乎无可跳」 |
+| K772 | ★★ | AX8860-1222：**两阶段尾帧亮度阶跃 −7.69 → −0.09**（配合 **`T_ltx = 17/32/47`**）⇒ 17 帧周期的**第 4 个独立来源**；Stage 1 全切 Sol-Attn（T2VA/FL2VA `kv_chunks=60`、Ref2VA `84`），CMM 峰值 26.44 GiB |
+| K773 | ★ | LightX2V 3 条全 refactor、无 H3 模型层；ComfyUI `#17988 spark-attn` **已 closed（12-09）**；ModelScope 31 files / 75,804,462,395 B 零变化 |
+| K774 | ★★ | **第 11 个量化形态「块浮点」**：Tensix `bfloat8_b`（208 矩阵，PSNR 21.687 dB / SSIM 0.865）/ `bfloat4_b`（50 个 `mlp.fc2`，18.881 dB / 0.809）；**自述未在 Blackhole 硅上跑过**；本机四串全 0 |
+
+#### 18.98.3 印证与冲突
+
+- **印证**：① Spark 的「无 local band」与本机 R93/R94 实测的 **Sol local band / tau 单调**是一条线上的两个设计（K724–K730）；② `spark_min_tokens=8192` 与本机 `h3-attn-tile/1` 的**island 阈值**同族——**「形状小于某值就走另一条路」的隐性开关**在本机与上游各有一处；③ AX8860 的 `T_ltx = 17/32/47` 与 **K533 / K545 / ComfyUI `17n+5`** 四源一致；④ 本机 feature 号 **75** 与 R83–R96 基线一致 ⇒ 证明 dylib 未被替换（这是「本机零命中」结论成立的前提，K673 口径）。
+- **冲突①（口径）**：sd.cpp `#2683` 让**后端默认 2048×2048**（并据上游「最小生成面积 4,194,304 px」），而**本机 dylib 的同一键默认 0 = 4,194,304，但串上明写「1024 generates at the requested size」** ⇒ **本机不强制升采样、sd.cpp 强制**。两套默认不能互相引用，报告里凡提到「H3-Image 的最小面积」必须注明**是哪个产品侧的默认**。
+- **冲突②（修正 R97）**：R97 判「P207 在 CLI 不可达**是因为调度（并行/串行）**」，本轮实测其串行臂日志同样有两条 `keep_loaded is not taken`（`r97-rebake-serial.log:138,189`）⇒ **真因至少一半是本机内存形态**（33 GB DiT / 24 GB RAM ⇒ `bounded` 恒真）。R97 的结论不改（仍然不可达），但**根因归属要补**。
+- **冲突③（修正 R85）**：R85 K668 由「契约决定 partition/网格」推「refine 只能自定 sigmas」，`62358c9a` 把这条路**打开成三态**（kGrid/kReplaced/kRefused）⇒ **「契约与 refine 互斥」在新版不再成立**，本机 build 130 仍是旧行为（`denoise: a refine names its own sigmas …` 串命中 1）。
+
+#### 18.98.4 本轮实验（P210，五臂）
+
+- **目的**：R97 把「进程内 DiT 热态交接」转成 P210（webui 连跑两次）。本轮先做**同 graph 两 gen**（等价于 webui 的两次 launch，但省掉摸接口的成本），四臂逐层送料：
+
+| 臂 | 配置 | rc | 墙钟 | 关键日志 | 产物 |
+|---|---|---|---|---|---|
+| A | 单 gen，`keep_loaded=600`，960×544×24/4 步/seed 6 | 0 | **87 s** | `keep_loaded is not taken -- the DiT's blocks stream on this box for want of room`；`footprint 21 GB + 8 GB headroom -> STREAM blocks`；residency 止于 **31/50** | 441,239 B |
+| B | **同图两个 gen**（都 `keep_loaded=600`，seed 6/7） | 0 | **167 s** | **5 clock domains**，两臂同落 domain 0 ⇒ **并行**（denoise PROGRESS 逐对交错 0.2–0.9 s）；**bake×2**；`kept`=0；residency **16/50** 与 **8/50** | 441,239 + 440,634 B |
+| C | A + **`VPIPE_H3_STREAM=0`** | 0 | 30 s | 计划 `-> PRELOAD`；**"not taken" 行消失（采纳）**；`not enough memory for a 6320-row forward`（~1993 MB scratch） | 无 |
+| D | C + 9 帧（3714 行） | 0 | 32 s | 仍 OOM：需 ~1613 MB，`GPU working set needs ~1694 MB, has ~0 MB` | 无 |
+| E | C + 5 帧 384×640（566 行） | 0 | 22 s | 仍 OOM：需 ~1153 MB，`needs ~1213 MB, has ~0 MB` | 无 |
+
+- **源码判据**（`stages/generate-video-stage.cc:4700,4902-4908`）：`bounded = plan.stream && stream_blocks`；`_h3_may_keep = _keep_loaded > 0 && !bounded && !vdn && !ctl && !taomate && !_h3i`。**本机 `footprint 21 GB + 8 GB headroom` 恒判 STREAM ⇒ `bounded` 恒真 ⇒ `keep_loaded` 恒被拒**；而 `VPIPE_H3_STREAM=0` 把计划推到 **PRELOAD**（50 块全驻留），**wire budget 被权重吃满、scratch 只剩 0 MB**。
+- **判决**：**P210 结案 —— 本机结构性不可跑**。这不是接口问题（`/api/pipelines/{id}/launch` 已实读到），而是 **33 GB DiT 与 24 GB 内存之间没有「既驻留又留 scratch」的中间态**。**残余可能性**（未验，登记为 P211 之后的备选）：`--wired-pool-mb` 抬到上限 + 更小分辨率**或许**能挤出一块 scratch，但 D/E 两臂已把 566 行压到 1.1 GB scratch 仍 OOM，**边际空间 < 1 GB**，实际不可用。
+
+#### 18.98.5 技能包脚本修改
+
+- **本轮未改 `~/.workbuddy/skills/vpipe-*/references/*.md`**（欠账）：K762/K765 的 Spark 键表与 map 五键属于**上游已有、本机未落地**的能力面，**等 build 131 装机后再写入**（那时才有「本机是否同构」的判据）；K769 的 `bounded`/`keep_loaded` 判据是本轮**唯一可立即固化**的内容，因时间预算已到 sync 红线，与 P211 一并下轮补。**明确登记为欠账，不是「无需修改」**。
+- 新增脚本 5 个：`scripts/r98_p210.sh`、`r98_p210_stream.sh`、`r98_p210_stream_d.sh`、`r98_p210_stream_e.sh`；新增 pipeline 4 份：`r98-{A-one,B-two,D-short,E-tiny}.vpipeline`（均在 workspace，已随 sync 归档）。
+
+#### 18.98.6 踩坑与结论
+
+- **坑①（半程产物）**：B 臂首跑被上层 600 s 截止打断，**日志 241 行但 `.done` 未写**。脚本幂等只认 `.done`，**手工补 `.done` 会永久跳过这一臂** ⇒ 正确做法是**删 `.done` 重跑**。
+- **坑②（配置被接受 ≠ 路径可跑）**：`VPIPE_H3_STREAM=0` 后 `keep_loaded is not taken` 消失，但失败点**挪到 forward 的 scratch 预算**。与 K691（`states a sampling contract` 打了但契约不 LIVE）同族 ⇒ **判「某键生效」必须看两个位：接受位 + 运行位**。
+- **坑③（`has ~0 MB` 是 PRELOAD 指纹）**：一旦 `-> PRELOAD`，wire budget 被权重吃满，**压小形状救不回来**（566 行仍要 1.2 GB）。判据：日志出现 `-> PRELOAD` 即应预期 OOM，不必再试更小形状。
+- **结论**：本轮是**「上游三条 H3 主线一次实读 + 本机全零命中 + 一条结构性封锁被证实」**的槽。**真正新增的判据级知识是三条**：① **Spark 的三步法**（reblock/topk/reweight，且「无 local band」是它与 Sol 的结构差）；② **attention map 下 Sol 的 local band 语义漂移**（第 3 个「参数语义随布局」实例）；③ **`bounded` 是本机 H3 一切热态策略的总闸**——`keep_loaded`、`--wired-pool-mb`、AdaLN bake 预算三者都在它的下游。
+
