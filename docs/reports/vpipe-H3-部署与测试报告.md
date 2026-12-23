@@ -11559,3 +11559,44 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑②（gated repo 的 tree/README 仍可读）**：Kenzan 系 gated（MITNC-1.0），但 `api/models/…/tree/main` 与 `resolve/main/README.md` 未登录仍返回 ⇒ **README/tree 可读 ≠ 权重可下**。
 - **坑③（`pushed_at` 判活口径再次生效）**：`updated_at` 从 `2026-12-21T02:27Z` 跳到 `2026-12-23T16:26:40Z`，但 `pushed_at` 逐字未动、star 310→313 ⇒ 只看 `updated_at` 会误判「上游有动作」。
 - **结论**：本轮是**「上游静默 + 卫星仓 H3/量化继续 H3 化 + HF 社区 VAE/上采样二创潮」**的槽。**判据级知识两条**：① **sd.cpp `#2683` 把 H3-Image 默认改到 2048² 并加 `--segmented-compute`（已并入主线）——这与本机 build 130「按请求尺寸」是两套口径，等 build 131 对账（P214）**；② **社区已把「去网格 VAE / 时间潜空间上采样」做成独立件（K783/P213），但都非 vpipe 接口格式，需读件头才能判可挂性**。**下一步**：P168 继续守（release 第 21 静默日）；P211（等 build 131）、P212（CrispVAE）、P213（社区 VAE/degrid）、P214（sd.cpp 口径）并列；**若下轮磁盘先清到 ≥15 GiB，优先跑 P212 的零生成 decode 判据（件头已读、只差挂载验证）**。
+
+### 18.101 2026-12-24 03:00 —— 第 101 轮（03:00 补偿槽）：**上游第 17 个静默槽（star 313 持平）；sd.cpp 12-23 下半日 3 条（`#2703` 超大 conv 不走 CPU fallback / `#2701` Vulkan Sage2 / `#2684` qwen-image graph cuts）；HF 社区把 H3 推到端侧 NPU 4-bit（Geode 27.1 GB / Snapdragon 8 Elite）与小文本编码器桥（Qwen3.5-2B 2.12 GB）；本机 build 130 全零命中，无实验**
+
+#### 18.101.1 检索范围
+
+- **GitHub `tgo-app-dev/vpipe`**（`gh api` 认证，配额 5000/5000 满格）：`repos`（`pushed_at 2026-12-22T11:36:49Z` / star 313 / fork 31 / open_issues 14）、`commits?per_page=5`（首条 `62358c9a`）、`releases?per_page=3`（最新 `v0.1.130`）、`compare/v0.1.130...62358c9a`（ahead 4 / behind 0）、`pulls?state=open`（0）、`issues?state=open`（14，集合 + `updated_at 2026-11-16T09:12:21Z` 与 R83–R100 一致）。
+- **卫星仓**：sd.cpp `leejet/stable-diffusion.cpp`（commits 10 + 2 条 commit-detail `43c763e8`/`39725548`）；LightX2V `ModelTC/LightX2V`（commits 10 + `pulls/1872` 单查）。
+- **ModelScope**：`lightx2v/Minimax-h3-Turbo` `repo/files?Revision=master`（31 files / 75,804,462,395 B）。
+- **HF 镜像**：`api/models?search=minimax-h3&sort=lastModified&direction=-1&limit=30`（前 30）+ 4 个候选 README（`Maximilian228/Geode-MiniMax-H3`、`dimascr1978/MOSS-…-8GB-ComfyUI-Bridge`、`tarruda/minimax-h3-gguf`、`Hearmeman/minimax-h3-loras`）。
+- **本机**：`Helpers/vpipe --version`、`Info.plist`、`strings -a libvpipe.0.dylib`（80,414,400 B）+ 锚定 feature 正则计数 + 新术语逐串（`segmented-compute`/`Geode`/`LightX8`/`Sage2`/`p150`/`klein`/`TAESD`/`Qwen3.5`/`MOSS`）。
+- **不可达**：YouTube/Reddit（历史 000，本轮未试）；HF 官方域名历史 000，全程走 `hf-mirror.com`。
+
+#### 18.101.2 新增知识（K785–K789，5 条）
+
+① **K785（★，上游）**：主仓**第 17 个连续静默槽**——`pushed_at` 与 R98–R100 逐字同 `2026-12-22T11:36:49Z`，HEAD 仍 `62358c9a`，release 仍 `v0.1.130`（**第 22 个 release 静默日**），ahead 4 / behind 0，open PR 0，issue 14（同集合），star **313（持平 R100）**。
+② **K786（★★，sd.cpp）**：12-23 下半日再 **3 条**（相对 R100 K781 的增量）——`#2703`→`43c763e8` 超大 2D/3D conv 不走 CPU fallback（`ggml_extend.cpp`+`backend.md`）；`#2701`→`39725548` Vulkan fuse split QKV packing + Sage2 WMMA（8 文件）；`#2684`→`d47b15fd` qwen-image-2.1 graph cuts（非 H3）；`#2695` docs（非 H3）。R100 已记的 `#2698/#2692/#2683/#2699/#2682/#2661` 无变化。**均 ggml/CUDA/Vulkan 面，本机 Metal 无对应**。
+③ **K787（★，LightX2V）**：HEAD `986a70b0`（12-23T09:54Z）与 R100 逐字同、无新合并；open PR `#1872`（H3 FP8 attention RDNA4）仍 open；ROCm/Sol-Attn `#1583/#1598/#1599` 长期未动（updated 2026-11-11）。
+④ **K788（★，ModelScope）**：`lightx2v/Minimax-h3-Turbo` **第 14 槽零变化**（31 files / 75,804,462,395 B，`.gitattributes` sha `247a3cfc…` 不变）。
+⑤ **K789（★★，HF 社区，待复现）**：`Maximilian228/Geode-MiniMax-H3`（**手机端 NPU 4-bit**：DiT 50 块 4-bit + pi-H3 1.5 4 步 DWD adapter + Qwen3-VL-32B 前 50 层 4-bit，27.1 GB / Snapdragon 8 Elite，Geode 私有格式）；`dimascr1978/MOSS-MiniMaxH3-Qwen3.5-2B-8GB-ComfyUI-Bridge`（2.12 GB Qwen3.5-2B 文本编码器双模驱动，8 GB VRAM）；`tarruda/minimax-h3-gguf`（llamp.cpp GGUF）；`ibyteohdear/MiniMax-H3-Pruned-LightX8-hybrid-Fused`。
+
+#### 18.101.3 印证与冲突
+
+- **印证**：K789 的 Geode「pi-H3 1.5 4 步 DWD + 4-bit 50 块」是 R98 K772 AX8860 之后「pi-H3 1.5 端侧化」的**第 2 个外部实证**；K786 `#2703` 与 P204 ConvRot int8 执行层同侧（内存/性能层）。
+- **冲突/坑**：**`MOSS` 撞名**——本机 dylib `MOSS` 93 命中**全是 vpipe 自有 `tensor-parallel-moss-image/1` + `MossImageModelConfigStage(...)`**，与 HF 的「MOSS 2B 文本编码器桥」**无关**，不能因字符串命中就认成同一能力（K301 撞名族续）；**HF `lastModified` 会漂移**——同一 repo（anyMODE）R100 记 12-23T16:59Z、本轮显示 12-22T21:05Z ⇒ 判「新出现」以「上一轮未记录的 repo id」为准，不以时间戳先后。
+- **待复现**：K789 全部四件（社区二手源，不可并入已验证能力）。
+
+#### 18.101.4 本轮实验
+
+**无实验。** ① **磁盘 `df -h .` = 14 GiB < 15 GiB 阈值**（P212 的 1.56 GiB VAE 件、P213 的 5.21 GB degrid 件都需先清盘）；② 无本机可跑的 ★★★/★★：P168 等 release、P211 等 build 131、P212 需件+磁盘、P213/P214 本机 0 命中。**本轮仅知识同步，未挤占 sync/release。**
+
+#### 18.101.5 技能包脚本修改
+
+- **本轮无脚本改动、无新文件**（纯知识同步槽，未跑实验）。
+- **判据固化建议（未执行）**：`strings -a libvpipe.0.dylib | grep -oE '^[a-z][a-z0-9._-]*/[0-9]+$' | sort -u | wc -l` = 75 仍是跨轮基线；「新术语命中先读上下文判撞名」应固化为本机复核步骤（本轮 `MOSS` 93 命中即撞名）。
+
+#### 18.101.6 踩坑与结论
+
+- **坑①（撞名）**：`MOSS` 93 命中全是 `moss-image`，与 HF MOSS bridge 无关 ⇒ 新术语命中先读上下文。
+- **坑②（HF lastModified 漂移）**：同一 repo 时间戳可回退/漂移，判「新出现」以未记录 repo id 为准。
+- **坑③（`gh api` 配额）**：本轮 `rate_limit` 5000/5000 满格，全程 `gh api`，零匿名配额消耗。
+- **结论**：本轮是**「上游第 17 静默槽 + sd.cpp 下半日续修 + HF 社区端侧/小文本编码器二创」**的槽。**判据级知识一条**：`MOSS` 是 vpipe 自有 `moss-image` 撞名（K789 坑①）；**生态趋势**：社区把 H3 推到端侧 NPU 4-bit（Geode，27.1 GB / Snapdragon 8 Elite）与小文本编码器（Qwen3.5-2B 2.12 GB 双模），均非 vpipe 通路。**下一步**：P168 继续守（release 第 22 静默日）；P211（等 build 131）、P212/P213（社区 VAE/degrid，需清盘）、P214（sd.cpp 口径）并列；**下轮若先清盘到 ≥15 GiB，优先跑 P212 的零生成挂载判据**。
