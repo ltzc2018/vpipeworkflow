@@ -516,3 +516,12 @@ lora_scale    1.0
 - **Lite 是逐层 QR-product 截断 SVD**：谱能量 98.41%（4 步）/ 97.80%（8 步），README 自述「weight-space statistics, not perceptual quality scores」⇒ 与 K175 同口径。
 
 **待复现**：GitHub 首页 `README` 的「video flow shift 12 / audio flow shift 3 / Euler」只来自 README，未在本机跑片。
+
+## 2026-12-24（R100 深度学习槽）· 生态增量（K780–K784）
+
+- **vpipe 主仓（K780，2026-12-24 实读）**：第 **16** 个连续静默槽——`pushed_at` 仍 `2026-12-22T11:36:49Z`，HEAD `62358c9a`，release `v0.1.130`（第 **21** 个 release 静默日），ahead 4 / behind 0，open PR 0，issue 14（同集合），**star 313（+3，仅 star 抖动）**。判活一律用 `pushed_at + commits[0].sha`，不用 `updated_at`。
+- **sd.cpp（K781，12-23 一天 8 条）**：`#2698` Vulkan SageAttention + INT8 attention；`#2692` Vulkan attention/BF16/INT8 GEMM（含 `modulate_convrot.comp` + `residency_reclaim.cpp`）；**`#2683`→`4d6d662a` H3-Image 后端默认 2048×2048 + `--segmented-compute`（原 open PR 已并入主线）**；`#2699` fused CUDA ConvRot LayerNorm 负方差 clamp（单文件 `convrot_kernel.h`，与本机 P204 ConvRot int8 读侧同族但全在 CUDA 面）；`#2682` 小 Klein3 + 裸 TAESD；`#2661` SeedVR2 单帧 VAE 走 2D conv。**本机 build 130 按请求尺寸（H3-Image 最小面积默认 0），与 sd.cpp 默认 2048² 是两套口径**。
+- **LightX2V（K782，12-23）**：`#1870` Wan2.2 首尾帧共用权重、`#1871` LightMusic LoRA 均非 H3；open PR `#1872` opt-in FP8 attention for MiniMax-H3 on RDNA4（H3 相关）。
+- **HF 社区二创潮（K783，均待复现）**：① `anyMODE/minimax-h3-fl2va-turbo-8step`（7 个 8 步 CFG=1.0 Turbo LoRA + `minimax_h3_video_vae_degrid_r4_fp16` 5.21 GB 去网格 VAE，推荐 shift 6/3）；② `kabcnd/Kenzan-MiniMax-H3-Image-20B-PinGrid-GGUF`（H3-Image 20B Q3_K + Qwen3VL-32B，面向 sd.cpp/Apple Silicon 16GB，**gated MITNC-1.0**，仅元数据可读）；③ `BobMcoy/Minimax-H3-Temporal-Latent-Upscaler`（ComfyUI Python 节点包 + 微调原生 4× 时间潜空间上采样 V3，latent 空间修 fast-motion smear/rope）；④ `ibyteohdear/MiniMax-H3-Pruned-DMD-FL2VA-Turbo-Fused`（DMD 融合）。
+- **ModelScope（K784）**：`lightx2v/Minimax-h3-Turbo` 第 **13** 槽零变化（31 files / 75,804,462,395 B）。
+- **本机口径（build 130）**：dylib 80,414,400 B，feature 锚定正则 `^[a-z][a-z0-9._-]*/[0-9]+$` = **75**；`segmented-compute`/`degrid`/`PinGrid`/`Vulkan` **全 0**（sd.cpp/社区件非 vpipe 面）⇒ 本轮新知识本机 0 可复现路径，无实验。

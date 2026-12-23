@@ -6209,3 +6209,39 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 - **★ 坑①（`imgdiff` 的 `load fail` 来自参数传递，不是图坏）**：同一批 PNG 在 `set -- $pair` + `$1-$i.png` 下稳定 `load fail`，换成显式两参后同文件正常出 `meanAbs`。**判据：`load fail` 先打印两个路径再用 `ls` 验，不要当图像损坏。**
 - **★ 坑②（`ffmpeg` 不在 PATH、`ffmpeg-lgpl/` 只有 include/lib/share 没有 bin）**：本机**没有任何 ffmpeg 二进制**（`which -a ffmpeg ffprobe` 全空）。抽帧与取 PCM 一律走 **AVFoundation（swift）**：抽帧用 `scripts/r85_video_frame_diff.swift`（**它写死 `maximumSize 256×256`，判逐位必须换掉**，本轮用 `/tmp/vfd_full.swift` 去掉该行），音频用 `AVAssetReaderTrackOutput` 出 16-bit PCM（本轮 `/tmp/pcmdump.swift`）。**这两个 swift 工具建议固化进 `scripts/`**（本轮放在 `/tmp`，有被系统清掉的风险）。
 - **★ 坑③（md5/字节/cmp 三层判据必须分开说）**：`shasum` 四臂全不同（容器含时间戳），但**PCM `cmp` 也不同**（B1 vs B2 差 2 个样本 1 LSB）而**逐样本比 100.00% 同**——**`cmp` 是逐字节比较，任何 1 LSB 差都报 DIFFERS**；判「音频是否同」要用**逐样本统计**（本轮 `identical/n` 与 `maxdiff`），不能用 `cmp`。
+
+---
+
+## 第 100 轮 · 2026-12-24 01:00 · 深度学习槽（state 99 ⇒ R100）
+
+> **本轮性质**：**上游 vpipe 零增量（第 16 个连续静默槽）**——`pushed_at` 仍 `2026-12-22T11:36:49Z`（与 R98/R99 逐字同），HEAD 仍 `62358c9a`，release 仍 `v0.1.130`（**第 21 个 release 静默日**），open PR 0，star **313（+3）**。**真增量在两个卫星仓和 HF 社区二创潮**：① sd.cpp 12-23 一天 **8 条**、其中 **`#2683`（H3-Image 默认 2048² + `--segmented-compute`）已从 R98 记的 open PR 并入主线**；② **HF 社区一夜出现「去网格 VAE / 4× 时间潜空间上采样器 / H3-Image GGUF」三族二创**。**本轮无本地实验**（磁盘仅 **14 GiB < 15 GiB 阈值**，且无本机可跑的 ★★★/★★ 待验项：P168 等 release、P211 等 build 131、P212 需 1.5 GiB VAE 件磁盘不够）⇒ **纯知识同步**。
+
+### 一、上游面（K780–K782）
+
+| K | 级别 | 内容 | 来源 | 日期 | 印证/冲突 |
+|---|---|---|---|---|---|
+| **K780** | ★ | **主仓第 16 个连续静默槽 + star 首次回升**：`pushed_at` 仍 **`2026-12-22T11:36:49Z`**（与 R98/R99 逐字相同），`commits?per_page=5` 首条即 **`62358c9a`（2026-12-22T09:55:20Z）** ⇒ 无新提交；release 仍 **`v0.1.130`**（12-10T09:35:25Z，**第 21 个 release 静默日**），`compare/v0.1.130...62358c9a` ⇒ **ahead_by 4 / behind_by 0**（`4dcea1d6`/`e4c67b68`/`2d1b8b16`/`62358c9a` 与 R98/R99 逐条同）；open PR **0**，fork **31**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]`、`updated_at 2026-11-16T09:12:21Z` 与 R83–R99 逐条一致）；**star 310 → 313（+3，R94 以来首次变动）**——`updated_at 2026-12-23T16:26:40Z` 只是 **star 抖动**，`pushed_at` 才是判活口径 | repos / commits / compare / releases / pulls / issues API（gh 认证） | 2026-12-24T01:0xZ | 无冲突；**「大提交后 2–14 槽静默」节律再现**（R98 推进后连续 16 槽无提交） |
+| **K781** | ★★ | **sd.cpp 12-23 一天 8 条，H3/量化面 6 条，且 R98 记的 open PR `#2683` 已合并**：`#2698` **feat(vulkan): add Vulkan SageAttention and INT8 attention support**（约 30 文件，`src/core/vulkan/{attention,bf16,int8,rope}.cpp` + 5 个 `.comp` shader 含 `attention_cm1_{amd,probe,wave64}` / `mul_mat_i8_tensorwise_cm{1_amd,2}` + `docs/guides/sage_attention.md`）；`#2692` **perf(vulkan): optimize attention, BF16 and INT8 GEMM for video sampling**（含 **`modulate_convrot.comp`** + `src/weights/residency_reclaim.cpp` + `src/model/diffusion/minimax_h3.hpp`）；**`#2683` → `4d6d662a`（12-23T13:32Z）fix(minimax-h3-image): default to 2048x2048 and add `--segmented-compute`**（`dgl-templates/minimax_h3_image/*.dgl` + `docs/models/minimax_h3_image.md` + `src/model/integrations/minimax_h3.cpp` + `device_residency_manager.h`）——**R98 K770 只记它是 open PR，本轮实读已并入主线**；`#2699` **fix: clamp negative variance in fused CUDA ConvRot LayerNorm**（**单文件 `src/core/cuda/convrot_kernel.h`**）；`#2682` feat(vae): support tiny Klein 3 checkpoints with raw TAESD tensor names；`#2661` perf: run SeedVR2 single-frame VAE convolutions as 2D convolutions on every backend。**open PR 仍活跃**：`#2697` fix(lora): report an error when merge cannot write to a weight、`#2694`/`#2693` segmented execution（defer cut retirement / preload shared host inputs）、`#2689` flux3 graph cuts、`#2662` 写 ComfyUI 格式 INT8 ConvRot（与本机 P204 读侧成对，仍未合） | sd.cpp commits/PRs/commit-detail API | 2026-12-23T13:23–16:18Z | **更新 K770**：`#2683` 已合；`#2692` 的 `residency_reclaim.cpp` 与 R99 K779「residency 块数浮动不改像素」属同一 residency 主题的 ggml 侧；**`#2699` 与本机 P204 ConvRot int8 读侧同族但全在 CUDA 面，本机 Metal 无对应** |
+| **K782** | ★ | **LightX2V 12-23 两条均非 H3，但 open PR 有 H3 项**：`#1870` Wan 2.2 图生视频与首尾帧生成共用一套权重（`986a70b0`）、`#1871` LightMusic LoRA adapters for YingMusic-SVC（`200d04e0`）。HEAD `986a70b0`（12-23T09:54Z）。**open PR `#1872` feat(rocm): add opt-in FP8 attention for MiniMax-H3 on RDNA4（2026-12-23T03:14Z）——H3 相关**；另 `#1873` Ideogram-4.6-dev、`#1866` SLA 稀疏注意力 helper 设备无关化、`#1859` SLA kernel 空/OOB/负块与 −inf LSE 守卫（`#1866`/`#1859` R98 已记） | LightX2V commits/pulls API | 2026-12-23T09:54Z | 无冲突；H3 侧仍只有 ROCm/SLA 类消费级改动，**无模型层新能力** |
+
+### 二、生态面（K783–K784）
+
+| K | 级别 | 内容 | 来源 | 日期 | 印证/冲突 |
+|---|---|---|---|---|---|
+| **K783** | ★★ | **HF 社区一夜「去网格 VAE / 时间潜空间上采样 / H3-Image GGUF」三族二创潮（均待复现）**：① `anyMODE/minimax-h3-fl2va-turbo-8step`（12-23T16:59Z）——**7 个 8 步 CFG=1.0 Turbo LoRA**（`v2.5_longmot_full` 4.99 GB 最新 … `v2_motion_soup_compact` 163 MB 最小）+ **`minimax_h3_video_vae_degrid_r4_fp16.safetensors`（5.21 GB，"去网格 r4" 视频 VAE）**；推荐 `shift_video=6.0 / shift_audio=3.0`、euler + simple、480p / 1152×640(73f) / 768p(22f)。② `kabcnd/Kenzan-MiniMax-H3-Image-20B-PinGrid-GGUF`（12-23T02:36Z）——**H3-Image 20B（Q3_K-M6-16G 9.02 GB）+ Qwen3VL-32B 文本编码器（Q2_K-M6 11.23 GB）+ `minimax_h3_image_vae_fp16` 1.17 GB**，tags 明写 **stable-diffusion.cpp / ComfyUI / apple-silicon / metal / 16gb**；**repo 是 gated（MITNC-1.0「MIT + NO CLAUDE」许可）**，但 tree/README 可读。③ `BobMcoy/Minimax-H3-Temporal-Latent-Upscaler`（12-22T20:23Z，v3.0）——**ComfyUI 节点包 + 微调原生 4× 时间潜空间上采样器 V3**，修 H3 3D-VAE 4× 时间压缩导致的 fast-motion smear/rope、**在 latent 空间修**、保静态锐度、保 Pass-1 立体声音画同步；件是 **Python（`__init__.py` 234 KB / `temporal_checkpoint.py` 48 KB）**不是 safetensors。④ `ibyteohdear/MiniMax-H3-Pruned-DMD-FL2VA-Turbo-Fused`（12-23T05:31Z）——基于 `multimodalart/MiniMax-H3-Pruned` 的 DMD 融合 diffusers 空间。 | hf-mirror `api/models?search=minimax-h3&sort=lastModified` + tree + README | 2026-12-22T20:23Z – 12-23T16:59Z | **待复现**；**与 P205/P212 连成「社区 VAE/上采样二创链」**——但 ① 的 degrid 件是真 decoder 还是旁挂 LoRA 需读件头；③ 是 Python 节点不可直挂 vpipe；② 的 GGUF 本机无读侧。**「degrid」若只是输出端去固定网格，可用本机 pixel-upscale/refine 对照（K767 已记 32-px 网格伪影）** |
+| **K784** | ★ | **ModelScope `lightx2v/Minimax-h3-Turbo` 第 13 槽零变化**：`repo/files?Revision=master` 实读 **31 files / total blob 75,804,462,395 B**（与 R98/R99 逐值相同）；`.gitattributes` 首件 sha256 `247a3cfc…` 不变 | ModelScope files API | 2026-12-24T01:0xZ | 无冲突；**连续 13 槽零变化** |
+
+### 三、本机复核（build 130）
+
+- `Helpers/vpipe --version` = **`0.1 (395c86f*0)`**；`Info.plist` build **130**；`Contents/Frameworks/libvpipe.0.dylib` = **80,414,400 B**（与 R96–R99 逐字节同尺寸 ⇒ 未换二进制）；feature 锚定正则 `^[a-z][a-z0-9._-]*/[0-9]+$` **仍 75**。
+- 新术语逐串实量（dylib）：**`segmented-compute` 0 / `segmented_compute` 0 / `degrid` 0 / `PinGrid` 0 / `pin_grid` 0 / `Vulkan` 0**（sd.cpp 与社区件全非 vpipe 面）；`Klein` **26** / `TAESD` **2** / `sage_attn` **53**（本机已有，但非 H3 Turbo / degrid 通路）⇒ **本轮所有新知识在本机 0 可复现路径**。
+
+### 四、本轮实验
+
+**无实验。** 硬理由：① **磁盘 `df -h .` = 14 GiB < 15 GiB 阈值**（P212 的 1.5 GiB VAE 件、P213 的 5.21 GB degrid 件都需先清盘）；② 看板无本机可跑的 ★★★/★★：P168（等 release ≥ `2d1b8b16` 之后的 build）继续守，P211（Spark/注意力图读侧）等 build 131，P212（CrispVAE）需件+磁盘。**本轮仅知识同步，未挤占 sync/release。**
+
+### 五、踩坑
+
+- **★ 坑①（`gh api` 认证 vs 未认证配额）**：未认证 GitHub core API 只 **60/h**（本轮实测 rate_limit 剩 60）；`gh api` 走 keyring 里的 token（`gh auth status` = 已登录），配额 5000/h ⇒ **本轮 GitHub 结构化查询一律走 `gh api ... --jq`，别用裸 `curl api.github.com`**，否则几轮就耗尽。
+- **★ 坑②（gated repo 的 tree/README 仍可读，但别当公开权重）**：`kabcnd/Kenzan-…-PinGrid-GGUF` 是 **gated（MITNC-1.0 许可，需接受条款）**，其 `api/models/<repo>/tree/main` 与 `resolve/main/README.md` 在未登录 HF token 下仍返回文件清单与 README 正文 ⇒ **README/tree 可读 ≠ 权重可下**；引用时标注「gated，仅元数据」。
+- **★ 坑③（`pushed_at` 判活口径再次生效）**：本轮 `updated_at` 从 `2026-12-21T02:27Z` 跳到 `2026-12-23T16:26:40Z`，但 `pushed_at` 逐字未动、star 从 310→313 ⇒ **只看 `updated_at` 会误判「上游有动作」**；K301 的口径（`pushed_at` + `commits[0].sha`）必须继续钉死。
