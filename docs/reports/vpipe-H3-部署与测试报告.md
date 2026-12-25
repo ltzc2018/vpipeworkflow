@@ -11600,3 +11600,12 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑②（HF lastModified 漂移）**：同一 repo 时间戳可回退/漂移，判「新出现」以未记录 repo id 为准。
 - **坑③（`gh api` 配额）**：本轮 `rate_limit` 5000/5000 满格，全程 `gh api`，零匿名配额消耗。
 - **结论**：本轮是**「上游第 17 静默槽 + sd.cpp 下半日续修 + HF 社区端侧/小文本编码器二创」**的槽。**判据级知识一条**：`MOSS` 是 vpipe 自有 `moss-image` 撞名（K789 坑①）；**生态趋势**：社区把 H3 推到端侧 NPU 4-bit（Geode，27.1 GB / Snapdragon 8 Elite）与小文本编码器（Qwen3.5-2B 2.12 GB 双模），均非 vpipe 通路。**下一步**：P168 继续守（release 第 22 静默日）；P211（等 build 131）、P212/P213（社区 VAE/degrid，需清盘）、P214（sd.cpp 口径）并列；**下轮若先清盘到 ≥15 GiB，优先跑 P212 的零生成挂载判据**。
+
+### 18.S 第 2026-12-25 同步恢复与优化计划（人工，不占轮次编号）
+
+- **18.S.1 上游快照**：本条为本地同步恢复，未新增上游检索；权威同步基线 = R101（`abeb839`，上游第 17 静默槽 / release `v0.1.130` 第 22 日 / HEAD `62358c9a` / star 313）。
+- **18.S.2 知识增量**：见 `vpipe-daily-knowledge.md`「2026-12-25 同步恢复与计划重整」；权威看板 `vpipe-后续计划任务-v2.md` 新增第 9 节。
+- **18.S.3 同步链路**：重建常驻副本 `.vpipeworkflow-t`（R101，text-only 稀疏），恢复实验室全部报告与脚本，`.auto-round-state.json` 100→101，`nightly_sync.sh 101` pull + 字节校验 + 真人素材 0 + push `4bf044f`；旧残缺文件隔离 `_backup-20261225/`。
+- **18.S.4 实验**：本条无实验；现场磁盘 **50 GiB**（R101 的 14 GiB 已解冻），下一实验锁定 **P212**（CrispVAE 挂 `vae_fast` 零生成挂载判据）。
+- **18.S.5 调度**：01:00 / 03:00 两条 automation 由 ACTIVE 回置 PAUSED，恢复 launchd `com.vpipe.nightly` 唯一调度器；上次 exit 127 系 12-25 重建脚本丢失，现已恢复。
+- **18.S.6 轮次**：不占轮次；state = 101，下一轮 **R102**。优化计划要点：同步即事实（禁止静默降级 exit 0）、事件驱动检索（静默槽不新开 K）、判据先于生成；执行序 P212 → P205 → P191③ → P43/P175/P174 → P172 → P213 → P198，P168/P211/P214 事件触发。

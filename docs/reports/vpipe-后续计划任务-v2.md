@@ -471,3 +471,34 @@ bash vpipe-lab/scripts/p188_flag_probe.sh
 
 | **R97** | 12-23 00:05 | **人工触发**（非夜间槽） | 上游**未复查**（本轮专注调度与两项 P 结案；主仓 HEAD 仍 `2d1b8b16`、release 仍 `v0.1.130` 的静默计数待下轮补） | **K753–K760（8 条）** | ① **调度复核**：发现 01:00 / 03:00 两条 automation 处于 **ACTIVE** ⇒ 与 launchd 双槽构成**双调度源**；核实实际执行者为 launchd（`logs/p39-launchd.out.log` 有 12-22 两槽启动记录）⇒ 判定为误置，**已回置 PAUSED**，恢复「launchd 唯一调度器」（prompt / rrule 原样保留，回滚只改 `status`）；② `nightly_guard.sh test 01:00 / 03:00` **四场景全对**（今天已跑→RUN / 到点→RUN / force→RUN / 并发锁新鲜→SKIP(11)），隔离测试不碰真实 state/lock；③ **P209 四臂**：KSR x4、overlap 0.1/0.25/0.5/0.9，同一 768² 输入 → 3072² | ① **P207 结案（CLI 不可达）**：`VPIPE_H3_REBAKE` 是**反向开关**（复用分支要求 `getenv==nullptr`）⇒ 修正 R95 K740 口径；臂 A 并行（bake×2、kept=0）、臂 B 串行（gen2 带 ref_latent0 ⇒ rows 7340 超内存预算失败）；`--launch` 重复是并发 ⇒ 转 **P210**；② **P209 结案**：跨 1024 边界的亮度阶跃 ≤ 中位数的 1.37×，边界带/邻域梯度比 ≈1.00 ⇒ **缝不可检出**；最大梯度跳变恒在内容处（y=1708 / x≈1146）；**overlap 的代价是 tile 数爆炸**（0.5→25 tiles、0.9→**484 tiles/24200 步** 超时被杀）⇒ 默认 **0.25 最优** | **调度优化 + P207 / P209 双结案 + 新登记 P210**
 | **R98** | 12-23 01:00 | 01:00 主槽 | **HEAD 首次推进**：`2d1b8b16` → **`62358c9a`（12-22T09:55Z，200 文件 / +70,492 −442）**；release `v0.1.130` **第 19 日**（落后 **4** 提交）；PR 0；fork 31；star 310（持平）；issue 14（同集合）；sd.cpp 一天 6 条（`#2688` Vulkan BF16 SwiGLU + indexed modulation H3、`#2679` 可恢复分配重试等）；LightX2V 3 条全 refactor | **K761–K774（14 条）** | ① GitHub repos/commits/compare/releases/pulls/issues 实读；② **GitHub contents API 按 `?ref=62358c9a` 直取 H3 主线文件**（`docs/MINIMAX-H3.md` 328 KB / `spark-attention.h` / `spark_attn.metal` 920 行 / `generate-video-stage.cc` 9,839 行 / `-h3` 单测）；③ **dylib 逐串探测 + 撞名排除**（`spark_attn` 7 命中全在 `dsv41_spark_attn`）；④ **P210 五臂真跑**（A/B/C/D/E，零下载约 5 min）；⑤ HF 镜像 + ModelScope 文件树 | **跑**（P210 结案） |
+
+---
+
+## 9. 2026-12-25 同步恢复与优化计划（人工复盘，不占轮次编号）
+
+> 同步基线 = `git@github.com:ltzc2018/vpipeworkflow.git` R101（`abeb839`）；本机 build 130 / 磁盘 **50 GiB**；下一轮 **R102**。详见 `/Users/minichen/WorkBuddy/2026-12-25-23-07-14/vpipe-同步恢复与优化计划-2026-12-25.md`。
+
+### 9.1 诊断与已修复
+- **断链根因**：12-25 重建 `vpipe-lab` 时丢失常驻副本 `.vpipeworkflow-t`，`nightly_sync.sh` 被错配到不存在的 `vpipe-lab.git`，失败却 `exit 0` 降级「仅本地提交」⇒ R1–R6 全是本地假提交，与 GitHub R101 脱节 95 轮；主报告仅剩第 18 节、看板 6 行。
+- **已修复**：① 重建 text-only 稀疏常驻副本 `.vpipeworkflow-t`（R101，覆盖 `docs/reports`/`scripts`/`skills`/`pipelines`，排除 212 MB 媒体）；② 恢复 vpipe-lab 全部 9 份报告与 5 个关键脚本，旧残缺文件隔离到 `vpipe-lab/_backup-20261225/`；③ `.auto-round-state.json` 由 100 对齐到 **101**（R101 提交漏写 state）；④ `nightly_sync.sh 101` 幂等校验通过，推送 `4bf044f`；⑤ 01:00/03:00 两条 automation 回置 PAUSED，恢复 launchd 唯一调度器；launchd 上次 exit 127 系脚本丢失，现已恢复。
+
+### 9.2 优化原则（从「轮询快照」转向「证据闭环」）
+上游第 17 静默槽 / release 第 22 静默日 / PR 0 / issue 14 长期不动，而本机磁盘由 14 GiB 回升至 **50 GiB** ⇒ 检索侧空转、实验侧解冻。**三条硬规则**：① 同步即事实（origin/REPO 错配或 push 失败必须 fail，禁止静默 exit 0）；② 事件驱动检索（无 `pushed_at`/release/star 变化则不新开 K 条目，预算转给 P 实验）；③ 判据先于生成（先写预期日志串 + 数值判据 + 噪声底 + hash 口径，零下载优先）。
+
+### 9.3 新执行顺序（P0 已完成 → P1 立即 → P2 事件触发 → P3 治理）
+| 序 | P | 动作 | 成本 | 判据 |
+|---|---|---|---|---|
+| 1 | **P212 ★★** | CrispVAE 挂 `vae_fast`（R101 指定下一优先项，50 GiB 已解锁） | 1.56 GiB + 1 次 decode | 整件拒（记录缺失首键）vs 只读 `blocks.*` 静默丢 `anchor/detail/tap_*`（第 10 类静默位）vs 正常→SSIM/PSNR + 双口径纹理量 |
+| 2 | **P205 ★** | `minimax_h3_latent_upscaler_3d_fp16_V2` 单文件直挂 | 690 MB | 本机有无对应 stage；需新 stage 则登记不强挂 |
+| 3 | **P191③ ★★** | AnyFlow2 `basis_weights` 8 组单测参考值独立校验程序 | 零下载 | 按 `?ref=62358c9a` 直取单测，8 组逐值吻合 |
+| 4 | **P43 / P175 / P174** | `--gpu-thermal verdict` 负载采样；`beat-track`、`method=rife` 实跑 | 零下载 | 三态枚举 + 两个 CPU/RIFE stage rc0 |
+| 5 | **P172 ★★★** | Qwen4-35B-A3B：vpipe vs Splash `local/qwen4` 同机双引擎对照 | 零额外下载 | 统一 `max_tokens=512` / `reasoning low` / nonce 破前缀缓存，比 TTFT/prefill/解码 |
+| 6 | **P213 ★** | degrid VAE（5.21 GB）件头实读 + 挂载判据；BobMcoy/Kenzan 仅生态记录 | 5.21 GB | 真 VAE decoder 还是旁挂；是否仅去 32-px 网格伪影 |
+| 7 | **P198 ★★** | TaoMate adapter 备齐后验 `taomate_kv=auto` 默认落盘 | 2.5 GB | 日志 `clean-KV cache ... on disk`；无权重前只登记 |
+| — | **P168 / P211 / P214 / A 族编译** | **事件触发，不轮询**：等 release > v0.1.130 / build 131；A 族作独立工程项 | — | P168 看 `pushed_at`/tag；P211 五项判据（feature ≥80、排 `dsv41_spark_attn`、同真硬拒、topk rel-L2、8192 陷阱） |
+
+### 9.4 P3 治理建议（需确认后实施）
+① 03:00 补偿槽改为「仅当 01:00 未闭环才跑」（守卫升级为「并发锁 OR 当日已 release」，保留 `force`）；② 相同 `HEAD + release + star` 连续 ≥3 槽无变化 → 静默槽只记状态行不新开 K；③ K766/K778/K779 与 SOP 14.12 判据固化进 `~/.workbuddy/skills/vpipe-*/references/`；④ 已结案项定期归档，防 P143 式过期条目复活。
+
+### 9.5 验证清单
+`[x]` `.vpipeworkflow-t` 干净且 origin 正确；`[x]` `nightly_sync.sh 101` pull + 字节校验 + 真人素材 0 + push `4bf044f`；`[x]` 守卫 round 101 / 无锁、两 automation PAUSED、launchd 双槽在册、脚本 `bash -n` 全通过；`[ ]` R102 跑 P212 产出判决 JSON；`[ ]` 下次 01:00 launchd 退出码由 127 变 0。
