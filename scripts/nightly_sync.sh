@@ -39,6 +39,21 @@ if ! git -C "$REPO" pull --ff-only >>"$LOG" 2>&1; then
 fi
 log "当前 HEAD：$(git -C "$REPO" log -1 --format='%h %ad %s' --date=short)"
 
+# ---------- 1.5 轮次单调性防线（2026-12-26）----------
+# ★ 禁止本地陈旧 state 覆盖远端导致轮次回退（保证 01:00 / 03:00 都按当前完成的最新轮次 +1）
+LOCAL_STATE="$LAB/report/.auto-round-state.json"
+REMOTE_STATE="$REPO/docs/reports/.auto-round-state.json"
+sround() { python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('round',0))" "$1" 2>/dev/null || echo 0; }
+if [ -f "$LOCAL_STATE" ] && [ -f "$REMOTE_STATE" ]; then
+  LR=$(sround "$LOCAL_STATE"); RR=$(sround "$REMOTE_STATE")
+  if [ "$LR" -lt "$RR" ]; then
+    log "⚠️ 本地 state 落后远端（本地 R${LR} < 远端 R${RR}），以远端为准对齐本地，禁止覆盖回退"
+    cp "$REMOTE_STATE" "$LOCAL_STATE"
+  else
+    log "轮次单调性检查通过：本地 R${LR} >= 远端 R${RR}"
+  fi
+fi
+
 # ---------- 2. 复制本轮变更 ----------
 log "复制技能包 / 脚本 / 流水线 / 报告 ..."
 
@@ -125,7 +140,7 @@ mkdir -p "$REPO/docs/reports"
 #   ⇒ R83 的 v2 修订从未入库。补入复制清单。
 for f in "vpipe-H3-部署与测试报告.md" "vpipe-后续计划任务.md" "vpipe-后续计划任务-v2.md" "vpipe-daily-knowledge.md" \
          "vpipe-夜间自动任务SOP.md" "vpipe-upstream-issues.md" "vpipe-能力与速度总表.md" \
-         "vpipe-流水线手册.md" "pipelines-inventory.tsv" \
+         "vpipe-流水线手册.md" "vpipe-学习进化任务最终修复总结报告.md" "pipelines-inventory.tsv" \
          ".auto-round-state.json" ".silent-signature.json"; do
   [ -f "$LAB/report/$f" ] && cp "$LAB/report/$f" "$REPO/docs/reports/$f"
 done

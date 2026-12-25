@@ -92,10 +92,17 @@ if [ "$GUARD_EXIT" -ne 0 ]; then
   exit "$GUARD_EXIT"
 fi
 
-# 读取守卫已算好的本轮 R
-ROUND=$(python3 -c "import json;print(json.load(open('report/.auto-round-state.json'))['round']+1)")
+# ★ 2026-12-26 轮次单调性：R 唯一来源 = 守卫锁内的 next_round（本地/远端权威已完成轮次 +1）
+#   禁止 runner 再独立按本地 state 重算，避免 state 滞后时重跑旧轮次
+ROUND=$(sed -n 's/.*next_round=\([0-9][0-9]*\).*/\1/p' report/.auto-round.lock 2>/dev/null | head -1)
+AUTH_ROUND=$(sed -n 's/.*auth_round=\([0-9][0-9]*\).*/\1/p' report/.auto-round.lock 2>/dev/null | head -1)
+if [ -z "$ROUND" ]; then
+  log "⚠️ 锁内缺少 next_round，回退按权威已完成轮次 +1 计算"
+  AUTH_ROUND=$(bash scripts/nightly_guard.sh status | sed -n 's/.*auth_round=\([0-9][0-9]*\).*/\1/p' | head -1)
+  ROUND=$(( ${AUTH_ROUND:-0} + 1 ))
+fi
 SESSION_ID="p39-${SLOT//:/}-${TS}"
-log "获得运行权，本轮 R=$ROUND session=$SESSION_ID"
+log "获得运行权，本轮 R=$ROUND（权威已完成轮次=${AUTH_ROUND:-?}，本地=$(round_now)）session=$SESSION_ID"
 
 # ---- 第 1 步：无头 CLI 执行 SOP（stdin 传 prompt，规避 lite 版参数解析 quirk）----
 SED_SCRIPT="s/__ROUND__/${ROUND}/g; s/__SLOT__/${SLOT}/g; s/__TS__/$(date '+%Y-%m-%d %H:%M')/g"

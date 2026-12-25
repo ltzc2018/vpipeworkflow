@@ -800,7 +800,7 @@ launchd  com.vpipe.nightly   StartCalendarInterval = [ {1,0}, {3,0} ]
    - `check 01:00`（主槽）：只拒并发锁（11）；
    - `check 03:00`（补偿槽并发锁新鲜→11，当日已 release→**10=ALREADY_CLOSED 跳过**，非失败）；
    - `force`（手动补跑）：只拒并发锁，忽略当日已 release。
-   `p39_headless_runner.sh` 调用守卫时显式传槽位并处理 exit 10；`nightly_guard.sh test` 覆盖 10 个场景。
+   `p39_headless_runner.sh` 调用守卫时显式传槽位并处理 exit 10；`nightly_guard.sh test` 覆盖 16 个场景。
    **23:35 复核补强**：失败兜底/假成功重试原先调用 `release <round> "<当前时间>"` 仅为了删锁，却会把 `last_run` 刷成当天，使「01:00 未闭环」被 03:00 误判为已闭环；新增 `nightly_guard.sh unlock`（只删锁、不改 state/last_run），runner 三处兜底与 SOP prompt 第 6 步均已改用 `unlock`。
 2. **P3-2 静默槽知识降级**：每轮实读上游三元组后跑
    `bash scripts/silent_slot_check.sh <HEAD_SHA> <RELEASE_TAG> <STAR> <ROUND>`，
@@ -812,3 +812,11 @@ launchd  com.vpipe.nightly   StartCalendarInterval = [ {1,0}, {3,0} ]
    并修正 `texture-boiling.md` / `relayvsr-flashvsr.md` / `h3-prompt-format.md` / `sampler-spec.md` 中
    「`autotune:false` → 必然 bit-for-bit」的旧绝对表述；`vpipe-reference-to-video/references/troubleshooting.md` 补第 9 类静默失效位。
    同步链路修复：`nightly_sync.sh` 在 `$LAB/skills` 缺失时回退安装版 `~/.workbuddy/skills`（仅 `vpipe-*`），零目录 `fail`，逐文件字节校验继续生效。
+4. **2026-12-26 轮次单调性加固（01:00 与 03:00 同口径，按当前完成的最新轮次 +1 继续）**：
+   - 权威已完成轮次 = `max(本地 report/.auto-round-state.json.round, .vpipeworkflow-t/docs/reports/.auto-round-state.json.round)`，
+     防 sync 先于 release 或本地 state 重建/滞后导致重跑旧轮次（R102 完成后下一轮必为 **R103**）；
+   - `nightly_guard.sh decide` 把 `next_round=<R>` 与 `auth_round` 固化进 `.auto-round.lock`，
+     `p39_headless_runner.sh` 从锁内读 R（不再独立按本地 state 重算），`p39_sop_prompt.md` 的 `__ROUND__` 与 sync/release 全部沿用同一 R；
+   - `nightly_guard.sh release <R>` 增加单调性保护：`R < 权威已完成轮次` → **exit 3 拒绝回退**，`R >= 权威` 才写 state 并删锁；
+   - 03:00 仍遵循 P3-1（当日已闭环 → exit 10 跳过；未闭环放行时同样按权威 +1 补跑）；
+   - `nightly_guard.sh test` 扩至 16 场景（含本地滞后远端、锁内 next_round、TTL 过期、release 拒绝回退与对齐）。
