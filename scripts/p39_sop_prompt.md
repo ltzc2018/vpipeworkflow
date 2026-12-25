@@ -65,7 +65,7 @@ bash scripts/nightly_sync.sh __ROUND__ "__TS__" "<本轮摘要>"
 ```bash
 bash scripts/nightly_guard.sh release __ROUND__ "__TS__"
 ```
-推进 round + 删锁。**若 sync 失败则不要 release**，用当前 round 幂等删锁：`bash scripts/nightly_guard.sh release <当前round> "<上次时间>"`。
+推进 round + 删锁。**若 sync 失败则不要 release**，只删锁不刷 `last_run`：`bash scripts/nightly_guard.sh unlock`（★ 若此时用 `release` 写当天时间，会把「01:00 未闭环」伪造成「当日已闭环」，导致 03:00 补偿槽误跳过）。
 
 ## 环境
 VPIPE_DISABLE_TELEMETRY=1；VPIPE_MODEL_SOURCE=modelscope；VPIPE="/Applications/Vpipe Manager.app/Contents/Helpers/vpipe"

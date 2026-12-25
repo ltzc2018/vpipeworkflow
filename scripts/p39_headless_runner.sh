@@ -88,7 +88,7 @@ if [ "$GUARD_EXIT" -eq 11 ]; then
 fi
 if [ "$GUARD_EXIT" -ne 0 ]; then
   log "守卫返回异常码 ${GUARD_EXIT}，放弃执行并清理"
-  bash scripts/nightly_guard.sh release "$(python3 -c "import json;print(json.load(open('report/.auto-round-state.json'))['round'])")" "$(date '+%Y-%m-%d %H:%M')" >/dev/null 2>&1
+  bash scripts/nightly_guard.sh unlock >/dev/null 2>&1   # 只删锁，不刷 last_run
   exit "$GUARD_EXIT"
 fi
 
@@ -229,10 +229,10 @@ while :; do
   if [ "$CLI_EXIT" -eq 0 ] && [ "$RETRY_DONE" -eq 0 ] && [ "$USE_MODEL" = "$MODEL" ]; then
     RETRY_DONE=1
     log "⚠️ attempt $ATTEMPT: cb_exit=0 但 round 未推进（疑似流中断假成功），${RETRY_WAIT}s 后重试 1 次"
-    bash scripts/nightly_guard.sh release "$(round_now)" "$(date '+%Y-%m-%d %H:%M')" >/dev/null 2>&1
+    bash scripts/nightly_guard.sh unlock >/dev/null 2>&1   # 只删锁，不刷 last_run
     sleep "$RETRY_WAIT"
     SID="${SESSION_ID}-r${ATTEMPT}"   # 新 session-id，避免看门狗命中旧 trace_end
-    bash scripts/nightly_guard.sh "$MODE" >/dev/null 2>&1   # 重建并发锁供重试
+    bash scripts/nightly_guard.sh "$MODE" "$SLOT" >/dev/null 2>&1   # 重建并发锁供重试
     continue
   fi
   break
@@ -251,6 +251,6 @@ if pgrep -f "codebuddy -p.*$SESSION_ID" >/dev/null 2>&1; then
   log "检测到无头 worker 仍在运行，保留并发锁防止双跑（锁 90min 后自动过期），详细输出见 $RUN_LOG"
   exit 12
 fi
-bash scripts/nightly_guard.sh release "$NEW_ROUND" "$(date '+%Y-%m-%d %H:%M')" >/dev/null 2>&1
-log "已清理并发锁（未推进轮次），详细输出见 $RUN_LOG"
+bash scripts/nightly_guard.sh unlock >/dev/null 2>&1   # 只删锁，不刷 last_run ⇒ 03:00 补偿槽仍能按「当日未闭环」放行
+log "已清理并发锁（未推进轮次，last_run 未修改），详细输出见 $RUN_LOG"
 exit 1

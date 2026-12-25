@@ -800,7 +800,8 @@ launchd  com.vpipe.nightly   StartCalendarInterval = [ {1,0}, {3,0} ]
    - `check 01:00`（主槽）：只拒并发锁（11）；
    - `check 03:00`（补偿槽并发锁新鲜→11，当日已 release→**10=ALREADY_CLOSED 跳过**，非失败）；
    - `force`（手动补跑）：只拒并发锁，忽略当日已 release。
-   `p39_headless_runner.sh` 调用守卫时显式传槽位并处理 exit 10；`nightly_guard.sh test` 覆盖 8 个场景。
+   `p39_headless_runner.sh` 调用守卫时显式传槽位并处理 exit 10；`nightly_guard.sh test` 覆盖 10 个场景。
+   **23:35 复核补强**：失败兜底/假成功重试原先调用 `release <round> "<当前时间>"` 仅为了删锁，却会把 `last_run` 刷成当天，使「01:00 未闭环」被 03:00 误判为已闭环；新增 `nightly_guard.sh unlock`（只删锁、不改 state/last_run），runner 三处兜底与 SOP prompt 第 6 步均已改用 `unlock`。
 2. **P3-2 静默槽知识降级**：每轮实读上游三元组后跑
    `bash scripts/silent_slot_check.sh <HEAD_SHA> <RELEASE_TAG> <STAR> <ROUND>`，
    以 `HEAD8|release|star` 为签名写入 `report/.silent-signature.json`（随 sync 入库）。

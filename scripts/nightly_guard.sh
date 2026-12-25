@@ -20,7 +20,8 @@
 #   check [HH:MM]      自动模式：并发中→SKIP(11)；03:00 且当日已 release→SKIP(10)；否则建锁→RUN(0)
 #   force              立即运行（手动点击）：并发中→SKIP(11)；否则建锁→RUN(0)（忽略当日已 release）
 #   status             显示当前状态（不修改任何文件）
-#   release <R> [时间] 成功后推进 round 并删锁
+#   release <R> [时间] 成功后推进 round 并删锁（仅此模式更新 last_run）
+#   unlock             仅删锁，不改 state / last_run（失败兜底用，避免污染 03:00 的「当日已闭环」判据）
 #   test [HH:MM]       隔离测试各槽判断（临时文件，不碰真实 state/lock）
 #
 # 退出码：0=RUN  10=补偿槽当日已闭环SKIP  11=并发中SKIP  2=用法错误
@@ -90,12 +91,16 @@ case "$MODE" in
     rm -f "$LOCK"
     echo "RELEASED round=$R last_run=$STAMP (锁已删)"
     ;;
+  unlock)
+    rm -f "$LOCK"
+    echo "UNLOCKED（仅删锁，state/last_run 未修改）"
+    ;;
   test)
     TMP=$(mktemp -d /tmp/vpipe-guard-test.XXXXXX)
     printf '{"round": 101, "last_run": "%s 01:00"}\n' "$TODAY" > "$TMP/s_today"
     printf '{"round": 101, "last_run": "2026-12-24 03:00"}\n' > "$TMP/s_yesterday"
     echo "===== P3-1 守卫逻辑测试（隔离，不碰真实 state/lock） ====="
-    echo "      ★ 01:00 主槽 / force：只看并发锁；03:00 补偿槽 check：并发锁 OR 当日已 release"
+    echo "      ★ 01:00 主槽 / force：只看并发锁；03:00 补偿槽 check：并发锁 OR 当日已 release；unlock 不污染 last_run"
     # ★ 必须用子进程调用脚本自身：给 shell 函数前置 VAR=x 不会覆盖函数内已固定的全局 $LOCK
     run_case() {
       local desc="$1" st="$2" lk="$3" m="$4" slot="$5" out rc
@@ -111,6 +116,10 @@ case "$MODE" in
     run_case "场景6 03:00补偿当日未闭环→RUN(0)"  "$TMP/s_yesterday" "$TMP/l6" check "03:00"
     run_case "场景7 03:00补偿但force→RUN(0)"    "$TMP/s_today"     "$TMP/l7" force "03:00"
     run_case "场景8 03:00补偿并发锁→SKIP(11)"   "$TMP/s_yesterday" "$TMP/l4" check "03:00"
+    printf 'testfresh' > "$TMP/l9"
+    out=$(VPIPE_GUARD_STATE="$TMP/s_yesterday" VPIPE_GUARD_LOCK="$TMP/l9" bash "$0" unlock 2>&1); rc=$?
+    printf '%-38s %s  exit=%s\n' "场景9 失败兜底unlock不刷last_run" "$out" "$rc"
+    run_case "场景10 unlock后03:00补偿→RUN(0)"  "$TMP/s_yesterday" "$TMP/l9" check "03:00"
     rm -rf "$TMP"
     ;;
   *)
