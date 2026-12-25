@@ -497,8 +497,8 @@ bash vpipe-lab/scripts/p188_flag_probe.sh
 | 7 | **P198 ★★** | TaoMate adapter 备齐后验 `taomate_kv=auto` 默认落盘 | 2.5 GB | 日志 `clean-KV cache ... on disk`；无权重前只登记 |
 | — | **P168 / P211 / P214 / A 族编译** | **事件触发，不轮询**：等 release > v0.1.130 / build 131；A 族作独立工程项 | — | P168 看 `pushed_at`/tag；P211 五项判据（feature ≥80、排 `dsv41_spark_attn`、同真硬拒、topk rel-L2、8192 陷阱） |
 
-### 9.4 P3 治理建议（需确认后实施）
-① 03:00 补偿槽改为「仅当 01:00 未闭环才跑」（守卫升级为「并发锁 OR 当日已 release」，保留 `force`）；② 相同 `HEAD + release + star` 连续 ≥3 槽无变化 → 静默槽只记状态行不新开 K；③ K766/K778/K779 与 SOP 14.12 判据固化进 `~/.workbuddy/skills/vpipe-*/references/`；④ 已结案项定期归档，防 P143 式过期条目复活。
+### 9.4 P3 治理（✅ 1–3 已于 2026-12-25 23:32 实施，push `b178e3f`）
+① `[x]` **03:00 补偿槽按需触发**：`nightly_guard.sh` 升级为「并发锁(11) OR 当日已 release(10)」，`p39_headless_runner.sh` 传槽位并处理 exit 10，`force` 保留；8 场景隔离测试通过；② `[x]` **静默槽知识降级**：新增 `scripts/silent_slot_check.sh`（`HEAD8|release|star` 连续 ≥3 槽 → exit 20 DEGRADED，只记状态行不新开 K，预算转 P1；卫星源/issue 变化强制不降级），已写入 `p39_sop_prompt.md` 与 SOP 第 15 节；③ `[x]` **判据固化**：`~/.workbuddy/skills/vpipe-model-prepare/references/judgment-criteria.md`（K766/K778/K779/SOP 14.12）并修订 4 处 `autotune` 绝对表述；同步修复 `nightly_sync.sh` 技能包源回退与运行时产物排除；④ `[ ]` 已结案项定期归档（未实施，留后续看板整理）。
 
 ### 9.5 验证清单
-`[x]` `.vpipeworkflow-t` 干净且 origin 正确；`[x]` `nightly_sync.sh 101` pull + 字节校验 + 真人素材 0 + push `4bf044f`；`[x]` 守卫 round 101 / 无锁、两 automation PAUSED、launchd 双槽在册、脚本 `bash -n` 全通过；`[ ]` R102 跑 P212 产出判决 JSON；`[ ]` 下次 01:00 launchd 退出码由 127 变 0。
+`[x]` `.vpipeworkflow-t` 干净且 origin 正确；`[x]` `nightly_sync.sh 101` pull + 字节校验 + 真人素材 0 + push `4bf044f`；`[x]` 守卫 round 101 / 无锁、两 automation PAUSED、launchd 双槽在册、脚本 `bash -n` 全通过；`[x]` P3-1/2/3 全部通过（守卫 8 场景、静默判据 1/2/3/变化/reset、技能包逐文件字节一致、`.mdb`/`__pycache__` 0）并 push `b178e3f`；`[ ]` R102 跑 P212 产出判决 JSON；`[ ]` 下次 01:00 launchd 退出码由 127 变 0，且 03:00 补偿槽在当日闭环后退出 10。
