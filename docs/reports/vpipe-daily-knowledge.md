@@ -6343,3 +6343,33 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 ### 六、结论
 
 本轮是**「上游打破 17 槽静默（SeedVR2 / SAM3+Sapiens2 / Muse Glimmer）+ 卫星仓 H3 编辑能力 + P212 件头判据纠正」**的槽。**上游判据级三条**：`b1b27b5b` 增加三个全新模型族（本机 build 130 全零命中，K794）；release 落后扩到 **5 提交**（K790）。**方法判据级一条**：**本机 fast-VAE 接受格式是无前缀 ComfyUI int8 ConvRot（同 CrispVAE 形态），J2「缺 decoder.*」前提错误**（K796 实验）。**下一步**：① 下轮**优先**按 K796 结论跑 P212 runtime 二判（组 load-video→vae-encode→vae-decode 多帧管线，`fast_decoder` 指 CrispVAE）；② P168 继续守（build 131 未发）；③ LightX2V #1883 H3 编辑、sd.cpp #2716 仅生态记录（待复现）。
+
+---
+
+## 第 103 轮 · 2026-12-26 01:00 · 01:00 主槽（state 102 ⇒ R103）
+
+> **本轮性质**：R102 打破 17 槽静默后的**首个续静默槽**——`main` HEAD 仍 **`b1b27b5b`**（committer 2026-12-24T11:25:08Z；`pushed_at` `2026-12-24T18:21:45Z` 与 R102 **逐字同**），release 仍 **`v0.1.130`**（tag `395c86f5`，**第 24 个 release 静默日**），open PR **0**，star **317（+1 vs R102=316）**，issue **14**（集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]` + `updated_at 2026-11-16T09:12:21Z` 与 R83–R102 逐条一致）。卫星仓：sd.cpp HEAD **`0a45f1ec` 未变**、LightX2V 出现新 **H3 open PR**、ModelScope **第 16 槽零变化**。**本轮跑了 1 个真实实验（P212 runtime 二判：下载 int8 件 1.56 GiB 并真 decode）**：**int8_convrot CrispVAE 被 build 130 `fast_decoder` 整件拒（`cannot read blocks.0.attn.to_qkv`），根因 = fast decoder 读 bf16、不读 int8_convrot 存储（K800，纠正 R102 K796 header-only 推断）**。签名 `b1b27b5b|v0.1.130|317`，`silent_slot_check` = NORMAL（silent_slots=1，未降级）。
+
+### 一、主仓 / 卫星仓（K797–K799）
+
+| 编号 | ★ | 结论 | 来源/日期 | 印证/冲突 |
+|---|---|---|---|---|
+| **K797** | ★ | **主仓第 18 槽（R102 破静默后续静默）**：`main` HEAD 仍 `b1b27b5b`（`commits?per_page=5` 首条即它，committer 12-24T11:25Z），`pushed_at 2026-12-24T18:21:45Z` 与 R102 逐字同；release `v0.1.130`（第 24 静默日，`compare` ahead_by 仍 5）；fork 31；**star 316→317（唯一变化）** | commits/repo/releases/compare API 实读 | 印证 R102 判活口径用 `pushed_at`+`commits[0].sha`；`updated_at 2026-12-25T15:58Z` 仅 star 抖动 |
+| **K798** | ★★ | **卫星仓真增量（LightX2V H3 open PR）**：① LightX2V HEAD `e56d2819`（12-25T16:31，含 `#1894`/`#1895` **纯 refactor 非 H3**），**首次编目 H3 open PR**：`#1888` perf(minimax_h3) 加速 video FFN down projection、`#1892` Remove h3 redundant configs、`#1880` honor `vae_decode_tile_batch_size`（均 open，**待复现**）；既有 `#1872` H3-Causal FP8 RDNA4 / `#1849` Qwen3-VL Conv3d patch 仍 open。② **sd.cpp `0a45f1ec` 未变**（`commits?since=12-24T20:00` 返回 0；`git ls-remote master` = `0a45f1ec`；`pushed_at 12-25T16:48` 是分支 push，master 无新提交）。③ **ModelScope 第 16 槽零变化**（31 files / **75,804,462,395 B**，与 R98–R102 逐值同） | LightX2V commits/pulls、sd.cpp commits+ls-remote、ModelScope files API | **均非 vpipe 接口**（LightX2V 是独立框架、Python 侧），本机 build 130 无对应；`#1884`（R102 已记合并）与本轮 `#1888/#1892` 同属 minimax_h3 性能/配置面 |
+| **K799** | ★ | **HF 社区 H3 二创新增（待复现，非 vpipe 通路）**：`HankNight/MiniMax-H3-experimental`、`Changlang1/minimax-h3-i8-turbo-fusion8-solvae-radiance`、`ModelsLab/MiniMax-H3-Looped`、`TrevSpacer/Minimaxh3-Flux3-4p150`、`AmaLS367/MiniMax-H3-Pruned-AmaFloat`、`leinops/MiniMax-H3-Uncensored-{Q4_K_M,Sakura GGUF}`。**`indhic-ai/MiniMax-H3-CrispVAE` 12-25T05:29 更新**（详见 K800）。官方 `MiniMaxAI/MiniMax-H3` lastModified `2026-11-24`（downloads 6.83M / likes 7697，未动） | hf-mirror models/search API | 全是 Quant/GGUF/LoRA 二创 repack，**非 vpipe 接口格式**；HF 官方域名仍 000，`hf-mirror.com` 唯一通道（印证记忆） |
+
+### 二、实验：P212 runtime 二判（K800–K801，★★★）
+
+| 编号 | ★ | 结论 | 证据 | 冲突/修正 |
+|---|---|---|---|---|
+| **K800** | ★★★ | **build 130 的 `fast_decoder`（VaeDecodeStage）对 `int8_convrot` 版 CrispVAE 整件拒——不是第 10 类静默丢键。** 实测（960×544×39 帧 turbo 生成 → vae-decode，`fast_decoder` 指下载的 `minimax_h3_crispvae_int8_convrot` = 1,671,838,006 B，改名 `fast_h3_vae_v2_24l.safetensors` 放 `vae_fast/`）：**日志 `failed to load MiniMax-H3's fast decoder ... (cannot read blocks.0.attn.to_qkv); inert`**（rc0、mp4 照出但 audio-only，见坑①）。**根因 = 存储格式**：dylib 明写 fast decoder「**Holds 3.2 GB (bf16)**」，读 bf16 权重；**bf16 版 CrispVAE（Range 读 header）`blocks.0.attn.to_qkv.weight` = BF16 [6144,2048]、无 weight_scale/comfy_quant**，而 **int8 版是 I8 + `weight_scale` F32[N,1] + `comfy_quant` U8[72]（int8_tensorwise/convrot）** ⇒ loader 在 block 首个投影即读不动。**pre-block 结构键全过**：int8 版（12-25 更新）**已有** `post_quant_conv`(2)/`x_embedder`(2,BF16)/`register_tokens`(1)/`norm_out`(2)/`proj_out`(2,BF16)（dylib 有 `cannot read register_tokens / norm_out / proj_out.bias`、`cannot read the embedding (post_quant_conv, x_embedder)` 两道前置门，均未触发）⇒ R102 K796「缺 4 键」已被 12-25 更新补上 | `logs/r103/p212-crispvae-abs.log`（inert=2）、`logs/r103/p212-crispvae.log`（相对路径版=does not exist）、Range header 对拍 | **纠正 R102 K796**：K796 拿 CrispVAE 对拍的是**通用 comfy-checkpoint 读侧**格式（接受 int8_convrot），但**专用 `fast_decoder` 路径要 bf16**；「int8 同形态 ⇒ 能过」的 header-only 推断被 runtime 推翻。**评测正确件是 bf16 版（`minimax_h3_crispvae_bf16.safetensors` 3.05 GiB，378 张量、同 block 名、QKV 为 BF16 标准融合）** ⇒ P212 转 bf16 待下轮实跑 |
+| **K801** | ★★ | **坑：fail-soft inert 仍产出「音频-only mp4」——「mp4 存在」绝不能当 decode 成功判据。** vae-decode inert 后，`audio-vae-decode` 仍成功（65→52000×2 样本），`save-video`（enable_video=true）写出 **27,004 B、`kMDItemCodecs = MPEG-4 AAC`、无 pixel 尺寸、时长 1.59 s** 的纯音轨文件。**判 decode 必须 `grep -c inert` 为 0 且检查 mp4 有视频轨**（不能只看文件存在/大小非零；正常 39 帧 544p clip 远大于 27 KB） | `mdls` + 日志 | 与「退出码 0 不可信」()、R86 类「片子照出但静默失效」同族；此为 **inert 版**：连退出码都 0、文件都出，但视频轨为空 |
+
+### 三、踩坑（补充）
+
+- **坑①（两处路径解析各认各的基）**：`fast_decoder: "vae_fast/xxx.safetensors"` 相对写 → `fast_decoder '...': '...' does not exist; inert`（相对基准 ≠ 模型 bundle 目录，与 K751 `hf_dir` 相对 cwd 同族）；改**绝对路径**才进入真正的 loader（`cannot read blocks.0.attn.to_qkv`）。⇒ **判 fast_decoder 件必须用绝对路径**，否则第一刀就死在路径。
+- **坑②（int8 件下 1.56 GiB 比预期的慢）**：hf-mirror 实测 ~1.9 MB/s，1.56 GiB 分三段 `curl -C -` 续传才下完（约 18 min）；**bf16 件 3.05 GiB 同速约 27 min，超出剩余预算** ⇒ 本轮只做 int8 的「格式判死」，bf16 实跑留 R104。
+
+### 四、结论
+
+本轮是**「R102 破静默后续静默 + P212 runtime 二判（int8 形式判死 / bf16 待跑）」**的槽。**上游判据级**：HEAD `b1b27b5b` 续静默（仅 star +1，K797）。**卫星级**：LightX2V 新 H3 open PR 三条（K798，非 vpipe）。**方法判据级一条（本轮核心）**：**build 130 `fast_decoder` 路径只读 bf16 fast-VAE，int8_convrot repack 整件拒（`cannot read blocks.0.attn.to_qkv`）；纠正 R102 K796「int8 同形态可过」的 header-only 推断**（K800）。**下一步**：① **R104 优先**下载 bf16 CrispVAE（3.05 GiB）→ `vae_fast/fast_h3_vae_v2_24l.safetensors` → 同管线（绝对路径）实跑，判 bf16 是否过 blocks + SSIM/PSNR 对拍；② P168 继续守（build 131 未发）；③ P212 判据改为「**bf16 变体**」并保持 ★★ 开放。

@@ -11644,3 +11644,34 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑②**：**固化判据也会错**——J2 凭 loader 描述串「期望 decoder.conv_pre」推键名空间是臆断，实读参考件证明接受件无前缀 ⇒ 判第三方件必拿已知可接受同族件对拍。
 - **坑③**：`run_in_background` 在 print 模式被拒 ⇒ 无头轮次长下载只能前台带超时，或先做零下载 header 判据。
 - **结论**：本轮是**「上游打破 17 槽静默（SeedVR2 / SAM3+Sapiens2 / Muse Glimmer）+ 卫星仓 H3 编辑能力 + P212 件头判据纠正」**的槽。上游判据级：`b1b27b5b` 增三新模型族（build 130 全零命中）、release 落后扩到 5 提交。**下一步**：① 下轮**优先**按 K796 跑 P212 runtime 二判；② P168 继续守（build 131 未发）；③ LightX2V #1883、sd.cpp #2716 仅生态记录（待复现）。
+
+### 18.103 2026-12-26 01:00 —— 第 103 轮（01:00 深度学习槽）：**R102 破静默后首个续静默槽（HEAD `b1b27b5b` 未变、star 317）；P212 runtime 二判实测——int8_convrot CrispVAE 被 build 130 `fast_decoder` 整件拒（根因=fast decoder 读 bf16 不读 int8），纠正 R102 K796**
+
+**18.103.1 检索范围**
+- GitHub `tgo-app-dev/vpipe`：commits(per_page=5) / repos / releases / pulls / issues 全走 API 实读（HEAD 用 `commits[0].sha`+`pushed_at`，不用 `updated_at`）。
+- 卫星：sd.cpp `leejet/stable-diffusion.cpp`（commits + `git ls-remote master`）、LightX2V `ModelTC/LightX2V`（commits + open pulls）、ModelScope `lightx2v/Minimax-h3-Turbo`（files API）。
+- HF（官方域 000，走 `hf-mirror.com`）：`api/models/MiniMaxAI/MiniMax-H3` + `search=minimax-h3&sort=lastModified` + `indhic-ai/MiniMax-H3-CrispVAE`（siblings + tree；int8 与 bf16 两件 header Range）。
+- 本机：`Helpers/vpipe --version`、`Info.plist CFBundleVersion`、dylib `strings`（`fast_decoder`/`vae_fast`/`cannot read` 串）。
+
+**18.103.2 新增知识（K797–K801）**
+- **K797 ★**：主仓续静默——`main` HEAD 仍 `b1b27b5b`（committer 12-24T11:25Z，`pushed_at 2026-12-24T18:21:45Z` 与 R102 逐字同），release `v0.1.130`（**第 24 静默日**，ahead_by 5），open PR 0，**star 316→317**，issue 14（同集合/同 updated_at）。
+- **K798 ★★**：卫星仓——LightX2V HEAD `e56d2819`（12-25，含 `#1894/#1895` 纯 refactor），**首次编目 H3 open PR `#1888`(FFN down projection 提速)/`#1892`(移除 h3 冗余配置)/`#1880`(vae_decode_tile_batch_size)**，另 `#1872/#1849` 仍 open（**均待复现、非 vpipe 通路**）；sd.cpp `0a45f1ec` 未变；ModelScope **第 16 槽零变化**（31 files / 75,804,462,395 B）。
+- **K799 ★**：HF 社区 H3 二创新增（`HankNight/…experimental`、`Changlang1/…i8-turbo-fusion8-solvae-radiance`、`ModelsLab/…Looped`、`TrevSpacer/Minimaxh3-Flux3-4p150`、`AmaLS367/…Pruned-AmaFloat`、`leinops/…Uncensored-Q4_K_M/Sakura GGUF`，均待复现）；**CrispVAE 12-25T05:29 更新**；官方 `MiniMaxAI/MiniMax-H3` 未动（dl 6.83M / likes 7697）。
+- **K800 ★★★（实验）**：**build 130 `fast_decoder` 对 int8_convrot 版 CrispVAE 整件拒**——下载 `minimax_h3_crispvae_int8_convrot`（1,671,838,006 B）→ 改名 `fast_h3_vae_v2_24l.safetensors` 放 `vae_fast/` → turbo 960×544×39 帧 → `fast_decoder`（绝对路径）实跑 ⇒ `failed to load MiniMax-H3's fast decoder ... (cannot read blocks.0.attn.to_qkv); inert`。**根因=存储格式**：dylib 明写 fast decoder「Holds 3.2 GB (**bf16**)」，只读 bf16；int8 版是 I8+`weight_scale`F32[N,1]+`comfy_quant`，与 bf16 版 `blocks.0.attn.to_qkv.weight`=BF16（378 张量、无 scale/comfy）对比即知。pre-block 结构键（`post_quant_conv`/`x_embedder`/`register_tokens`/`norm_out`/`proj_out`）全过（12-25 更新补齐 R102 K796「缺 4 键」）。**评测正确件=bf16 版（3.05 GiB）**。
+- **K801 ★★（坑）**：fail-soft inert 仍写**音频-only mp4**（27,004 B / `MPEG-4 AAC` / 无像素尺寸 / 1.59 s）——**「mp4 存在」≠ decode 成功**；须 `grep -c inert`=0 且 mp4 有视频轨。
+
+**18.103.3 印证与冲突**
+- **冲突（判据级，已修正）**：**R102 K796「本机接受 fast-VAE 是 int8 ConvRot 同形态 ⇒ runtime 更偏能过 blocks.*」被 R103 runtime 推翻**——K796 对拍的是**通用 comfy-checkpoint 读侧**格式，而**专用 `fast_decoder` 路径要 bf16**；int8 版在 block 首个投影 `cannot read blocks.0.attn.to_qkv` 就死。已在 `judgment-criteria.md` 追加「fast_decoder 只读 bf16」判据块。
+- **印证**：本机 build 130 不变（`--version 0.1(395c86f*0)`、`CFBundleVersion 130`、dylib 80,414,400 B）；「退出码 0 / mp4 存在都不能当成功判据」家族再得一例（K801）。
+
+**18.103.4 本轮实验**
+- **P212 runtime 二判（int8 变体）**：`sha256` 未改的下 1.56 GiB int8 件 + turbo 生成 39 帧 + `fast_decoder` 实跑（`logs/r103/p212-crispvae.log` 相对路径版=does not exist；`logs/r103/p212-crispvae-abs.log` 绝对路径版=整件拒 inert=2）；`mdls` 核实输出 mp4 为循环音轨、无视频轨。**结论：int8 判死，转 bf16 待 R104。** bf16 件（3.05 GiB，约 27 min@1.9MB/s）超本轮剩余预算，未下。
+
+**18.103.5 技能包脚本修改**
+- `~/.workbuddy/skills/vpipe-model-prepare/references/judgment-criteria.md`：新增「**fast_decoder 只读 bf16（K800）**」判据块——int8_convrot 整件拒、两条读侧不可混、「相对路径不按 bundle 解析用绝对路径」、fail-soft inert 音频-only 陷阱、单帧跳过。
+- （生态增量 K797–K799 见 `report/vpipe-daily-knowledge.md` 第 103 轮；不再重复写 ecosystem-tracking，避免与 K796 段重复。）
+
+**18.103.6 踩坑与结论**
+- **坑①**：`fast_decoder: "vae_fast/xxx.safetensors"` 相对写 → `does not exist; inert`（相对基准≠bundle 目录，与 K751 `hf_dir` 同族）；**必须绝对路径**。
+- **坑②**：int8 件下载 hf-mirror ~1.9 MB/s，1.56 GiB 分三段 `curl -C -` 续传约 18 min；**bf16 3.05 GiB 约 27 min 超预算** ⇒ 只做 int8「格式判死」，bf16 实跑留 R104。
+- **结论**：本轮是**「R102 破静默后续静默 + P212 runtime 二判（int8 判死 / bf16 待跑）」**槽。**上游判据级**：HEAD `b1b27b5b` 续静默、star +1（K797）；**方法判据级（核心）**：build 130 `fast_decoder` 只读 bf16、int8_convrot 整件拒，纠正 K796（K800）。**下一步**：① **R104 优先**下 bf16 CrispVAE（3.05 GiB）→ 同管线实跑，判 blocks 是否过 + SSIM/PSNR 对拍；② P168 继续守（build 131 未发）；③ P212 转 bf16 保持 ★★ 开放。

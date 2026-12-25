@@ -108,3 +108,11 @@ bf16 3,279,869,446 B；自述 RTX 5090 / tela INT8 下 5 s 1280×736 解码 1.66
   作签名，连续 ≥3 槽不变（exit 20）时只记状态行、不新开 K 条目，预算转给 P1 判据实验；
   卫星源新件 / issue·PR·release 变化 / 具备零生成判据时强制不降级。
 - **同步即事实**：`nightly_sync.sh` 失败必须显式报错，禁止静默降级为「仅本地提交」。
+
+## fast_decoder 只读 bf16（K800，2026-12-26 R103 实测固化）
+
+- **判据**：`VaeDecodeStage` 的 `fast_decoder` 键（MiniMax-H3 专用快解码器，来自 NVIDIA StreamRender-H3 的 24 层 ViT）**只接受 bf16 存储**的件。**int8_convrot repack（I8 weight + `weight_scale` F32[N,1] + `comfy_quant` int8_tensorwise）会被整件拒**，错误串 `failed to load MiniMax-H3's fast decoder from '<path>' (cannot read blocks.0.attn.to_qkv); inert`。dylib 明写「The fast decoder … Holds 3.2 GB (bf16)」——**存储是 bf16，动态 int8 GEMM 只是运行期加速（`i8_gemm`/`i8_gemm_tier`），不是存储格式**。
+- **不要混淆两条读侧**：通用 comfy-checkpoint 读侧（released VAE、`vae/` 目录）**接受** int8_convrot；但**专用 `fast_decoder` 路径要 bf16**。R102 K796 曾据 header-only 对拍推断「int8 同形态 ⇒ 能过」，已被 R103 runtime 推翻（K800）——**判能否挂 fast_decoder，必须拿 bf16 件、且实跑 decode，不能凭与通用读侧的 header 相似度推**。
+- **fast_decoder 路径解析**：`fast_decoder` 值里的相对路径**不按模型 bundle 目录解析**（`vae_fast/xxx.safetensors` 相对写 → `'...' does not exist; inert`）；**用绝对路径**。文件放 `<bundle>/vae_fast/`，本机认的名字是 `fast_h3_vae_v2_24l.safetensors` / `fast_h3_vae_noncausal_24l.safetensors`。
+- **fail-soft 陷阱**：fast decoder 载入失败时 stage 变 `inert`（rc0、pipeline 继续），`save-video` 仍会写出**音频-only mp4**（如 27 KB / `MPEG-4 AAC` / 无像素尺寸）。**判 decode 成功：`grep -c inert` 必须为 0，且 mp4 要有视频轨**，不能只看「mp4 存在」。
+- **released decoder vs fast decoder**：fast decoder 只解码 clip（多帧 latent）；**单张图（单 latent 帧）会被 `unset fast_decoder for it. Skipping` 跳过**，测它必须用多帧 clip。latent 统计仍来自 `hf_dir` 的 released VAE。
