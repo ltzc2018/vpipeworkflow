@@ -12,7 +12,8 @@
 #     check: 守卫判定（并发锁保护）；force: 手动立即运行（忽略日期，仅拒并发）
 #   由 launchd 调用时固定传 check；用户手动"立即运行"传 force。
 #
-# 退出码：0=成功闭环 / 11=并发中跳过 / 12=worker 疑似仍在跑（保留锁防双跑，90min TTL 自动过期）/ 其它=失败（锁已清理，不推进轮次）
+# 退出码：0=成功闭环 / 10=03:00 补偿槽当日已闭环跳过（P3-1）/ 11=并发中跳过 /
+#         12=worker 疑似仍在跑（保留锁防双跑，90min TTL 自动过期）/ 其它=失败（锁已清理，不推进轮次）
 # ============================================================================
 set -u
 
@@ -72,10 +73,15 @@ log "===== P39 无头执行启动 slot=$SLOT mode=$MODE ====="
 cd "$LAB" || { log "FATAL: 无法进入 $LAB"; exit 1; }
 
 # ---- 第 0 步：守卫判定（复用已测试的 nightly_guard.sh）----
-log "守卫判定: bash scripts/nightly_guard.sh $MODE"
-bash scripts/nightly_guard.sh "$MODE"
+# ★ P3-1：把槽位传给守卫；03:00 补偿槽仅在「无并发锁 AND 当日未 release」时才跑
+log "守卫判定: bash scripts/nightly_guard.sh $MODE $SLOT"
+bash scripts/nightly_guard.sh "$MODE" "$SLOT"
 GUARD_EXIT=$?
 log "守卫退出码=$GUARD_EXIT"
+if [ "$GUARD_EXIT" -eq 10 ]; then
+  log "✅ 03:00 补偿槽跳过：当日 01:00 主槽已闭环（如需重跑请手动传 force）"
+  exit 10
+fi
 if [ "$GUARD_EXIT" -eq 11 ]; then
   log "并发锁未释放，本槽跳过（另一轮真在跑）"
   exit 11

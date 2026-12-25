@@ -90,3 +90,30 @@
 **建议**：正式使用前把参考图预先裁成与输出接近的比例（832×480 附近），避免 447% 这类过度上采样。
 
 **目检结果**：白背心配深蓝百褶裙、黑色长发、摄影棚柔光箱布景，服装与配色完全继承参考图；镜头从背面绕到正面并推进到面部特写，服装全程保留。画面无水印、无字幕。
+
+---
+
+## 2026-12-12 · 编辑模式（LightX2V `minimax_h3_edit`，**待复现**）
+
+> 来源：ModelTC/LightX2V PR #1778（**open，未合并**，head `e00d2428`）+ `scripts/minimax_h3/README.md@e00d2428`。社区/上游单仓实现，本机无对应二进制，**一律待复现**。
+
+| `edit_mode` | 输入 | 步数 / 基座 |
+|---|---|---|
+| `remake` | 编辑后的首帧（+ 可选尾帧）+ prompt | **8 Euler 步**，FL2V Turbo v1.2 |
+| `swap`（换头） | 驱动视频 + 替换头部肖像 | Ref2V Turbo Fusion v1.0 |
+| `removal`（去人） | **24 fps** 引导片（人用**纯绿**遮挡）+ 干净首帧 | 同 Fusion；长片 **22 帧重叠窗**再裁到输入长度；输出静音轨 |
+| `motion_transfer` | 驱动视频 + 目标图 | **Pika 6 步 LCM**，strength 1.0 |
+| `character_swap` | 驱动视频 + 1..N 角色图 | Pika Flex 1.0 + Character Swap v1.5 @0.5 |
+
+**共同固定值**：`video_flow_shift = 12`、`audio_flow_shift = 3`（**双 shift，不是单值**）。
+
+**静默失效新增第 7 类的第三态**：`removal` 的「绿幕洞」与 Union 2.0 的「中位色洞（`post_norm`）」「黑洞（`pre_norm`）」并列——**三种洞色协议在文件里都无标识**，配错只体现为边缘渐变发黑/发绿，不报错。
+
+**去重前提**：Pika 6 步需先跑 `tools/convert/prepare_minimax_h3_edit` 把 adapter **预合并**进 BF16 transformer 并生成 AdaLN cache；直接用未合并件会得到「adapter 未生效」的空转结果。
+
+## 2026-12-25 · 第 9 类静默失效位：能力协商静默（K766，P3-3 固化）
+
+- 上游 `minimax-h3-video-attention/1`：图只在 host 声明该能力时才要 attention map；**旧 host 忽略这些键跑 dense**，TP peer 老则它那批 head 跑 dense、**保持同步、不报错**（"the clip comes out wrong without a sign"）。
+- 数值陷阱：TP 分裂与不分裂只差 **3.6e-3–6.3e-3 rel-L2**，而单 arm 效应 **3.6e-2–0.22** ⇒ 这点舍入正好掩盖「一半 head 跑 dense」。
+- **现行判据**：不能只看成功退出码与近似 PSNR，必须查 host 能力声明 + dylib 命中 + 日志回显；本机 build 130 对 `video_attention_*` 5 键 0 命中（K768）。
+- 完整四条判据（含同基座不同件头、autotune 噪声底、同步字节校验）见 `vpipe-model-prepare/references/judgment-criteria.md`。

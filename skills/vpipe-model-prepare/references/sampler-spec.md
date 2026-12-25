@@ -114,7 +114,7 @@ ComfyUI 的 `er_sde` 每步受控重注噪 → 误差重新随机化 → 沸腾�
 
 **实验**：`vpipe-lab/scripts/{make_p18_pipelines.py,p18_runner.sh,p18_analysis.py}`，3 臂串行。
 静态夹具（22 帧 / 1344×768 / 8 步 / seed 42 / Ref2VA 8-step 768p 适配器 / shift 6.0-3.0），
-**三处 `autotune: false`** → 漂移 = 0（逐位验证见下）。
+**三处 `autotune: false`** → 该轮漂移 = 0（逐位验证见下；★ **现行限定**：R99 K779 证明 `autotune` 管耗时不管像素，竞速开时本机也可能逐位相同，**噪声底必须每轮现场量**，见 `judgment-criteria.md` J3）。
 
 | 臂 | sampler 端口 | method | 产物字节 | 用时 |
 |---|---|---|---|---|

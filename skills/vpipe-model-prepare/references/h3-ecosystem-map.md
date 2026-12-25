@@ -1569,3 +1569,49 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
 - **Dial 的 time curve 不兼容**（流式自己分 chunk，不与曲线混；给该行去掉 `time` 或设 `taomate: off`）。
 
 **registry 名**：`TaoLiveAIGC/TaoMate-H3`，`model_type: minimax-h3-lora`，`parent_model_type: minimax-h3-fl2va`，变体串「TaoMate 3-step streaming T2AV (TaoLiveAIGC)」。**本机磁盘无此权重**（`~/AI-Models` 下 0 命中）。
+
+## 第 95 轮（2026-12-22 01:00）—— AdaLN bake 的三态与准入判据（K738–K742）
+
+> 来源：本机 build 130 九臂实测（`logs/r95/*.log`、`report/snapshots/r95/p206-adaln-bake-verdict.json`）+ HF `tree/main` 的 `lfs.oid`。零下载。
+
+### 1）★★★ bake 准入 = 「表 MB 数 vs 预算 MB 数」硬比较，**被拒 fail-soft**（K738）
+
+- 默认（不设 env）：`MetalMiniMaxH3Transformer: baked AdaLN for 4 steps (7 rows) -- 51 projections (13216 MB of weights) replaced by 64 MB of tables, and no longer streamed per step`
+- `VPIPE_H3_ADALN_BAKE_MAX_MB=1`：`denoise: AdaLN not baked (minimax-h3 bake_adaln: 4 steps would need 64 MB of tables, over the 1 MB budget (VPIPE_H3_ADALN_BAKE_MAX_MB)); running the projections per step`，**rc0 照常出片**。
+- `=100` / `=1024` / `=4096` 全部 baked，行与默认逐字同。
+- **税额随步数变**：`rows = 2×steps−1`（K680），4 步 7 行 64 MB；步数越多表越大。**判「预算够不够」要按本次步数算，不能背 64 MB。**
+
+### 2）★★★ `footprint` 行是准入的**预指示器**（K739）
+
+| bake 结果 | 那行 |
+|---|---|
+| 准入 | `MiniMax-H3 footprint 21 GB (others 34 GB, less 12 GB the AdaLN bake retires) + 8 GB headroom -> STREAM blocks` |
+| 被拒 | `MiniMax-H3 footprint 34 GB (others 34 GB, less 0 GB the AdaLN bake retires) + 8 GB headroom -> STREAM blocks` |
+
+- **这行出现在 denoise 之前**，比 `baked AdaLN` / `AdaLN not baked` 更早，**只读它就能判准入**。
+- 被拒时整条 pipeline 会 **stream** 全部 50 块（`DiT residency ended at 0 of 50 blocks`），但 24 GB 机器照样跑完（+9 s）。
+
+### 3）★★ 烘焙**不改像素**，只值 8.7%（4 步短片段）（K739）
+
+- 不 bake vs bake：**8/8 帧 `max=0` 全同**、mp4 同为 **441,238 B**（sha 不同）。
+- 墙钟 **111 s（不 bake）vs 102–103 s（bake）**，差在 denoise；vae decode 不变。
+- ⇒ **判画质问题时不需要关 bake；判内存/速度才需要**。
+
+### 4）★★ `VPIPE_H3_REBAKE=1` 在单次 pipeline 内**没有任何可观测行**（K740）
+
+- dylib 有 `AdaLN tables for these {} steps kept from the last bake`，但单次 pipeline 里只 bake 一次、没有「上一次」可留 ⇒ 该行不 emit。
+- **别把「没打这行」判成 env 写错**；要验它必须在同一进程里跑两次生成。
+
+### 5）★★ 判「HF 上的 upscaler 是不是同一个件」读 `lfs.oid`，不读名字（K742）
+
+- `36shui6gao/minimax_h3_latent_upscaler_3d_fp16_V2` 与 `SOLRICKS/MiniMax-H3-Upscaler:minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors`
+  **`lfs.oid` 完全相同** = `043e5a48e161610ef6c3ea974645220354d06fa618abca15f76d084812eb55c2`（各 690,592,672 B），header 逐字节同。
+- ⇒ 名字里的 `V2` 是重命名，不是重训。**真·重训件**是 `George0667/MiniMax_Temporal_Upscaler` 的 `v2_fp16`（690,592,736 B，数据区不同，K245）。
+- 反例对照组（**真两件**）：`36shui6gao/rh-…-ref2va-pruned-zs05-int8-convrot.safetensors-unet` 的 `minimax_h3_ref2va_pruned_zs05_int8_convrot_B.safetensors` = `48063ec3…d8c5`（20,970,379,798 B），而 `yichengup/…-tyc-zs05-ltxqnorm-int8-convrot` = `708da592…251f`（20,970,382,496 B）、其姊妹 `…ltxqk25…` = `569e5216…724a0b`（20,970,382,960 B）——三者 `lfs.oid` 与字节数**各不相同** ⇒ 名字像但确实是三件。
+- **两件同名的省事判据**：`curl -sL hf-mirror.com/api/models/<id>/tree/main | jq '.[].lfs.oid'`，比拉 690 MB/21 GB 便宜得多。
+
+### 6）★★ 本轮 A/B 纪律：**同配置离群臂必须复跑**（K741）
+
+- 臂 F（预算 1024）一次跑出 `mean 6.8–7.5 / max 144–218`，而同配置 F2 复跑 `max=0`、字节回到 441,238 B。
+- 本会话噪声底 **0**（A/A2/A3 三跑 8/8 全同），所以 F 的 mean 7 不是噪声，是**一次性路径分叉**；未定位，怀疑与 `residency probe reclaimable` 在 6434 vs 6558 MB 间浮动有关（K686 机制、但幅度更大）。
+- **纪律**：任一臂与同配置重复臂不一致，先复跑该臂，再谈效应。

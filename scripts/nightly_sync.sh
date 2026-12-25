@@ -42,7 +42,7 @@ log "当前 HEAD：$(git -C "$REPO" log -1 --format='%h %ad %s' --date=short)"
 # ---------- 2. 复制本轮变更 ----------
 log "复制技能包 / 脚本 / 流水线 / 报告 ..."
 
-# 2.1 技能包（以实验室副本为准，实验室副本 = 安装版）
+# 2.1 技能包（★ 2026-12-25 P3-3 修正：实验室 skills 目录缺失时回退安装版，仅取 vpipe-*）
 # ⚠️ 2026-11-18 第 3 轮修正：BSD 的 `cp -R src/ dst/` 是「把 src 的**内容**铺到 dst」，
 #    而 src 带了尾斜杠 → 旧写法 `cp -R "$d" "$REPO/skills/"` 会把每个技能的内容
 #    **平铺**到仓库的 skills/ 顶层（skills/SKILL.md、skills/references/、skills/assets/…），
@@ -54,11 +54,19 @@ log "复制技能包 / 脚本 / 流水线 / 报告 ..."
 #     cp -R src/  dst/   → dst/src/...     ← 仍然嵌套（源带斜杠被忽略）
 #     cp -R src/. dst/   → dst/...         ← ★ 唯一正确的「铺内容」写法
 #     cp -R src   dst/   → dst/src/...     ← 嵌套
-#   ⇒ 第 6 轮用旧写法 `cp -R "$d" "$REPO/skills/$name/"` 重新制造了**嵌套副本**
-#     `skills/<name>/<name>/…`（21 个条目入库），而正确定位 `skills/<name>/references/…`
-#     仍是旧内容 → 「树里有这个文件」但内容陈旧。
 #   ⇒ **正解：源写成 "$d."（带 /.），目标带斜杠**；并在复制后**逐文件比字节数**。
-for d in "$LAB"/skills/*/; do
+#
+# ★★★ 2026-12-25 P3-3 再修正：实验室 $LAB/skills 不存在时旧循环 0 次空转、
+#   2.1c 字节校验也 0 次却报「✅ 通过」，形成假闭环。回退到安装版 ~/.workbuddy/skills
+#   且只筛 vpipe-*（排除非 vpipe 技能与 .mdb 运行时文件），零目录直接 fail。
+SKILL_SRC="$LAB/skills"
+if [ ! -d "$SKILL_SRC" ] || [ -z "$(ls -d "$SKILL_SRC"/vpipe-*/ 2>/dev/null)" ]; then
+  SKILL_SRC="$HOME/.workbuddy/skills"
+  log "实验室 skills 目录缺失/无 vpipe-*，回退安装版：$SKILL_SRC"
+fi
+SKILL_COUNT=$(ls -d "$SKILL_SRC"/vpipe-*/ 2>/dev/null | wc -l | tr -d ' ')
+[ "$SKILL_COUNT" -ge 1 ] || fail "技能包源无 vpipe-* 目录（$SKILL_SRC），禁止静默跳过"
+for d in "$SKILL_SRC"/vpipe-*/; do
   name=$(basename "$d")
   [ -d "$d" ] || continue
   mkdir -p "$REPO/skills/$name"
@@ -78,12 +86,18 @@ if [ -n "$NESTED" ]; then
   done
 fi
 
+# 2.1b2 排除安装版运行时产物（.mdb / __pycache__ / 临时 prompt），避免推入 public 仓库
+find "$REPO/skills" \( -name '*.mdb' -o -name '__pycache__' -o -name '*.pyc' \
+  -o -name 'temp-prompt.json' -o -path '*/assets/prompt.txt' \
+  -o -path '*/assets/out' -o -path '*/assets/t2i' \) -exec rm -rf {} + 2>/dev/null
+
 # 2.1c ★ 复制后逐文件比字节数（不能只看「树里有这个文件」—— 第 3/6 轮各踩过一次）
 SKILL_BAD=0
-for d in "$LAB"/skills/*/; do
+for d in "$SKILL_SRC"/vpipe-*/; do
   name=$(basename "$d")
   [ -d "$d" ] || continue
   while IFS= read -r rel; do
+    echo "$rel" | grep -Eq '(\.mdb$|__pycache__|\.pyc$|temp-prompt\.json$|^./assets/prompt\.txt$)' && continue
     a=$(wc -c < "$d$rel" 2>/dev/null || echo -1)
     b=$(wc -c < "$REPO/skills/$name/$rel" 2>/dev/null || echo -1)
     if [ "$a" != "$b" ]; then
@@ -99,16 +113,20 @@ log "✅ 技能包逐文件字节校验通过"
 
 # 2.2 脚本与流水线
 cp -R "$LAB"/scripts/. "$REPO/scripts/" 2>/dev/null
-cp -R "$LAB"/pipelines/. "$REPO/pipelines/" 2>/dev/null
+if [ -d "$LAB/pipelines" ]; then
+  cp -R "$LAB/pipelines/." "$REPO/pipelines/" 2>/dev/null
+else
+  log "⚠️  实验室 pipelines 目录不存在，跳过覆盖（保留仓库现有流水线）"
+fi
 
-# 2.3 报告 → docs/reports/（含两份主报告 + SOP + 知识台账 + 轮次状态）
+# 2.3 报告 → docs/reports/（含两份主报告 + SOP + 知识台账 + 轮次状态 + P3-2 静默签名）
 mkdir -p "$REPO/docs/reports"
 # ★ 2026-12-17 修正：现行看板是 v2（R83 起 worker 只改 v2），旧清单里没有它
 #   ⇒ R83 的 v2 修订从未入库。补入复制清单。
 for f in "vpipe-H3-部署与测试报告.md" "vpipe-后续计划任务.md" "vpipe-后续计划任务-v2.md" "vpipe-daily-knowledge.md" \
          "vpipe-夜间自动任务SOP.md" "vpipe-upstream-issues.md" "vpipe-能力与速度总表.md" \
          "vpipe-流水线手册.md" "pipelines-inventory.tsv" \
-         ".auto-round-state.json"; do
+         ".auto-round-state.json" ".silent-signature.json"; do
   [ -f "$LAB/report/$f" ] && cp "$LAB/report/$f" "$REPO/docs/reports/$f"
 done
 [ -d "$LAB/report/issues" ] && cp -R "$LAB/report/issues" "$REPO/docs/reports/" 2>/dev/null

@@ -190,6 +190,7 @@ $VPIPE --list-models | head -50
 - `references/texture-boiling.md` —— **纹理沸腾（上游 issue #55）**：三指标严格实现、静态夹具地板、可复现性开关、**`dmd` 是本机唯一零下载的缓解手段（压低 13%，非根治）**
 - `references/relayvsr-flashvsr.md` —— ★★ **原生 Metal 视频超分**（RelayVSR 4× / FlashVSR+ 4×）：内存账与本机 24 GB 可行性判定、**本地 build 已有 FlashVSR**、ModelScope 权重可得性、接缝 15 帧周期判据
 - `references/troubleshooting.md` —— 常见故障排查
+- `references/judgment-criteria.md` —— ★★★ **判据与静默失效位固化**（K766 能力协商静默 / K778 同基座不同件头 / K779 `autotune` 管耗时不管像素与噪声底现场量 / SOP 14.12 `cp` 尾斜杠与逐文件字节校验 / P3 调度治理索引）
 - `assets/prepare-minimax-h3-8bit.vpipeline` —— 改写版 FL2VA 准备（修了 #15）
 - `assets/prepare-ref2va-8bit-hardlink.vpipeline` —— 硬链接复用版 Ref2VA 准备（省 27 GB）
 - `assets/prepare-pika-h3-flex.vpipeline` —— Pika adapter 准备

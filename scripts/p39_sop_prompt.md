@@ -1,4 +1,4 @@
-你是 vpipe **每日深度学习** agent。现在是槽位 __SLOT__（2026-12-13 起：01:00 主槽 + 03:00 补偿槽，两槽同构），第 __ROUND__ 轮（__TS__），由 launchd 无头调度触发。
+你是 vpipe **每日深度学习** agent。现在是槽位 __SLOT__（2026-12-25 P3-1 起：01:00 主槽每日必跑，03:00 补偿槽仅当 01:00 未闭环才由守卫放行；手动 `force` 可补跑），第 __ROUND__ 轮（__TS__），由 launchd 无头调度触发。
 
 工作目录固定为 `/Users/minichen/WorkBuddy/2026-11-12-21-10-11/vpipe-lab`。所有文件操作用绝对路径。
 
@@ -30,13 +30,24 @@
 **去重铁律**：只写增量（与主报告 13–18 节重复的不重复写）；`静默/零迹象`是有时效快照须按日复查（K121 寿命仅 1 天即被推翻）。这是知识去重，不是跳过整轮。
 **口径警示**：社区二手来源（博客/简报）须标注「待复现」，不并入已验证能力；release **v0.1.130（tag `395c86f5`）落后 main 2 个提交**，引用能力须注明 commit；「本机有没有」一律量 `Contents/Frameworks/libvpipe.0.dylib`（59 MB），**不是** `Helpers/vpipe`（107 KB launcher）。
 
+### ★★ P3-2 静默槽知识降级判据（2026-12-25 起强制执行）
+实读上游三元组后立即跑（HEAD 用 `commits[0].sha` 或 `pushed_at` 对应的 sha，不要用 `updated_at`）：
+```bash
+bash scripts/silent_slot_check.sh <HEAD_SHA> <RELEASE_TAG> <STAR> __ROUND__
+```
+- 退出码 `0`（NORMAL）：按以下第 2–4 步正常记 K 条目与报告。
+- 退出码 `20`（**DEGRADED**：相同 `HEAD + release + star` 连续 ≥3 槽无变化）：**本轮静默槽降级** —— 只做两件事：① 在看板第 0 节表下追加**一行状态行**（写明签名、连续静默槽数、卫星源一句话摘要）；② 主报告 `18.__ROUND__` 只写一行同内容状态；**不新开 K 条目、不追加 `vpipe-daily-knowledge.md` 新知识表**，把检索预算转给 P1 判据实验（有件头/零生成判据的待验项，如 P212/P205/P191③）。
+- **强制不降级的例外**：卫星源（sd.cpp / LightX2V / ModelScope / HF）出现与本机直接相关的新件或新提交；上游 issue / PR / release 状态变化；或本轮具备可零生成验证的判据 → 仍按 NORMAL 记增量。
+- 无论哪档，**第 5 步 sync + 第 6 步 release 照旧必做**；API 实读与按日复查不得省略。
+
 ## 第 2 步：消化固化
 - 新知识 → 追加到 `~/.workbuddy/skills/vpipe-*/references/*.md`（注明日期与来源，只追加）；社区二手源标注「待复现」
 - 待验证能力 → 登记到 **`report/vpipe-后续计划任务-v2.md`**（2026-12-12 起的权威看板；新 P 编号从 **P168** 起，旧 `vpipe-后续计划任务.md` 已冻结为历史）
-- 本轮全部新增知识 → 追加到 `report/vpipe-daily-knowledge.md`（只追加，格式照上一轮：编号 K### + 表格 + 印证/冲突 + 本轮实验 + 坑）
+- 本轮全部新增知识 → 追加到 `report/vpipe-daily-knowledge.md`（只追加，格式照上一轮：编号 K### + 表格 + 印证/冲突 + 本轮实验 + 坑）；**若上一步判为 DEGRADED，则跳过本条与新知识 K 条目，仅保留状态行**
+- ★ 判据固化落点统一索引：`~/.workbuddy/skills/vpipe-model-prepare/references/judgment-criteria.md`（K766/K778/K779 + SOP 14.12）；新判据只追加、不覆盖既有实测表
 
 ## 第 3 步：两份报告必须更新
-1. `report/vpipe-后续计划任务-v2.md`（**权威看板，取代旧的同名文件**）：更新第 0 节基线表（App build / `main` HEAD / release tag / 本地源码树）；在表下追加一行「第 __ROUND__ 轮 · __TS__ 深度学习槽」记录本轮判决；把新 P 登记进第 2/3/4 节（新编号从 P168 起）；按实际情况改第 4 节末尾的「执行顺序」。
+1. `report/vpipe-后续计划任务-v2.md`（**权威看板，取代旧的同名文件**）：更新第 0 节基线表（App build / `main` HEAD / release tag / 本地源码树）；在表下追加一行「第 __ROUND__ 轮 · __TS__ 深度学习槽」记录本轮判决（DEGRADED 时只写一行状态行）；把新 P 登记进第 2/3/4 节（新编号从 P168 起）；按实际情况改第 4 节末尾的「执行顺序」。
 2. `report/vpipe-H3-部署与测试报告.md`：在「## 18. 夜间自动知识同步」下追加「### 18.__ROUND__ __TS__ —— <主题>」，含 18.__ROUND__.1 检索范围 / .2 新增知识 / .3 印证与冲突 / .4 本轮实验 / .5 技能包脚本修改 / .6 踩坑与结论。**不改写 13–17 节历史正文**。
 
 ## 第 4 步：实验验证（有条件）

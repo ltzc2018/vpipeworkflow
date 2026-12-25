@@ -1,0 +1,102 @@
+# 判据与静默失效位固化（K766 / K778 / K779 / SOP 14.12）
+
+> 本文件由 P3-3 治理（2026-12-25，用户确认）把四条反复踩到、且曾被写错或漏写的判据固化到技能包。
+> 来源为 `report/vpipe-daily-knowledge.md`、`report/vpipe-H3-部署与测试报告.md` 与 `report/vpipe-夜间自动任务SOP.md`；
+> **只追加、不覆盖既有实测表**。与既有 references 冲突时，以本文件标注的「现行口径」为准。
+
+---
+
+## J1 · K766（R98，2026-12-22）能力协商静默 —— 第 9 类静默失效位
+
+**现象**：`minimax-h3-video-attention/1` 图只在 host 明确声明该能力时才要求 attention map；
+**旧 host 直接忽略这些键、跑 dense，零报错**。张量并行下，若某个 TP peer 版本老，
+**它那批 head 跑 dense、保持同步、不报错**（上游原文 "the clip comes out wrong without a sign"）。
+
+**为什么难发现（数值判据）**：TP 分裂与不分裂只差 **3.6e-3–6.3e-3 rel-L2**（两路部分和舍入），
+而单个 arm 的真实效应是 **3.6e-2–0.22** ⇒ 这点舍入量级**正好掩盖「一半 head 跑 dense」**。
+
+**现行口径**：
+- 上游视频注意力图五键（`video_attention_*`）+ 三条硬判据（双向硬要求 / pin `all` 与 `chunk` 语义相反 / 与 VDN·TaoMate 互斥，见 K765）。
+- 本机 build 130 对 `video_attention_*` **5 键全 0 命中**；`spark_attn` 的 7 命中全是 `dsv41_spark_attn` 撞名，feature 号仍 **75**（K768）。
+- ⇒ **判「能力是否生效」不能只看成功退出码与 PSNR 近似**，必须查 host 能力声明 + dylib 字符串命中 + 日志回显；
+  跨版本/跨 peer 组合要按「静默降级」而非「报错」来设计验收。
+
+**关联**：前 8 类静默失效位见 K3xx/K4xx 族；与 K635「不给白名单只给 `NO_` 逃生阀」是同一设计哲学的两端。
+
+---
+
+## J2 · K778（R99，2026-12-22）同基座 ≠ 同件头（CrispVAE 结构判据）
+
+**对象**：HF `indhic-ai/MiniMax-H3-CrispVAE`（lastModified `2026-12-22T18:50:44Z`），
+decoder-only（保留 H3 VAE encode、audio VAE 不变），从 NVIDIA **24 层 `Efficient-Large-Model/Sol-H3-VAE`** 起步，
+加 `clip-wide content anchor` + `detail head`，对着 36 层 H3 VAE 训练；int8 **1,671,838,006 B / 1.557 GiB**，
+bf16 3,279,869,446 B；自述 RTX 5090 / tela INT8 下 5 s 1280×736 解码 1.66 s、15 s 4.70 s，约快 2.2–2.4×。
+
+**两条件必须同时量，缺一不可**（P212 判据）：
+1. **同基座**：本机 dylib 的 fast decoder 串明写「24-layer ViT over windows of 5 latent frames × 16 × 16 tokens，
+   no tiles，from NVIDIA's StreamRender-H3」，期望 `vae_fast/fast_h3_vae_{v2,noncausal}_24l.safetensors`；
+   CrispVAE `__metadata__` = `tela.arch h3_perceiver_fast_vae` / `tela.num_layers 24` / `tela.tap_at 20` /
+   `tela.use_anchor 1` / `tela.use_detail 1` / `tela.q_dil 1,1,2,4`。
+2. **件头结构**：CrispVAE 570 张量，顶层 `blocks.`(480) / `detail.`(57) / `anchor.`(16) /
+   `tap_gate.`(4) / `tap_up.`(4) / `norm_out.`(2)，**没有 `decoder.conv_pre` / `decoder.x_embedder` / `decoder.proj_out`**；
+   量化是 `blocks.N.{attn.to_qkv,attn.to_out,ff.w1,ff.w2}.weight_scale F32 [N,1]` + i8 `weight`
+   （per-output-channel 标量），**不是**本机 `token` / `token_plain` 两档。
+
+**判决方法（零生成成本，只需 decode 一次）**：改名为 `fast_h3_vae_v2_24l.safetensors` 放入 `vae_fast/` 后——
+- 整件拒（`'{}' is not MiniMax-H3's fast decoder ({})`）→ 错误串里会带上它缺的**第一个**名字，可反推 loader 严格键集；
+- 若只读 `blocks.*` 子集并**静默丢弃** `anchor`/`detail`/`tap_*` → **第 10 类静默失效位**（增益头全丢但片子照出）。
+
+**现行口径**：同基座只说明来源同族，**不能推出可直接挂载**；必须先比件头键集与 scale 形态。
+
+---
+
+## J3 · K779（R99，2026-12-23）`autotune` 管耗时不管像素；噪声底每轮现场量
+
+**实测四臂（零下载，`local/MiniMax-H3-FL2VA-8bit`，960×544×24 帧 / 4 步 / seed 6 / `i8_gemm:true` / Turbo LoRA v4-600-ema @1.0）**：
+- A×2 = `autotune` 默认(on)，B×2 = `generate-video` + `vae-decode` + `audio-vae-decode` 三处 `autotune:false`。
+- 逐帧（960×544 原生分辨率、6 帧采样）：A1 vs A2 / B1 vs B2 / A1 vs B1 **全部 `meanAbs=0.000 p99=0 max=0 changedPct=0.00`**。
+- PCM（208,000 B / 104,000 样本）：A1 vs A2 与 A1 vs B1 **100.00% 逐样本同（maxdiff 0）**；B1 vs B2 仅 2/104,000 样本差 1 LSB。
+- 耗时侧才见效应：`gemm autotune` **5018/5009 ms → 0/0**，首帧前 **5192 → 173 ms**，墙钟 **87/88 → 82/83 s（−5.7%）**。
+
+**三条判据级修正（现行口径，优先于 `texture-boiling.md` §8.1 / `relayvsr-flashvsr.md` §5,§7 / `h3-prompt-format.md` §4 的旧绝对表述）**：
+1. `autotune:false` 在本机**确实生效**（`gemm autotune` 行从 5 s 变 0），但它**消除的是首帧前的竞速开销，不是像素分叉的唯一来源**。
+2. 上游 `accel-keys.h` 的「two identical runs measured 21 dB apart」是**上游在其测试形状上的断言**；
+   本机 960×544×24/4 步上竞速开着也可能逐位相同 ⇒ **不能写成「关掉就一定 bit-for-bit」**。
+3. 同轮 `DiT residency ended at 30 vs 32 of 50 blocks`（12146 vs 12956 MB）两跑像素仍逐位相同 ⇒
+   **R86 K686 / R87 K692 / R93 K728「驻留块数浮动 ⇒ 数值路径变」的因果降级为「部分成立」**：
+   它**既不充分也不必要**。**噪声底必须每轮两跑现场量**，不能拿 residency 块数当解释。
+
+**保留的操作纪律**：新 stage 第一次跑仍显式写 `autotune:false`（关竞速既更可复现又更快），
+但写验收报告时必须给出当轮实测噪声底，不得用历史 bit-for-bit 结果外推。
+
+---
+
+## J4 · SOP 14.12（R6，2026-11-18）`cp` 尾斜杠语义反转 + 逐文件字节校验
+
+本机 `cp` 走 sandbox shim，**尾斜杠语义与 BSD 相反**（三个用例实测）：
+
+| 写法 | 实际结果 |
+|---|---|
+| `cp -R src/  dst/` | `dst/src/…` ← **仍然嵌套**（源带斜杠被忽略） |
+| **`cp -R src/. dst/`** | **`dst/…`** ← ★ 唯一正确的「铺内容」写法 |
+| `cp -R src   dst/` | `dst/src/…` ← 嵌套 |
+
+旧写法曾造成 `skills/<name>/<name>/…` 嵌套副本入库、正确定位文件长期陈旧（「树里有这个文件，但内容陈旧」）。
+现行 `scripts/nightly_sync.sh` 已固化三步：① 源写 `"$d."` 铺内容；② 清理嵌套副本；
+③ **复制后逐文件比字节数，任一不一致即 `fail` 中止推送**。
+
+**通用教训**：同一台机器、同一个命令，语义可能因执行环境（沙箱 shim / 容器 / 远程）而变；
+**要把「每次复制后逐文件比字节数」内置进脚本**，不能留给 SOP 的人工条款。
+2026-12-25 补充：`$LAB/skills` 缺失时 `for d in "$LAB"/skills/*/` 会空转并误报校验通过 ⇒
+`nightly_sync.sh` 已加**技能包源回退到 `~/.workbuddy/skills`（仅 `vpipe-*`）与零目录 fail**。
+
+---
+
+## 关联调度治理（P3-1 / P3-2，2026-12-25）
+
+- **补偿槽按需触发**：`nightly_guard.sh check 03:00` = 「并发锁(11) OR 当日已 release(10)」；
+  `01:00` 主槽与 `force` 只看并发锁。退出码 `10` 表示补偿槽跳过而非失败。
+- **静默槽知识降级**：`silent_slot_check.sh <HEAD> <release> <star> <round>` 用 `HEAD + release + star`
+  作签名，连续 ≥3 槽不变（exit 20）时只记状态行、不新开 K 条目，预算转给 P1 判据实验；
+  卫星源新件 / issue·PR·release 变化 / 具备零生成判据时强制不降级。
+- **同步即事实**：`nightly_sync.sh` 失败必须显式报错，禁止静默降级为「仅本地提交」。

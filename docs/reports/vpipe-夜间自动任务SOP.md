@@ -789,3 +789,25 @@ launchd  com.vpipe.nightly   StartCalendarInterval = [ {1,0}, {3,0} ]
   **同一台机器、同一个命令，语义可能因执行环境（沙箱 shim / 容器 / 远程）而变**。
   所以「跨机器写同步脚本时先实测一次」还不够 ——
   **要「每次复制后逐文件比字节数」把校验内置进脚本**，而不是把校验留给 SOP 的人工条款。
+
+---
+
+## 15. 2026-12-25 P3 调度与知识治理（★ 优先于 9.3 的「两槽同构」旧条款）
+
+> 依据：`vpipe-同步恢复与优化计划-2026-12-25.md` 第 4 节 P3，用户确认后实施。三条全部落地并带可执行验证。
+
+1. **P3-1 补偿槽按需触发**：`nightly_guard.sh` 升级为「并发锁 OR 当日已 release」双拒条件，
+   - `check 01:00`（主槽）：只拒并发锁（11）；
+   - `check 03:00`（补偿槽并发锁新鲜→11，当日已 release→**10=ALREADY_CLOSED 跳过**，非失败）；
+   - `force`（手动补跑）：只拒并发锁，忽略当日已 release。
+   `p39_headless_runner.sh` 调用守卫时显式传槽位并处理 exit 10；`nightly_guard.sh test` 覆盖 8 个场景。
+2. **P3-2 静默槽知识降级**：每轮实读上游三元组后跑
+   `bash scripts/silent_slot_check.sh <HEAD_SHA> <RELEASE_TAG> <STAR> <ROUND>`，
+   以 `HEAD8|release|star` 为签名写入 `report/.silent-signature.json`（随 sync 入库）。
+   连续 ≥3 槽同签名 → exit **20 = DEGRADED**：只追加看板/主报告一行状态，**不新开 K、不写 daily-knowledge 新知识表**，预算转给 P1 判据实验；
+   卫星源新件 / issue·PR·release 变化 / 具备零生成判据时**强制不降级**；sync + release 照旧必做。
+3. **P3-3 判据固化**：K766 / K778 / K779 / 14.12 统一固化到
+   `~/.workbuddy/skills/vpipe-model-prepare/references/judgment-criteria.md`（索引见该技能 `SKILL.md`），
+   并修正 `texture-boiling.md` / `relayvsr-flashvsr.md` / `h3-prompt-format.md` / `sampler-spec.md` 中
+   「`autotune:false` → 必然 bit-for-bit」的旧绝对表述；`vpipe-reference-to-video/references/troubleshooting.md` 补第 9 类静默失效位。
+   同步链路修复：`nightly_sync.sh` 在 `$LAB/skills` 缺失时回退安装版 `~/.workbuddy/skills`（仅 `vpipe-*`），零目录 `fail`，逐文件字节校验继续生效。
