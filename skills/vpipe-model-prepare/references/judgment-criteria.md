@@ -48,6 +48,14 @@ bf16 3,279,869,446 B；自述 RTX 5090 / tela INT8 下 5 s 1280×736 解码 1.66
 
 **现行口径**：同基座只说明来源同族，**不能推出可直接挂载**；必须先比件头键集与 scale 形态。
 
+**★★★ 2026-12-25 R102（K796）实测纠正 J2 的两处前提（以此为准，覆盖上文第 2 条）**：
+用 HTTP Range 只读 header（零下载），对拍 CrispVAE 与**本机期望名同族件** `cjbrigato/fast_h3_vae_v2_24l-INT8-CONVROT`（493 张量）：
+- **本机接受的 fast-VAE 格式本身就是「无 `decoder.` 前缀、无 `conv_pre`」**（cjbrigato 顶层 `blocks`(480)/`norm_out`/`post_quant_conv`/`proj_out`/`register_tokens`/`x_embedder`），**不是**上文说的「期望 `decoder.conv_pre`/`decoder.x_embedder`/`decoder.proj_out`」——那是把「期望**文件名**/串」误当「期望**键名空间**」。
+- **量化形态相同**：cjbrigato `__metadata__._quantization_metadata` = `int8_tensorwise` + `convrot:true` + `convrot_groupsize:64` + `orig_dtype:torch.bfloat16`，`blocks.0.attn.to_out.weight_scale F32 [N,1]`（**per-output-channel 标量**）——与 CrispVAE **完全同形态**，**不是**上文说的「本机 token/token_plain 两档」。
+- **CrispVAE 真实差异只有两条**：① 键集 **common 489**，**缺 4 键** `proj_out.{weight_scale,comfy_quant}` + `x_embedder.{weight_scale,comfy_quant}`（这两模块存成未量化 fp）；② **多 81 键**（`detail`57+`anchor`16+`tap_up`4+`tap_gate`4，即全部增益头）。
+- **⇒ runtime 二判倾向反转**：结构上 CrispVAE **很可能过 `blocks.*`**，问题落在「`proj_out`/`x_embedder` 缺 scale 处报错」vs「静默丢 81 增益头」，**而不是 J2 原先猜的「整件拒」**。仍须实测（`fast_decoder` 指该件 + 多帧 clip；单帧图会被 `unset fast_decoder for it. Skipping` 跳过）。
+- **方法教训**：判第三方件能否挂，必须拿**一个已知可接受的同族件对拍键集**（header Range 读即可），不能只凭 loader 描述串推键名空间。
+
 ---
 
 ## J3 · K779（R99，2026-12-23）`autotune` 管耗时不管像素；噪声底每轮现场量

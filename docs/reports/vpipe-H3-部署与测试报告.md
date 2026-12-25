@@ -11609,3 +11609,38 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **18.S.4 实验**：本条无实验；现场磁盘 **50 GiB**（R101 的 14 GiB 已解冻），下一实验锁定 **P212**（CrispVAE 挂 `vae_fast` 零生成挂载判据）。
 - **18.S.5 调度**：01:00 / 03:00 两条 automation 由 ACTIVE 回置 PAUSED，恢复 launchd `com.vpipe.nightly` 唯一调度器；上次 exit 127 系 12-25 重建脚本丢失，现已恢复。
 - **18.S.6 轮次**：不占轮次；state = 101，下一轮 **R102**。优化计划要点：同步即事实（禁止静默降级 exit 0）、事件驱动检索（静默槽不新开 K）、判据先于生成；执行序 P212 → P205 → P191③ → P43/P175/P174 → P172 → P213 → P198，P168/P211/P214 事件触发。
+
+### 18.102 2026-12-25 23:36 —— 第 102 轮（深度学习槽）：**上游打破 17 槽静默（`62358c9a`→`b1b27b5b`，SeedVR2 / SAM 3 + Sapiens 2 `segment` / Muse Glimmer 1.5）；卫星仓 H3 编辑（LightX2V #1883/#1884）+ sd.cpp #2716；P212 件头判据推翻 J2 两处前提**
+
+**18.102.1 检索范围**
+- GitHub `tgo-app-dev/vpipe`：repos / commits(per_page=5) / releases / compare(v0.1.130...b1b27b5b) / pulls / issues 全走 API 实读。
+- `b1b27b5b` 提交详情（100 文件清单）+ 新文档 `docs/{SEEDVR2,SEGMENT,MUSE-GLIMMER}.md` 逐节提取；`relayvsr-ops.cc` 增量（`Ops::form`/`rebuild_held` 流式 slot 布局，+67/−0）。
+- 卫星：LightX2V（`#1883`/`#1884`/`#1890`/`#1891`）、sd.cpp（`#2716` H3-image vision resize + `#2714`/`#2705`/`#2711`）、ModelScope `lightx2v/Minimax-h3-Turbo` files、HF `api/models?search=minimax-h3`。
+- 本机：`Helpers/vpipe --version`、dylib `strings`（`b1b27b5b` 全量零命中 + `vae_fast`/`fast_decoder` 串 + 三态错误串）；CrispVAE 与 `cjbrigato/fast_h3_vae_v2_24l-INT8-CONVROT` safetensors **header Range 对比**。
+
+**18.102.2 新增知识（K790–K796）**
+- **K790 ★★★**：主仓**打破 17 槽静默**——`main` HEAD `62358c9a` → **`b1b27b5b`（committer 2026-12-24T11:25:08Z，100 文件）**，`pushed_at` `2026-12-24T18:21:45Z`；release 仍 `v0.1.130`（**第 23 静默日**），`compare` ⇒ **ahead_by 5**；open PR 0，star **316（+3）**，issue 14（同集合）。
+- **K791 ★★**：**SeedVR2 `seedvr2-upscale`**——ByteDance-Seed 一步修复/放大（ComfyUI repack，3B/7B/7B-sharp，fp16/int8 ConvRot），自身不放大（先 Lanczos 拉伸再修复），块流式+驻留，VAE 512 tile，工作集 ~12 KB/像素；与 DWD pixel-upscale 同族。
+- **K792 ★★**：**`segment` stage（SAM 3 + Sapiens 2 matting，新 task）**——输出 `vpipe.segments/1`；Sapiens2-matting-1b（仅人物合一 matte）、SAM 3（gated，检测器+drafter/tracker，无 NMS）。
+- **K793 ★★**：**Muse Glimmer 1.5 30B VLM（`text-chat` GGUF）**——Meta MSL dense VLM，metal-compute 跑 llama.cpp GGUF，DFlash2 drafter。
+- **K794 ★★★**：**本机 build 130 对 `b1b27b5b` 全量零命中**（逐串 0 + dylib 80,414,400 B / feature 75 不变）。
+- **K795 ★★**：卫星仓 H3 增量——LightX2V `#1883` 多主体替换/创意重制（`adaln_cache`）、`#1884` H3-Causal FP8 on Intel B70；sd.cpp `#2716` H3-image 视觉参考 resizing 修复。
+- **K795b ★**：ModelScope 第 **15** 槽零变化（31 files / 75,804,462,395 B）；HF 社区 LoRA 二创（AnimateDiff/Motion 等，待复现）。
+- **K796 ★★★（实验）**：**P212 件头判据纠正 J2**——本机接受 fast-VAE 格式是**无 `decoder.` 前缀**的 ComfyUI int8 ConvRot（`int8_tensorwise`+per-channel F32[N,1] scale+convrot_groupsize 64），与 CrispVAE 同形态；CrispVAE 与参考件 common 489、缺 4 键（proj_out/x_embedder scale）、多 81 增益头键 ⇒ 推翻 J2「缺 decoder.*」「量化不同档」两前提。
+
+**18.102.3 印证与冲突**
+- **冲突（判据级，已修正）**：J2/记忆「CrispVAE 缺 `decoder.conv_pre/x_embedder/proj_out`」「量化不是 token/token_plain 两档」——**R102 header 实读证明本机接受件本身无 `decoder.` 前缀、且就是 per-channel int8 ConvRot 同形态**（已在 `judgment-criteria.md` J2 追加 ★★★ 修正块）。
+- **印证**：本机 `dflash` 222 命中确为 build 130 已有 drafter 基础设施（非 Muse Glimmer 模型本体）；`2d1b8b16`（ACE-Music/ESRGAN/MOSS）与 `62358c9a`（mesh/Gaussians）已在库，R102 增量只取 `b1b27b5b`。
+
+**18.102.4 本轮实验**
+- **P212 件头判据（零下载、零生成，K796）**：Range 只读两个 safetensors header（CrispVAE header 仅 54,392 B / `cjbrigato` 参考件同类），对拍键集与量化形态；dylib 实读确认 vae-decode 配置键 = **`fast_decoder`**、三态错误串（整件拒 / 加载失败 / 单帧跳过）。**结论**：CrispVAE 与参考件 common 489、缺 4 键、多 81 增益头键 ⇒ runtime 二判倾向「能过 `blocks.*`，问题落在 `proj_out`/`x_embedder` 缺 scale 或静默丢增益头」。**未做 runtime 挂载**（需下 1.56 GiB + 组多帧零生成管线；60 min sync 红线下不冒进）⇒ P212 保持 ★★ 开放，下轮按此直接跑二判。
+
+**18.102.5 技能包脚本修改**
+- `~/.workbuddy/skills/vpipe-model-prepare/references/judgment-criteria.md`：J2 后追加 **★★★ 2026-12-25 R102（K796）修正块**（推翻 `decoder.*` / 量化档两前提，给出「拿已知可接受同族件对拍键集」的方法教训）。
+- `~/.workbuddy/skills/vpipe-model-prepare/references/ecosystem-tracking.md`：新增「2026-12-25（R102）· 生态增量（K790–K796）」整段。
+
+**18.102.6 踩坑与结论**
+- **坑①**：safetensors header 可用 HTTP Range 只读（前 8 字节长度 + JSON），**判件头结构/键集/量化形态一律先读 header，零下载**（1.56 GiB 全件只在要 decode 时下）。
+- **坑②**：**固化判据也会错**——J2 凭 loader 描述串「期望 decoder.conv_pre」推键名空间是臆断，实读参考件证明接受件无前缀 ⇒ 判第三方件必拿已知可接受同族件对拍。
+- **坑③**：`run_in_background` 在 print 模式被拒 ⇒ 无头轮次长下载只能前台带超时，或先做零下载 header 判据。
+- **结论**：本轮是**「上游打破 17 槽静默（SeedVR2 / SAM3+Sapiens2 / Muse Glimmer）+ 卫星仓 H3 编辑能力 + P212 件头判据纠正」**的槽。上游判据级：`b1b27b5b` 增三新模型族（build 130 全零命中）、release 落后扩到 5 提交。**下一步**：① 下轮**优先**按 K796 跑 P212 runtime 二判；② P168 继续守（build 131 未发）；③ LightX2V #1883、sd.cpp #2716 仅生态记录（待复现）。
