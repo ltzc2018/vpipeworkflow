@@ -516,7 +516,35 @@ bash vpipe-lab/scripts/p188_flag_probe.sh
 ① `[x]` **03:00 补偿槽按需触发**：`nightly_guard.sh` 升级为「并发锁(11) OR 当日已 release(10)」，`p39_headless_runner.sh` 传槽位并处理 exit 10，`force` 保留；8 场景隔离测试通过；② `[x]` **静默槽知识降级**：新增 `scripts/silent_slot_check.sh`（`HEAD8|release|star` 连续 ≥3 槽 → exit 20 DEGRADED，只记状态行不新开 K，预算转 P1；卫星源/issue 变化强制不降级），已写入 `p39_sop_prompt.md` 与 SOP 第 15 节；③ `[x]` **判据固化**：`~/.workbuddy/skills/vpipe-model-prepare/references/judgment-criteria.md`（K766/K778/K779/SOP 14.12）并修订 4 处 `autotune` 绝对表述；同步修复 `nightly_sync.sh` 技能包源回退与运行时产物排除；④ `[ ]` 已结案项定期归档（未实施，留后续看板整理）。
 
 ### 9.5 验证清单
-`[x]` `.vpipeworkflow-t` 干净且 origin 正确；`[x]` `nightly_sync.sh 101` pull + 字节校验 + 真人素材 0 + push `4bf044f`；`[x]` 守卫 round 101 / 无锁、两 automation PAUSED、launchd 双槽在册、脚本 `bash -n` 全通过；`[x]` P3-1/2/3 全部通过（守卫 8 场景、静默判据 1/2/3/变化/reset、技能包逐文件字节一致、`.mdb`/`__pycache__` 0）并 push `b178e3f`；`[x]` R102 跑 P212 零下载件头判据（K796，推翻 J2 前提），runtime 二判留 R103；`[x]` 轮次单调性加固 16 场景 + sync 隔离 2 用例 + 真实状态派生 4 用例全通过，push `0ac67e7`；`[ ]` 12-26 01:00 launchd 点火跑 R103 且退出码由 127 变 0，03:00 补偿槽在当日闭环后退出 10。
+`[x]` `.vpipeworkflow-t` 干净且 origin 正确；`[x]` `nightly_sync.sh 101` pull + 字节校验 + 真人素材 0 + push `4bf044f`；`[x]` 守卫 round 101 / 无锁、两 automation PAUSED、launchd 双槽在册、脚本 `bash -n` 全通过；`[x]` P3-1/2/3 全部通过（守卫 8 场景、静默判据 1/2/3/变化/reset、技能包逐文件字节一致、`.mdb`/`__pycache__` 0）并 push `b178e3f`；`[x]` R102 跑 P212 零下载件头判据（K796，推翻 J2 前提），runtime 二判留 R103；`[x]` 轮次单调性加固 16 场景 + sync 隔离 2 用例 + 真实状态派生 4 用例全通过，push `0ac67e7`；`[x]` **12-26 01:00 launchd 点火跑 R103 闭环成功（exit 0，P212 int8 版整件拒 K800 真实实验），03:00 补偿槽守卫 exit 10 按需跳过——双槽运行验证通过**；`[x]` **git 同步核验：本地副本与 `ltzc2018/vpipeworkflow` 完全同步（R101–R103 连贯，最新 `bcfdf99`），本地脚本与远程 MD5 全部一致**。
 
 ### 9.6 轮次单调性加固（2026-12-26，01:00 / 03:00 按最新已完成轮次 +1）
 权威轮次 = `max(本地 state.round, .vpipeworkflow-t/docs/reports/.auto-round-state.json.round)`；`nightly_guard.sh decide` 把 `next_round` 固化进锁且 `release` 拒绝 `R < 权威`（exit 3）；`p39_headless_runner.sh` 从锁读 R 不再独立重算；`nightly_sync.sh` 新增 1.5 节禁止本地陈旧 state 覆盖远端。**R102 完成后下一轮（01:00 或 03:00 补跑）必为 R103**；完整测试矩阵与修复总结见 `report/vpipe-学习进化任务最终修复总结报告.md`。
+
+### 9.7 优化计划刷新（2026-12-26 21:45，基于 git 同步核验，不占轮次编号）
+
+> 基线核验：本地副本与 `ltzc2018/vpipeworkflow` 完全同步，R101–R103 连贯（最新 `bcfdf99`）；`state = {"round":103,"last_run":"2026-12-26 01:00"}`；本机 build 130 / dylib 80,414,400 B / feature 75 / 磁盘 **50 GiB**；上游静默（HEAD `b1b27b5b` / release `v0.1.130` **第 24 静默日** / PR 0 / issue 14 / star 317）。**下一轮 = R104（01:00 主槽；03:00 仅当日未闭环才跑）**。
+
+**9.7.1 治理现状（已固化，不再重复实施）**
+- ① 同步即事实：`nightly_sync.sh` origin 错配/push 失败必 fail，禁止静默 exit 0（R1–R6 假提交教训）；② 事件驱动检索：无 `pushed_at`/release/star 变化不新开 K 条目，预算转 P 实验；③ 判据先于生成：先写预期日志串 + 数值判据 + 噪声底 + hash 口径，零下载优先；④ 静默槽降级（`silent_slot_check.sh`，连续 ≥3 槽同签名 → DEGRADED 只记状态行）；⑤ 03:00 按需触发（守卫 exit 10，当日已闭环即跳）。
+
+**9.7.2 执行顺序（R104 起，按优先级）**
+
+| 序 | P | 动作 | 成本 | 判据 |
+|---|---|---|---|---|
+| 1 | **P212 ★★** | **bf16 版 CrispVAE（3.05 GiB）挂 `vae_fast`**（R103 已判死 int8 版，K800 根因=fast_decoder 只读 bf16） | 3.05 GiB + 1 次 decode（hf-mirror 约 27 min，注意 90 min 硬超时分配） | 整件拒（记缺失首键）vs 正常→SSIM/PSNR + 双口径纹理量；**绝对路径 + 多帧 + `grep inert=0` 且 mp4 有视频轨**（K801：inert 会写音频-only mp4 伪装出片） |
+| 2 | **P205 ★** | `minimax_h3_latent_upscaler_3d_fp16_V2` 单文件直挂 | 690 MB | 本机有无对应 stage；需新 stage 则登记不强挂 |
+| 3 | **P191③ ★★** | AnyFlow2 `basis_weights` 8 组单测参考值独立校验 | 零下载 | 按 `?ref=` 直取单测，8 组逐值吻合 |
+| 4 | **P43 / P175 / P174** | `--gpu-thermal verdict` 负载采样；`beat-track`、`method=rife` 实跑 | 零下载 | 三态枚举 + 两个 CPU/RIFE stage rc0 |
+| 5 | **P172 ★★★** | Qwen4-35B-A3B：vpipe vs Splash `local/qwen4` 同机双引擎对照 | 零额外下载 | 统一 `max_tokens=512`/`reasoning low`/nonce 破前缀缓存，比 TTFT/prefill/解码 |
+| 6 | **P213 ★** | degrid VAE（5.21 GB）件头实读 + 挂载判据 | 5.21 GB | 真 VAE decoder 还是旁挂；是否仅去 32-px 网格伪影 |
+| 7 | **P198 ★★** | TaoMate adapter 备齐后验 `taomate_kv=auto` 默认落盘 | 2.5 GB | 日志 `clean-KV cache ... on disk`；无权重前只登记 |
+| — | **P168 / P211 / P214 / A 族编译** | **事件触发，不轮询**：等 release > v0.1.130 / build 131 | — | P168 看 `pushed_at`/tag；P211 五项判据（feature ≥80、排 `dsv41_spark_attn`、同真硬拒、topk rel-L2、8192 陷阱） |
+
+**9.7.3 磁盘与预算纪律（R104 适用）**
+- 磁盘 50 GiB 已解锁实验侧，但单轮硬超时 90 min 不变：**检索 ≤50 → 固化 ≤20 → sync ≤15 → release ≤5**；下载类实验（P212 bf16 27 min、P213 5.21 GB）务必在检索前启动后台下载，避免挤掉 sync/release。
+- **sync + release 绝不可省略**（无 sync 的轮次 = 白跑）；60 min 红线：到点未 sync 立即放下手头先跑同步。
+
+**9.7.4 待办治理（留后续）**
+- `[ ]` 已结案项定期归档（P171/P178/P206/P207/P209/P210/P212-int8 等，随看板整理归档到历史章节）。
+- `[ ]` `WebSearch` 在 SOP 中标注连续失效（Authentication required），维持 curl/WebFetch 主通道口径不回退。
