@@ -94,6 +94,8 @@ fi
 
 # ★ 2026-12-26 轮次单调性：R 唯一来源 = 守卫锁内的 next_round（本地/远端权威已完成轮次 +1）
 #   禁止 runner 再独立按本地 state 重算，避免 state 滞后时重跑旧轮次
+#   ★ 2026-12-26 19:36 修复：round_now() 必须在使用前定义（原定义在下方，导致启动日志报 command not found）
+round_now() { python3 -c "import json;print(json.load(open('report/.auto-round-state.json'))['round'])" 2>/dev/null || echo 0; }
 ROUND=$(sed -n 's/.*next_round=\([0-9][0-9]*\).*/\1/p' report/.auto-round.lock 2>/dev/null | head -1)
 AUTH_ROUND=$(sed -n 's/.*auth_round=\([0-9][0-9]*\).*/\1/p' report/.auto-round.lock 2>/dev/null | head -1)
 if [ -z "$ROUND" ]; then
@@ -184,8 +186,6 @@ run_cli() {
 #        "Authentication required"，日志会明确提示。）
 #   3) 失败时若 worker 进程仍存活则保留并发锁（90min TTL 自然过期），避免下一槽双跑。
 SYNC_LOG="$LOG_DIR/nightly-sync-r${ROUND}.log"
-
-round_now() { python3 -c "import json;print(json.load(open('report/.auto-round-state.json'))['round'])" 2>/dev/null || echo 0; }
 
 closed_loop_ok() { [ "$(round_now)" -ge "$ROUND" ] && [ -f "$SYNC_LOG" ]; }
 
