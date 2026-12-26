@@ -116,3 +116,11 @@ bf16 3,279,869,446 B；自述 RTX 5090 / tela INT8 下 5 s 1280×736 解码 1.66
 - **fast_decoder 路径解析**：`fast_decoder` 值里的相对路径**不按模型 bundle 目录解析**（`vae_fast/xxx.safetensors` 相对写 → `'...' does not exist; inert`）；**用绝对路径**。文件放 `<bundle>/vae_fast/`，本机认的名字是 `fast_h3_vae_v2_24l.safetensors` / `fast_h3_vae_noncausal_24l.safetensors`。
 - **fail-soft 陷阱**：fast decoder 载入失败时 stage 变 `inert`（rc0、pipeline 继续），`save-video` 仍会写出**音频-only mp4**（如 27 KB / `MPEG-4 AAC` / 无像素尺寸）。**判 decode 成功：`grep -c inert` 必须为 0，且 mp4 要有视频轨**，不能只看「mp4 存在」。
 - **released decoder vs fast decoder**：fast decoder 只解码 clip（多帧 latent）；**单张图（单 latent 帧）会被 `unset fast_decoder for it. Skipping` 跳过**，测它必须用多帧 clip。latent 统计仍来自 `hf_dir` 的 released VAE。
+
+## H3 latent-upscale stage：本机 build 130 已完整跑通（K803，2026-12-27 R105 实测固化）
+
+- **判据**：build 130 dylib 含完整 `LatentUpscaleStage` + `MetalMiniMaxH3LatentUpscaler`（3D-conv 网络，`h3-latent-upscaler/`），catalog 两条 `Efficient-Large-Model/Open-H3-Regenerate-2K(-IC)-upscaler`（family `minimax-h3-latent-upscaler`）。**官方 bf16 件 `minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors`（690,592,992 B / 322 张量全 BF16 / `conv_in[512,24,3,3,3]`→`conv_out[24,512,3,3,3]`）单文件直挂即跑通**：日志 `LatentUpscaleStage(...): MiniMax-H3 latent upscaler loaded in 2.15 s -- 512 channels, 18 + 18 stack entries, 661 MB held, GEMMs on matmul2d`，`pass 1: [24,7,18,30] -> [24,7,36,60] at scale 2.0000`、`480x288 px -> 960x576 px in 1.0 s`。
+- **管线接法**：`generate-video` 的 **oport 0 就是 f32 [24,T,h,w] latent**（oport 1 是音频 latent）⇒ 直接 `generate-video oport0 → latent-upscale → vae-decode`。latent-upscale 的第二 iport 接一个 `model-select`（hf_dir=含 `latent_upsampler/` 的 bundle）。
+- **★ 坑（hf_dir 必须绝对路径，与 fast_decoder 同族）**：`upscaler-select` 的 `hf_dir` 写相对（`lightx2v/Minimax-h3-Turbo`）→ `LatentUpscaleStage('...'): 'lightx2v/Minimax-h3-Turbo' does not exist`（model-select 把**原始 hf_dir 串**透传给 stage，按 cwd 解析，不按 `models/` 基）；**改绝对路径即通**（K800 坑①、记忆「bundle 型 stage 的 hf_dir 不可写 registry 名」同族）。
+- **判成功**：`grep -c inert` 为 0 + mp4 有视频轨（本例 960×576 H.264+AAC、0.917 s、245,989 B），不能只看 mp4 存在。
+- **模型源速度（K805）**：同件在 hf-mirror 社区仓（`36shui6gao`，走 xethub cas-bridge）实测 **~55 KB/s/流**（690 MB 需 ~2 h，不可行）；**ModelScope `Efficient-Large-Model/Open-H3-Regenerate-2K` 实测 ~63 MB/s（690 MB 11 s）** ⇒ 大件优先 ModelScope。社区 `_V2` F16 件 = 官方 bf16 转存（K742 lfs.oid 同），但本机评测直接用官方 bf16 件。

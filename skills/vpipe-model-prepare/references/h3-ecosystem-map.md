@@ -1615,3 +1615,11 @@ star 280 / fork 28 / 38,535 KB / open 14 / `pushed_at 2026-11-26T23:20:21Z` / `u
 - 臂 F（预算 1024）一次跑出 `mean 6.8–7.5 / max 144–218`，而同配置 F2 复跑 `max=0`、字节回到 441,238 B。
 - 本会话噪声底 **0**（A/A2/A3 三跑 8/8 全同），所以 F 的 mean 7 不是噪声，是**一次性路径分叉**；未定位，怀疑与 `residency probe reclaimable` 在 6434 vs 6558 MB 间浮动有关（K686 机制、但幅度更大）。
 - **纪律**：任一臂与同配置重复臂不一致，先复跑该臂，再谈效应。
+
+### 7）★★★ H3 latent-upscale 在 build 130 端到端跑通（K803/K804/K805，2026-12-27 R105）
+
+- **正判**：`minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors`（690,592,992 B / 322 张量全 BF16，ModelScope `Efficient-Large-Model/Open-H3-Regenerate-2K/latent_upsampler/`）单文件放 `<bundle>/latent_upsampler/`，`LatentUpscaleStage` 加载 661 MB held，2× 潜空放大 `[24,7,18,30]→[24,7,36,60]`，480×288→960×576，端到端 mp4 双轨。**这是 build 130 runtime 正判**（K198 是预-130 的 header-only「能加载」）。
+- **接法**：`generate-video oport0（f32 [24,T,h,w] latent）→ latent-upscale（iport1 接含 latent_upsampler/ 的 model-select）→ vae-decode`。
+- **坑**：`model-select` 的 `hf_dir` 相对写 → `LatentUpscaleStage '...' does not exist`，**必须绝对路径**（同 fast_decoder K800 坑①）。
+- **模型源速度**：hf-mirror 社区 xethub 仓 ~55 KB/s（不可行）vs ModelScope ~63 MB/s（690 MB 11 s）⇒ 大件优先 ModelScope。
+- **K198 复核仍成立**：社区 `36shui6gao/…_V2`（F16 690,592,672 B）= SOLRICKS v1，同 `lfs.oid`，是官方 bf16 的 F16 转存，不是新件。

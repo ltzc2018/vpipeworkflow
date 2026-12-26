@@ -11701,3 +11701,37 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 **18.104.6 踩坑与结论**
 - **坑③（输出缓冲区内存拒绝 ≠ 件拒绝）**：960×544×33 帧输出缓冲 ~1208 MB 超本机可回收 ~1022 MB，vae-decode 拒绝——**判据顺序必须是：先看 fast_decoder 加载串（`FAST decoder ... held`）成功，再看输出层报错**；加载成功即件兼容成立，输出层报错是缓冲形态问题，降帧/降分辨率即可，勿误判为件拒。与 R97「CLI 不可达一半是内存形态」、P210「keep_loaded 内存形态」同族。
 - **结论**：本轮为**手动触发的 P212 bf16 实跑槽**。上游 `b1b27b5b`/`v0.1.130` 静默、star 318（NORMAL，silent_slots=1）。**核心判决：P212 结案**（K802），R103 K800 + R102 K796 形成完整正反闭环。**执行顺序刷新**：P212 关闭，**下一优先 P205**（latent_upscaler 单文件直挂 690 MB），其后 P191③ / P43·P175·P174 / P172 / P213 / P198；P168/P211 继续等 build 131 事件触发。**治理**：R104 手动 force 获权、实验后 sync + release 104 推进轮次。**下一步**：夜间 01:00 主槽正常点火 R105 起跑 P205。
+
+### 18.105 2026-12-27 01:00 —— 第 105 轮（01:00 深度学习槽）：**主仓续静默（HEAD `b1b27b5b`、star 318、SILENT_SLOTS=2）+ 卫星 sd.cpp 推进（`b50e5508`）+ P205 结案——build 130 `LatentUpscaleStage` 接受官方 bf16 latent upscaler 并端到端 2× 潜空放大出片**
+
+**18.105.1 检索范围**
+- **主仓** `tgo-app-dev/vpipe`：`commits?per_page=5`（HEAD `b1b27b5b`，committer 12-24T11:25Z）、`releases?per_page=3`（`v0.1.130`，tag `395c86f5`）、`compare/v0.1.130...main`（ahead_by 5 / behind 0）、`pulls?state=open`（0）、`issues?state=open`（14，集合 `[15,17,31,34,41,45,48,49,52,53,55,56,58,59]` + `updated_at 2026-11-16T09:12:21Z` 全未变）、repo（`pushed_at 2026-12-24T18:21:45Z`、star 318、fork 31）。
+- **卫星仓**：sd.cpp `commits?per_page=5` + `git ls-remote master`（`0a45f1ec`→**`b50e5508`**，2026-12-26 5 提交）；LightX2V `commits`（`f6682c13`，多条 refactor）+ `pulls?state=open`（H3 open PR `#1888/#1892/#1880/#1872` 未变）；ModelScope `lightx2v/Minimax-h3-Turbo`（31 files / 75,804,462,395 B，零变化）+ `Efficient-Large-Model/Open-H3-Regenerate-2K`（**发现官方 bf16 latent upscaler**）。
+- **HF 社区**：`hf-mirror.com/api/models?search=MiniMax-H3&sort=lastModified`（12-26 一批新 repack）。WebSearch 未用（连续失效，curl 主通道）。YouTube/Reddit 不可达跳过。
+
+**18.105.2 新增知识（K803–K807）**
+- **K803 ★★★ P205 结案（build 130 runtime 正判）**：`minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors`（690,592,992 B / **322 张量全 BF16** / `conv_in[512,24,3,3,3]`→`conv_out[24,512,3,3,3]`，ModelScope `Efficient-Large-Model/Open-H3-Regenerate-2K/latent_upsampler/`）放 `<bundle>/latent_upsampler/` 后，`generate-video oport0(f32 [24,T,h,w] latent) → latent-upscale → vae-decode` 实跑：`latent upscaler loaded in 2.15 s -- 512 channels, 18 + 18 stack entries, 661 MB held, GEMMs on matmul2d`；`[24,7,18,30] → [24,7,36,60] at scale 2.0000`；`480x288 → 960x576 px in 1.0 s`；输出 mp4 960×576 H.264+AAC、`inert=0`。**推进 K198（round 31 预-130 的 header-only「能加载」）到 build 130 runtime 正判。**
+- **K804 ★★ 坑：latent-upscale 的 `model-select` `hf_dir` 必须绝对路径**：相对写 → `LatentUpscaleStage '...' does not exist`（model-select 把原始 hf_dir 串透传给 stage，按 cwd 解析，不补 `models/` 前缀）；绝对路径即通。与 K800 坑①（fast_decoder 相对路径）、记忆「bundle 型 stage hf_dir 不可写 registry 名」同族。
+- **K805 ★★ 模型源速度硬对照：ModelScope ≫ hf-mirror 社区 xethub 桥**：同 690 MB 件，ModelScope ~63 MB/s（11 s）vs hf-mirror 社区仓 `36shui6gao` 走 xethub `cas-bridge` 仅 ~55 KB/s/流（~2 h 不可行）。大件优先 ModelScope。
+- **K806 ★★ 主仓续静默 + sd.cpp 真实推进**：主仓第 20 槽续静默（star 318 持平，SILENT_SLOTS=2）；sd.cpp master `0a45f1ec`→`b50e5508`（12-26，5 提交：`bebb0a45` dry-run 内存 auto-fit + `--dry-run`(#2748) / `323075f2` server 像素上限 / `34f31be3` WebM Opus(#2747) / `205771aa` CLI 数值解析 / `b50e5508` CI HIP），全非 H3，但 `--dry-run` 对 P178/P189 内存记账族有上游参照。
+- **K807 ★ HF 社区 12-26 新 repack 一批（待复现，非 vpipe 接口）**：`royleecn/MiniMax-H3-CrispVAE`、`Alissonerdx/Minimax-H3-ComfyUI`、`Xylolabs/…-Image-{NVFP4,TensixT}`、`AbrahamPJ/…{ref2va,image}-q4_0-gguf`、`hlleng/AX8860` 等；本机 build 130 无对应读侧，仅生态记录。
+
+**18.105.3 印证与冲突**
+- **推进 K198**（非冲突）：K198 是预-130 build 的 header-only「能加载」；本轮 build 130 全链路 runtime 正判，补齐 build 差异。
+- **印证 K742**：社区 `_V2`（F16）= 官方 bf16 转存（同 `lfs.oid`）；本轮直接用官方 bf16 件，绕开 F16 dtype 风险。
+- **印证 K800 坑① / 记忆「bundle 型 stage hf_dir 不可写 registry 名」**：K804 是同族新实例（透传 hf_dir 串不补 `models/` 前缀）。
+- **印证 R104 带宽校准**：非 xet 路径快（R104 20 MB/s、本轮 ModelScope 63 MB/s），xethub cas-bridge 慢（55 KB/s）是社区仓慢因。
+
+**18.105.4 本轮实验**
+- **P205 latent-upscale build-130 实跑（真实生成 + 潜空放大，约 3–4 min 计算 + 11 s 下载 690 MB）**：4 步 turbo、480×288×9 帧、seed 6 → latent `[24,7,18,30]` → 2× 潜空放大 `[24,7,36,60]` → vae-decode → 960×576 mp4（245,989 B、H.264+AAC、0.917 s、inert=0）。首跑因工具默认 120 s 超时在 vae-decode 阶段被 SIGTERM（latent-upscale 本身 1.0 s 早已完成），重跑给足 timeout 得完整 mp4。产物：`pipelines/r105-p205-latent-upscale.vpipeline`、`out/r105-p205-latent-upscale.mp4`、`report/snapshots/r105/p205-latent-upscale-verdict.json`、`logs/r105/p205-latent-upscale-full.log`。
+
+**18.105.5 技能包脚本修改**
+- `~/.workbuddy/skills/vpipe-model-prepare/references/judgment-criteria.md`：新增「H3 latent-upscale stage：本机 build 130 已完整跑通（K803）」整节（判据/管线接法/hf_dir 绝对路径坑/成功判据/模型源速度）。
+- `~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md`：追加「7）H3 latent-upscale 在 build 130 端到端跑通（K803/K804/K805）」。
+- （`vpipe-lab/skills` 已不存在，`nightly_sync.sh` 自动改从 `~/.workbuddy/skills` 复制上云，无需双源 cp。）
+
+**18.105.6 踩坑与结论**
+- **坑①（hf_dir 透传不补前缀）**：见 K804；判「stage 能否挂」前先分清其路径是「自解析 `models/`」还是「消费上游 model-select 透传串」，后者必须绝对路径。
+- **坑②（模型源选错 ⇒ 690 MB 变 2 h）**：hf-mirror 社区仓走 xethub 桥 ~55 KB/s，切 ModelScope 11 s 完成；**大件下载前先 8–16 MB range 测速**。
+- **坑③（latent-upscale 后 vae-decode 是耗时大头）**：latent-upscale 仅 1.0 s，其后 vae-decode（960×576×7 帧）分 15 步每步数十秒；**判 latent-upscale 成立只需看 `loaded … held` + `px ->` 两行**，要 mp4 才需给足 decode 时间。
+- **结论**：本轮为「主仓续静默 + 卫星 sd.cpp 推进 + P205 build-130 latent-upscale 正判」槽。**P205 结案关闭**；执行顺序下一优先 **P191③**（AnyFlow2 basis_weights 8 组，零下载），其后 P43·P175·P174 / P172 / P213 / P198；P168/P211/P214 继续等 build 131 事件触发。`silent_slot_check` = NORMAL（SILENT_SLOTS=2，因 sd.cpp 推进不降级）。
