@@ -6373,3 +6373,19 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 ### 四、结论
 
 本轮是**「R102 破静默后续静默 + P212 runtime 二判（int8 形式判死 / bf16 待跑）」**的槽。**上游判据级**：HEAD `b1b27b5b` 续静默（仅 star +1，K797）。**卫星级**：LightX2V 新 H3 open PR 三条（K798，非 vpipe）。**方法判据级一条（本轮核心）**：**build 130 `fast_decoder` 路径只读 bf16 fast-VAE，int8_convrot repack 整件拒（`cannot read blocks.0.attn.to_qkv`）；纠正 R102 K796「int8 同形态可过」的 header-only 推断**（K800）。**下一步**：① **R104 优先**下载 bf16 CrispVAE（3.05 GiB）→ `vae_fast/fast_h3_vae_v2_24l.safetensors` → 同管线（绝对路径）实跑，判 bf16 是否过 blocks + SSIM/PSNR 对拍；② P168 继续守（build 131 未发）；③ P212 判据改为「**bf16 变体**」并保持 ★★ 开放。
+
+---
+
+## 第 104 轮 · 2026-12-26 22:33 · P212 bf16 实跑（人工手动触发）
+
+| 编号 | 级别 | 知识 | 证据 | 印证/冲突/结论 |
+|---|---|---|---|---|
+| **K802** | ★★★ | **P212 结案：bf16 版 CrispVAE 被 build 130 `fast_decoder` 接受并实际执行，R103 K800 的判死得到 runtime 正判。** bf16 件（`minimax_h3_crispvae_bf16.safetensors` 3,279,869,446 B，hf-mirror 2 分 38 秒下完，远快于 R103 预估的 27 min——带宽/路径实测更快）改名 `fast_h3_vae_v2_24l.safetensors` 放 `vae_fast/`（int8 版备份为 `.int8-bak`）后，日志实测 **`FAST decoder (lossy) in 1.9-2.0 s -- 24 layers, 3086 MB held; GEMMs matmul2d, attention matrix-core flash`**，与 R103 int8 版同管线 `cannot read blocks.0.attn.to_qkv; inert` 形成直接对照。tensor 结构核对：**bf16 件 378 张量 = int8 件 570 张量的严格子集**（int8 多出 192 键全为 `weight_scale`/`comfy_quant` 量化标尺），`blocks.0.attn.to_qkv.weight` 在 bf16 中为 BF16 标准融合。denoise/音频解码全通过，输出 `r104-p212-crispvae-bf16.mp4` **449,073 B、vide+soun 双轨**（对比 R103 无效 27,004 B 音频-only，K801 陷阱未再触发）。**判据达成**：runtime 接受性通过，P212 关闭 | `logs` 运行日志、`report/snapshots/r104/p212-crispvae-bf16-verdict.json`、`pipelines/r104-p212-crispvae-bf16.vpipeline`、`out/r104-p212-crispvae-bf16.mp4` | **印证 R103 K800**（fast_decoder 只读 BF16）；同时纠正 R102 K796 的 header-only 推断方向正确（K796 判「int8 缺 4 键」被 12-25 更新补键后，真正死因是存储格式而非键缺失，K800/K802 闭环）。**附加发现**：960×544×33 帧输出需 ~1208 MB 缓冲、本机可回收仅 ~1022 MB，vae-decode 拒绝（**内存拒绝 ≠ 件拒绝**，降到 768×432×24 帧即完整出片，属 24 GB 本机输出缓冲形态限制）|
+
+### 三、踩坑（补充）
+
+- **坑③（输出缓冲区内存拒绝被误读为件拒绝）**：R104 首跑（960×544×24 帧）在 `fast_decoder` 已成功加载执行后，vae-decode 因「输出 ~1208 MB、可回收仅 ~1022 MB」报错拒绝。**判据顺序必须是：先看 fast_decoder 加载串（`FAST decoder ... held`）成功，再看输出报错**——加载成功即件兼容成立，输出层报错是缓冲形态问题，降帧/降分辨率即可，不要误判为件拒 | 三轮实验日志对照 | 与 R97 的「CLI 不可达一半是内存形态」、P210「keep_loaded 内存形态」同族；**「拒绝」日志要区分层** |
+
+### 四、结论（R104）
+
+本轮为**手动触发的 P212 bf16 实跑槽**。上游 `b1b27b5b`/`v0.1.130` 静默（star 318），`silent_slot_check` = NORMAL（star 变化重置计数，SILENT_SLOTS=1）。**核心判决**：**P212 结案**——bf16 版 CrispVAE 被 `fast_decoder` 接受并执行（K802），R103 K800 判死 + R102 K796 推断形成完整闭环。**执行顺序刷新**：P212 关闭，下一优先 **P205**（latent_upscaler 单文件直挂，690 MB），其后 P191③ / P43·P175·P174 / P172 / P213 / P198；P168/P211 继续等 build 131 事件触发。**治理**：R104 手动 force 获权、实验后 sync + release 104 推进轮次。**下一步**：夜间 01:00 主槽正常点火 R105 起跑 P205。

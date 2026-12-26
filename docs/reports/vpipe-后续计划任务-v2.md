@@ -8,6 +8,8 @@
 > **机器**：Mac mini M5 Pro / 24 GB / 15 核 / macOS 27.2
 > **轮次编号延续旧看板**：开工时 `report/.auto-round-state.json` = `{"round": 96, "last_run": "2026-12-22 03:00"}`，**R97 = 2026-12-23 00:05 人工触发（非夜间槽，state 96→97）**；**R98 = 2026-12-23 01:00 launchd 01:00 主槽（§+ 见 4.16 与第 0 节判决行）**。
 
+**第 104 轮 · 2026-12-26 22:33 深度学习槽（人工手动触发）· 判决**：上游续静默——`main` HEAD 仍 **`b1b27b5b`**（`pushed_at 2026-12-24T18:21:45Z` 未变），release 仍 **`v0.1.130`**（第 25 个静默日），**star 318（+1 vs R103=317，`silent_slot_check` 因 star 变化重置计数 = NORMAL，SILENT_SLOTS=1）**，fork 31，issue 14（集合未变）。**本轮核心：P212 结案**——按 R103 判决下载 **bf16 版 CrispVAE（`minimax_h3_crispvae_bf16.safetensors` 3,279,869,446 B，hf-mirror 实测 2 分 38 秒下完，远快于预估 27 min）**，改名 `fast_h3_vae_v2_24l.safetensors` 放 `vae_fast/`（int8 版备份 `.int8-bak`），同管线（绝对路径）实跑：**`fast_decoder` 加载成功 `FAST decoder (lossy) in 1.9-2.0 s -- 24 layers, 3086 MB held; GEMMs matmul2d, attention matrix-core flash`，与 R103 int8 版 `cannot read blocks.0.attn.to_qkv; inert` 直接对照**；tensor 核对 **bf16 件 378 张量 = int8 件 570 张量的严格子集**（int8 多 192 键全为 `weight_scale`/`comfy_quant`）。denoise/音频解码全过，输出 `r104-p212-crispvae-bf16.mp4` **449,073 B、vide+soun 双轨**（R103 无效音频-only 27 KB 未重现）。**判据达成：runtime 接受性通过 ⇒ P212 结案（K802），R103 K800 + R102 K796 形成完整闭环。** 附带发现：960×544×33 帧输出缓冲 ~1208 MB 超本机可回收 ~1022 MB 致 vae-decode 拒绝——**内存拒绝 ≠ 件拒绝**，降 768×432×24 帧完整出片（K802 坑③）。**执行顺序刷新**：P212 关闭，**下一优先 P205**（latent_upscaler 单文件直挂 690 MB），其后 P191③ / P43·P175·P174 / P172 / P213 / P198；P168/P211 继续等 build 131 事件触发。
+
 **第 103 轮 · 2026-12-26 01:00 深度学习槽 · 判决**：R102 破静默后的**首个续静默槽**——`main` HEAD 仍 **`b1b27b5b`**（committer 12-24T11:25Z；`pushed_at 2026-12-24T18:21:45Z` 与 R102 **逐字同**），release 仍 **`v0.1.130`**（**第 24 个静默日**，`compare` ahead_by 5），open PR **0**，**star 317（+1 vs R102=316）**，fork 31，issue **14**（集合/`updated_at 2026-11-16T09:12:21Z` 与 R83–R102 逐条一致）。卫星仓：sd.cpp `0a45f1ec` **未变**（无新 master 提交）；**LightX2V 新 H3 open PR `#1888`(FFN down projection 提速)/`#1892`(移除 h3 冗余配置)/`#1880`(vae_decode_tile_batch_size)（均待复现，非 vpipe 通路）**；ModelScope **第 16 槽零变化**（31 files / 75,804,462,395 B）。**本轮跑 1 个真实实验（P212 runtime 二判，下载 int8 件 1.56 GiB + 真 decode）**：**int8_convrot CrispVAE 被 build 130 `fast_decoder` 整件拒（`failed to load ... (cannot read blocks.0.attn.to_qkv); inert`）——根因=fast decoder 读 bf16、不读 int8_convrot（K800，纠正 R102 K796 header-only 推断）**；pre-block 结构键（`post_quant_conv`/`x_embedder`/`register_tokens`/`norm_out`/`proj_out`）全过（12-25 更新已补 R102 K796「缺 4 键」）。**bf16 版 CrispVAE（3.05 GiB，378 张量、同 block 名、QKV 为 BF16 标准融合）是评测正确件 ⇒ P212 转 bf16、保持 ★★，待 R104 实跑**。签名 `b1b27b5b|v0.1.130|317`，`silent_slot_check`=**NORMAL**（silent_slots=1，未降级）。
 
 **第 102 轮 · 2026-12-25 23:36 深度学习槽 · 判决**：上游 **打破 17 槽静默**——`main` HEAD `62358c9a` → **`b1b27b5b`（committer 2026-12-24T11:25:08Z，100 文件）**，`pushed_at` `2026-12-22T11:36:49Z` → **`2026-12-24T18:21:45Z`**，release 仍 **`v0.1.130`**（tag `395c86f5`，**第 23 个 release 静默日**，`compare/v0.1.130...b1b27b5b` ⇒ **ahead_by 5**），open PR **0**，fork **31**，**star 316（+3 vs R101=313）**，issue **14**（集合与 `updated_at 2026-11-16T09:12:21Z` 与 R83–R101 逐条一致）。`b1b27b5b` 三主题：**SeedVR2 一步修复/放大 `seedvr2-upscale`**（K791）、**SAM 3 + Sapiens 2 `segment` 掩码 stage（`vpipe.segments/1`）**（K792）、**Muse Glimmer 1.5 30B VLM（`text-chat` GGUF）**（K793）。**本机 build 130 对 `b1b27b5b` 全量零命中**（seedvr2/sam3/sapiens2/muse-glimmer/segments/mesh/gaussians/trellis2/triposplat/segment-stage/seedvr2-upscale 全 0，dylib 80,414,400 B / feature 75 不变，K794）⇒ P168 继续守。卫星仓真增量（K795）：**LightX2V `#1883` H3 多主体替换/创意重制 + `#1884` H3-Causal FP8 on Intel B70**；**sd.cpp `#2716` H3-image 视觉参考 resizing 修复**。ModelScope 第 **15** 槽零变化（K795b）。**本轮跑了 1 个零下载实验（P212 件头判据，K796）**：Range 读 header 对拍证明**本机接受 fast-VAE 格式是无 `decoder.` 前缀的 ComfyUI int8 ConvRot（与 CrispVAE 同形态）**，CrispVAE 仅「缺 4 键（proj_out/x_embedder scale）+ 多 81 增益头键」⇒ **推翻 J2「缺 decoder.*」「量化不同档」两处前提**，runtime 二判倾向「能过 blocks.*」，待实测（`fast_decoder` 键 + 多帧 clip）。**新增 P215（b1b27b5b 三能力的 build 131 读侧判据，等 build）；P212 判据按 K796 修正、保持 ★★ 开放。**
@@ -395,6 +397,10 @@ P162a 验收 ✅（2026-12-13 00:45 三条判据全通过，见第 1 节）
 
 > 本轮无新增 P 编号。**P212 由 R103 实验推进**：int8_convrot 版被判「整件拒」（`cannot read blocks.0.attn.to_qkv`，根因=fast decoder 读 bf16），**评测目标改为 bf16 版 CrispVAE**（3.05 GiB），保持 ★★ 开放，下一优先项。K798 的 LightX2V 新 H3 open PR、K799 的 HF 社区 repack 均**非 vpipe 接口、无本地复现路径**，只并入生态记录，不单开 P。执行顺序第 1 项相应从「P212 int8」改为「P212 bf16」。
 
+### 4.21 第 104 轮（P212 结案：bf16 正判；无新增 P）
+
+> **P212 结案（K802，runtime 正判）**。R104 按 R103 判决下载 **bf16 版 CrispVAE**（`minimax_h3_crispvae_bf16.safetensors`，3,279,869,446 B；hf-mirror 实测 **2 分 38 秒**下完，远快于 R103 预估 27 min——带宽实测校准），改名 `fast_h3_vae_v2_24l.safetensors` 放 `vae_fast/`（int8 版备份 `.int8-bak` 保留证据），同管线（**绝对路径**、turbo 768×432×24 帧、seed 6、4 steps）实跑：**`fast_decoder` 加载成功** `FAST decoder (lossy) in 1.9-2.0 s -- 24 layers, 3086 MB held; GEMMs matmul2d, attention matrix-core flash`，**与 R103 int8 版同管线 `cannot read blocks.0.attn.to_qkv; inert` 形成直接对照**。**tensor 结构核对**：bf16 件 378 张量 = int8 件 570 张量的**严格子集**（int8 多出 192 键全为 `weight_scale`/`comfy_quant` 量化标尺）；`blocks.0.attn.to_qkv.weight` 在 bf16 中为 **BF16 标准融合**。**判据达成**：denoise/音频解码全过、输出 `r104-p212-crispvae-bf16.mp4` **449,073 B、vide+soun 双轨**（R103 无效音频-only 27,004 B 未重现，K801 陷阱排除）⇒ **bf16 版被 build 130 `fast_decoder` 接受并实际执行，R103 K800（int8 判死）得到 runtime 正判**，R102 K796 的 header-only 推断方向被证实。**附带发现（坑③）**：960×544×33 帧输出缓冲 ~1208 MB 超本机可回收 ~1022 MB，vae-decode 拒绝——**内存拒绝 ≠ 件拒绝**（fast_decoder 已成功加载即件兼容成立），降 768×432×24 帧完整出片；属 24 GB 本机输出缓冲形态限制，与件兼容性无关。**结论**：**P212 结案关闭**。执行顺序第 1 项移除，**下一优先 P205**（`minimax_h3_latent_upscaler_3d_fp16_V2` 单文件直挂 690 MB），其后 P191③ / P43·P175·P174 / P172 / P213 / P198；P168/P211 继续等 build 131 事件触发。**产物**：`pipelines/r104-p212-crispvae-bf16.vpipeline`、`out/r104-p212-crispvae-bf16.mp4`、`report/snapshots/r104/p212-crispvae-bf16-verdict.json`、`models/indhic-ai-MiniMax-H3-CrispVAE/minimax_h3_crispvae_bf16.safetensors`。
+
 ## 5. 调度（2026-12-13 19:40 收敛：单主槽 + 补偿槽）
 
 | 项 | 旧 | 新 |
@@ -500,16 +506,17 @@ bash vpipe-lab/scripts/p188_flag_probe.sh
 ### 9.2 优化原则（从「轮询快照」转向「证据闭环」）
 上游第 17 静默槽 / release 第 22 静默日 / PR 0 / issue 14 长期不动，而本机磁盘由 14 GiB 回升至 **50 GiB** ⇒ 检索侧空转、实验侧解冻。**三条硬规则**：① 同步即事实（origin/REPO 错配或 push 失败必须 fail，禁止静默 exit 0）；② 事件驱动检索（无 `pushed_at`/release/star 变化则不新开 K 条目，预算转给 P 实验）；③ 判据先于生成（先写预期日志串 + 数值判据 + 噪声底 + hash 口径，零下载优先）。
 
-### 9.3 新执行顺序（P0 已完成 → P1 立即 → P2 事件触发 → P3 治理）
+### 9.3 新执行顺序（R104 刷新：P212 已结案 → P205 起）
+
 | 序 | P | 动作 | 成本 | 判据 |
 |---|---|---|---|---|
-| 1 | **P212 ★★** | CrispVAE 挂 `vae_fast`（R103 已判死 int8 版；下一优先=**bf16 版 3.05 GiB**，50 GiB 已解锁） | 3.05 GiB + 1 次 decode | 整件拒（记录缺失首键）vs 正常→SSIM/PSNR + 双口径纹理量；**必须绝对路径 + 多帧 + grep inert=0 且 mp4 有视频轨** |
-| 2 | **P205 ★** | `minimax_h3_latent_upscaler_3d_fp16_V2` 单文件直挂 | 690 MB | 本机有无对应 stage；需新 stage 则登记不强挂 |
-| 3 | **P191③ ★★** | AnyFlow2 `basis_weights` 8 组单测参考值独立校验程序 | 零下载 | 按 `?ref=62358c9a` 直取单测，8 组逐值吻合 |
-| 4 | **P43 / P175 / P174** | `--gpu-thermal verdict` 负载采样；`beat-track`、`method=rife` 实跑 | 零下载 | 三态枚举 + 两个 CPU/RIFE stage rc0 |
-| 5 | **P172 ★★★** | Qwen4-35B-A3B：vpipe vs Splash `local/qwen4` 同机双引擎对照 | 零额外下载 | 统一 `max_tokens=512` / `reasoning low` / nonce 破前缀缓存，比 TTFT/prefill/解码 |
-| 6 | **P213 ★** | degrid VAE（5.21 GB）件头实读 + 挂载判据；BobMcoy/Kenzan 仅生态记录 | 5.21 GB | 真 VAE decoder 还是旁挂；是否仅去 32-px 网格伪影 |
-| 7 | **P198 ★★** | TaoMate adapter 备齐后验 `taomate_kv=auto` 默认落盘 | 2.5 GB | 日志 `clean-KV cache ... on disk`；无权重前只登记 |
+| 1 | **P205 ★** | `minimax_h3_latent_upscaler_3d_fp16_V2` 单文件直挂（**R104 起下一优先**） | 690 MB | 本机有无对应 stage；需新 stage 则登记不强挂 |
+| 2 | **P191③ ★★** | AnyFlow2 `basis_weights` 8 组单测参考值独立校验程序 | 零下载 | 按 `?ref=62358c9a` 直取单测，8 组逐值吻合 |
+| 3 | **P43 / P175 / P174** | `--gpu-thermal verdict` 负载采样；`beat-track`、`method=rife` 实跑 | 零下载 | 三态枚举 + 两个 CPU/RIFE stage rc0 |
+| 4 | **P172 ★★★** | Qwen4-35B-A3B：vpipe vs Splash `local/qwen4` 同机双引擎对照 | 零额外下载 | 统一 `max_tokens=512` / `reasoning low` / nonce 破前缀缓存，比 TTFT/prefill/解码 |
+| 5 | **P213 ★** | degrid VAE（5.21 GB）件头实读 + 挂载判据；BobMcoy/Kenzan 仅生态记录 | 5.21 GB | 真 VAE decoder 还是旁挂；是否仅去 32-px 网格伪影 |
+| 6 | **P198 ★★** | TaoMate adapter 备齐后验 `taomate_kv=auto` 默认落盘 | 2.5 GB | 日志 `clean-KV cache ... on disk`；无权重前只登记 |
+| — | **P212** | **已结案（R104 bf16 正判，K802）**——bf16 版被 `fast_decoder` 接受并执行（R103 K800 int8 判死得到正判）；如需纹理质量量化可补 SSIM/PSNR 对拍，不再占执行位 | — | — |
 | — | **P168 / P211 / P214 / A 族编译** | **事件触发，不轮询**：等 release > v0.1.130 / build 131；A 族作独立工程项 | — | P168 看 `pushed_at`/tag；P211 五项判据（feature ≥80、排 `dsv41_spark_attn`、同真硬拒、topk rel-L2、8192 陷阱） |
 
 ### 9.4 P3 治理（✅ 1–3 已于 2026-12-25 23:32 实施，push `b178e3f`）

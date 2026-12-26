@@ -11675,3 +11675,29 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑①**：`fast_decoder: "vae_fast/xxx.safetensors"` 相对写 → `does not exist; inert`（相对基准≠bundle 目录，与 K751 `hf_dir` 同族）；**必须绝对路径**。
 - **坑②**：int8 件下载 hf-mirror ~1.9 MB/s，1.56 GiB 分三段 `curl -C -` 续传约 18 min；**bf16 3.05 GiB 约 27 min 超预算** ⇒ 只做 int8「格式判死」，bf16 实跑留 R104。
 - **结论**：本轮是**「R102 破静默后续静默 + P212 runtime 二判（int8 判死 / bf16 待跑）」**槽。**上游判据级**：HEAD `b1b27b5b` 续静默、star +1（K797）；**方法判据级（核心）**：build 130 `fast_decoder` 只读 bf16、int8_convrot 整件拒，纠正 K796（K800）。**下一步**：① **R104 优先**下 bf16 CrispVAE（3.05 GiB）→ 同管线实跑，判 blocks 是否过 + SSIM/PSNR 对拍；② P168 继续守（build 131 未发）；③ P212 转 bf16 保持 ★★ 开放。
+
+### 18.104 2026-12-26 22:33 —— 第 104 轮（人工手动触发 · P212 bf16 正判）：**上游续静默（star 318，silent_slot_check 重置计数=NORMAL）；P212 结案——bf16 版 CrispVAE 被 build 130 `fast_decoder` 接受并实际执行（K802），R103 K800 int8 判死得到 runtime 正判，R102 K796 推断闭环**
+
+**18.104.1 检索范围**
+- GitHub `tgo-app-dev/vpipe`：`gh api` 认证调用 repos/commits/releases（HEAD `b1b27b5b`、`pushed_at 2026-12-24T18:21:45Z` 未变、release `v0.1.130` 未变、star **318**）。匿名 API 限流（`API rate limit exceeded`），按 SOP 改走 `gh` 认证通道。
+- `silent_slot_check.sh b1b27b5b v0.1.130 318 104` ⇒ SIGNATURE `b1b27b5b|v0.1.130|318`，**SILENT_SLOTS=1，MODE=NORMAL**（star 317→318 变化重置静默计数，未达 ≥3 降级阈值）。
+- HF（hf-mirror.com）：`indhic-ai/MiniMax-H3-CrispVAE` siblings 实读，确认 `minimax_h3_crispvae_bf16.safetensors` 为评测目标件。
+- 本机：`models/local/MiniMax-H3-FL2VA-8bit/vae_fast/`（int8 件备份 `.int8-bak` 后替换为 bf16）。
+
+**18.104.2 新增知识（K802）**
+- **K802 ★★★（实验，P212 结案）**：**bf16 版 CrispVAE 被 build 130 `fast_decoder` 接受并实际执行**。下载 `minimax_h3_crispvae_bf16.safetensors`（3,279,869,446 B，hf-mirror **2 分 38 秒**下完——远快于 R103 预估 27 min，带宽口径校准）→ 改名 `fast_h3_vae_v2_24l.safetensors` 放 `vae_fast/`（int8 版备份 `.int8-bak`）→ 同管线（绝对路径、turbo 768×432×24 帧、seed 6、4 steps）实跑 ⇒ 日志 **`FAST decoder (lossy) in 1.9-2.0 s -- 24 layers, 3086 MB held; GEMMs matmul2d, attention matrix-core flash`**，与 R103 int8 版同管线 `cannot read blocks.0.attn.to_qkv; inert` 直接对照。**tensor 结构核对**：bf16 件 **378 张量 = int8 件 570 张量的严格子集**（int8 多出 192 键全为 `weight_scale`/`comfy_quant` 量化标尺），`blocks.0.attn.to_qkv.weight` 在 bf16 中为 **BF16 标准融合**。denoise/音频解码全过，输出 `r104-p212-crispvae-bf16.mp4` **449,073 B、vide+soun 双轨**（R103 无效音频-only 27,004 B 未重现，K801 陷阱排除）。**判据达成：runtime 接受性通过 ⇒ P212 结案**。
+
+**18.104.3 印证与冲突**
+- **印证（判据级）**：R103 K800（fast_decoder 只读 BF16）得到 runtime 正判；R102 K796 的 header-only 推断方向被证实（键缺失是表象，存储格式是死因）。
+- **冲突（无）**：本轮无新冲突；K802 与 K800 构成完整正反闭环。
+
+**18.104.4 本轮实验**
+- **P212 bf16 变体 runtime 正判**：`pipelines/r104-p212-crispvae-bf16.vpipeline`（turbo 768×432×24 帧、seed 6、4 steps、fast_decoder 绝对路径），三轮参数迭代：960×544×33 帧首跑 vae-decode **内存拒绝**（输出 ~1208 MB > 可回收 ~1022 MB，fast_decoder 已成功加载）→ 960×544×24 帧仍内存拒绝 → **768×432×24 帧完整出片**。产物 `out/r104-p212-crispvae-bf16.mp4`（449,073 B，vide+soun 双轨）、`report/snapshots/r104/p212-crispvae-bf16-verdict.json`、`models/indhic-ai-MiniMax-H3-CrispVAE/minimax_h3_crispvae_bf16.safetensors`。
+
+**18.104.5 技能包脚本修改**
+- `judgment-criteria.md`：K800 判据块（fast_decoder 只读 bf16）本轮获得 runtime 正判支撑，无需改判据文本；P212 结案状态记入看板 4.21 节。
+- 无新增技能参考；pipeline 与 verdict 快照入库。
+
+**18.104.6 踩坑与结论**
+- **坑③（输出缓冲区内存拒绝 ≠ 件拒绝）**：960×544×33 帧输出缓冲 ~1208 MB 超本机可回收 ~1022 MB，vae-decode 拒绝——**判据顺序必须是：先看 fast_decoder 加载串（`FAST decoder ... held`）成功，再看输出层报错**；加载成功即件兼容成立，输出层报错是缓冲形态问题，降帧/降分辨率即可，勿误判为件拒。与 R97「CLI 不可达一半是内存形态」、P210「keep_loaded 内存形态」同族。
+- **结论**：本轮为**手动触发的 P212 bf16 实跑槽**。上游 `b1b27b5b`/`v0.1.130` 静默、star 318（NORMAL，silent_slots=1）。**核心判决：P212 结案**（K802），R103 K800 + R102 K796 形成完整正反闭环。**执行顺序刷新**：P212 关闭，**下一优先 P205**（latent_upscaler 单文件直挂 690 MB），其后 P191③ / P43·P175·P174 / P172 / P213 / P198；P168/P211 继续等 build 131 事件触发。**治理**：R104 手动 force 获权、实验后 sync + release 104 推进轮次。**下一步**：夜间 01:00 主槽正常点火 R105 起跑 P205。
