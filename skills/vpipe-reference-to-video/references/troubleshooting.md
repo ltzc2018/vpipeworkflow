@@ -117,3 +117,8 @@
 - 数值陷阱：TP 分裂与不分裂只差 **3.6e-3–6.3e-3 rel-L2**，而单 arm 效应 **3.6e-2–0.22** ⇒ 这点舍入正好掩盖「一半 head 跑 dense」。
 - **现行判据**：不能只看成功退出码与近似 PSNR，必须查 host 能力声明 + dylib 命中 + 日志回显；本机 build 130 对 `video_attention_*` 5 键 0 命中（K768）。
 - 完整四条判据（含同基座不同件头、autotune 噪声底、同步字节校验）见 `vpipe-model-prepare/references/judgment-criteria.md`。
+
+## 2026-12-27 · 第 10 类静默失效位：VAE decode tile 偏离 256 px / OOM 重试静默折半（K818）+ ComfyUI MPS 报错矩阵（K823）
+
+- **VAE tile RoPE（sd.cpp #2310 / #2755，2026-12-26/27 实读）**：原始 MiniMax-H3 VAE decoder 的 RoPE 位置按 tile 归一化 `(2*(i+0.5)/N - 1)*2*pi`，发布基线 N=16（256 px）。更大 / 更小 / 全帧 tile 都会改变 token 间距，在 16×16 px patch 边界出可见网格（960×544/22f 实测：128 px 2.64/2.86、256 px 1.25/1.15、384 px 1.66/1.38、480×272 2.18/1.15、512 px 2.43/2.41、全帧 3.08/2.67）。**VAE flash attention 无罪**（同 tile on/off 网格一致、PSNR 49.6 dB）；**OOM 重试把 tile 从 256 折半到 128 px 且无质量告警**。⇒ 本实验室护栏由「decode tile 不得 <256 px」升级为「**必须恰为 256 px**」，与 K533/K554 一致；判网格先查 tile 尺寸，不要先怪采样器或 FA。
+- **ComfyUI / Apple Silicon MPS 侧报错矩阵（外部框架，非 vpipe 原生 Metal 路径）**：`https://musetta.ai/blog/minimax-h3-comfyui-errors-fix`（12-27 实读）记 v0.35.0（2026-09-09，PR 16130）修 MPS `aten::_int_mm`（issue 16127，H3 int8 tensorwise 调用 MPS 缺失算子 → 回退全精度）；issue 15315 黑视频 + `Input contains (near) NaN/+-Inf`（M4 Max）**无合并修复**，仅变通去 `--force-fp16` / 用 bf16 模型 / `--disable-dynamic-vram`；`time_shift_slope` 需 Spectrum 节点 ≥v0.1.6；`NestedTensor` 需 v0.32.0+；sm_120 SageAttention >~151k tokens 出噪声。16 GB Mac mini M4 工作流（AI WITH JS DEV，ComfyUI 0.47.5）实测 **prompt 编码后立刻卸载 Gemma INT8 文本编码器，峰值 18.6→13.8 GB 且消除黑帧**（6 s 740×480 约 14 min）。⇒ 统一内存下「文本编码器常驻」是峰值大头，与本机 P172 / R106 K808 内存面同族；但不可把 ComfyUI MPS 黑帧归因套到 vpipe 原生 Metal 路径。

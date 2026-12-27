@@ -8,6 +8,8 @@
 > **机器**：Mac mini M5 Pro / 24 GB / 15 核 / macOS 27.2
 > **轮次编号延续旧看板**：开工时 `report/.auto-round-state.json` = `{"round": 96, "last_run": "2026-12-22 03:00"}`，**R97 = 2026-12-23 00:05 人工触发（非夜间槽，state 96→97）**；**R98 = 2026-12-23 01:00 launchd 01:00 主槽（§+ 见 4.16 与第 0 节判决行）**。
 
+**第 107 轮 · 2026-12-27 22:12 深度学习补偿槽（guard check=0，state 106→107）· 判决**：主仓 HEAD/release/issue/star/fork **与 R106 逐项持平**（`b1b27b5b` / `v0.1.130` / 21 issue / star 319 / fork 32 / open PR 0 / compare ahead_by 5）⇒ `silent_slot_check` = **NORMAL，SILENT_SLOTS=2**，但卫星源新件（sd.cpp #2755/#2728/#2764、LightX2V #1901/#1900）⇒ 强制不降级。**本轮跑 1 个零下载实验并结案 P175（K817）**：build 130 原生 `beat-track` CPU stage 三臂实跑（确定性 120 BPM/30 s/22050 Hz 点击串，等价固定 seed 107）：`stream` 58 beats / 117.453835 bpm / 27 ms、`whole` 57 beats / 117.453835 bpm / 17 ms、`stream+bpm=120` 58 beats / 120.000000 bpm / 14 ms；节拍间隔均值 0.500058–0.500247 s（真值 0.5 s），网格误差 mean 20.29 ms / max 31.11 ms（hop=512=23.22 ms 量化）；`stream` vs `bpm120` 节拍时刻逐值相同，重跑 JSONL sha256 逐字节同（`6ac30173e7…`）；默认 117.45 bpm 是 librosa `start_bpm=120`/`tightness=100` 先验偏差（−2.12%），非节拍时刻错。**核心上游增量 K818**：sd.cpp #2755 + #2310 修正诊断——原始 MiniMax-H3 VAE decode tile 的 RoPE 按 tile 归一化，**必须恰为 256 px（N=16）**，128/384/480×272/512/全帧均出 16 px 块网格（2.64/2.86 … 3.08/2.67），**VAE flash attention 无罪**，OOM 重试静默把 tile 折半到 128 px ⇒ K533/K554 护栏由「<256 px 禁止」升级为「必须恰 256 px」。另 K819–K826 补 sd.cpp Audio VAE 双 CUDA stream / LiteCa、Looped-H3 v2.1（82 有效层 + 音频二遍、27.9 s vs pi-H3 18.0 s 慢 55%、静音底 −47.3 dB、幻听词 0.75 vs 4.75）、H3 Temporal Upscaler 4x V3 量化、pi-H3 1.5 RTX 4060 Ti 16 GB 独立实测（4 步 6.8 min vs 50 步 41.5 min）、ComfyUI MPS 报错矩阵与 16 GB M4 卸载 Gemma 编码器（18.6→13.8 GB）、托管 API 30 s/LoRA 规格、社区二创、上游状态；与第 13–17 节及 R102–R106 无量化冲突。**执行顺序刷新**：P175 关闭，下一优先 **P43 / P174**，其后 P172 / P213 / P198；P168/P211/P214/P215 继续等 build 131 事件触发。产物：`report/snapshots/r107/p175-beat-track-verdict.json`、`pipelines/r107-p175-beat-*.vpipeline`、`logs/r107/p175-*.log`。
+
 **第 106 轮 · 2026-12-27 21:41 深度学习槽（01:00 主槽手动触发，state 105→106）· 判决**：主仓 HEAD/release 仍静默（`b1b27b5b` / `v0.1.130`，`pushed_at 2026-12-24T18:21:45Z`，compare ahead_by 5，open PR 0），但**打破 issue 静默：open issue 14→21**——gorquan 于 12-27 一日新提 **#61–#67** 七条 Metal/Qwen/text-chat 内存与一致性缺陷，均附对 `b1b27b5b` 的补丁分支与量化实测（#61 KV 池过度扩张/过期快照读盘、#62 DFlash 忽略 prefill 分块 21,504 token 峰值 −64.8%、#63 失败 GPU dispatch 仍报成功、#64 截断丢最后一 token KV 24/24、#65 KV 分支复用覆盖存活子孙、#66 历史图片回放退化为文本、#67 prefill 未读 Q/K/V 缓冲 160 MiB），全部属语言模型/Metal KV 面、非 H3 视频面；**star 318→319、fork 31→32** ⇒ `silent_slot_check` = **NORMAL，SILENT_SLOTS=1**（issue 变化强制不降级，K808）。卫星 sd.cpp `b50e5508`→**`f8259ead`**（8 提交，全非 H3，K809）；ModelScope / LightX2V 零变化。**本轮跑 1 个零下载实验并结案 P191③（K816）**：从 `vpipe@62358c9a` 直取单测与实现，`scripts/p191c_basis_verify.py` 用 64 点 Gauss-Legendre 对 AnyFlow2 `basis_weights` 文档定义独立数值积分，8/8 组非零区间与 `sum=1.000000000` 全吻合，**3 组参考权重最大相对误差 3.68526e-8**（< 1e-6）；首跑未分段致 ~2e-4 求积误差，峰 `c` 处分段后降 4 个数量级。此外 K810–K815 补 ComfyUI 官方 latent upscaler / shift 口径、TAE-H3 预览生态、HyperFlow H3 Flash 量化速度、pi-H3 1.5/DWD 社区对照、Mie-Tela fold 显存实测，均与前 13–17 节无冲突。**执行顺序刷新**：P191③ 关闭，下一优先 **P43 / P175 / P174**，其后 P172 / P213 / P198；P168/P211/P214 继续等 build 131 事件触发。产物：`report/snapshots/r106/p191c-basis-weights-verdict.json`、`logs/r106/p191c-basis-weights.log`、`scripts/p191c_basis_verify.py`。
 
 **第 105 轮 · 2026-12-27 01:00 深度学习槽 · 判决**：主仓续静默——`main` HEAD 仍 **`b1b27b5b`**（`pushed_at 2026-12-24T18:21:45Z` 未变），release 仍 **`v0.1.130`**（tag `395c86f5`，**第 26 静默日**，`compare` ahead_by 5），open PR **0**，issue **14**（集合/`updated_at 2026-11-16T09:12:21Z` 全未变），**star 318（持平 R104）⇒ `silent_slot_check` = NORMAL，SILENT_SLOTS=2**。**卫星仓 sd.cpp 真实推进**：master `0a45f1ec`→**`b50e5508`（2026-12-26，5 提交）**——`bebb0a45` dry-run 内存估计做 auto-fit + `--dry-run`(#2748) / `323075f2` server 可配像素上限 / `34f31be3` WebM 内建 Opus(#2747) / `205771aa` CLI 数值解析 / `b50e5508` CI 压缩 HIP；全非 H3，但 `--dry-run` 对 P178/P189 内存记账族有上游参照（K806）。LightX2V `f6682c13` 多条 refactor 非 H3，H3 open PR `#1888/#1892/#1880/#1872` 未变。**本轮跑 1 个真实实验并结案 P205（K803）**：build 130 **`LatentUpscaleStage` 加载官方 bf16 latent upscaler 单文件并端到端 2× 潜空放大出片**——件 `minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors`（690,592,992 B / 322 张量全 BF16，ModelScope `Efficient-Large-Model/Open-H3-Regenerate-2K/latent_upsampler/`）放 `<bundle>/latent_upsampler/` 后，管线 `generate-video oport0(f32 [24,T,h,w] latent) → latent-upscale → vae-decode`：日志 **`latent upscaler loaded in 2.15 s -- 512 channels, 18 + 18 stack entries, 661 MB held, GEMMs on matmul2d`；`pass 1: [24,7,18,30] → [24,7,36,60] at scale 2.0000`；`480x288 → 960x576 px in 1.0 s`**，输出 `r105-p205-latent-upscale.mp4` **245,989 B、H.264+AAC 双轨、960×576**、`inert=0`。**推进 K198**（round 31 是**预-130 build** header-only「能加载」）到 build 130 runtime 正判。配套两坑：`hf_dir` 必须绝对路径（K804，fast_decoder 同族）、大件优先 ModelScope（K805，hf-mirror 社区 xethub 桥仅 ~55 KB/s）。**执行顺序刷新**：P205 关闭，**下一优先 P191③**（AnyFlow2 basis_weights 8 组，零下载），其后 P43·P175·P174 / P172 / P213 / P198；P168/P211/P214 继续等 build 131 事件触发。产物：`pipelines/r105-p205-latent-upscale.vpipeline`、`out/r105-p205-latent-upscale.mp4`、`report/snapshots/r105/p205-latent-upscale-verdict.json`。
@@ -423,6 +425,21 @@ P162a 验收 ✅（2026-12-13 00:45 三条判据全通过，见第 1 节）
 | K815 | ★ | Mie-Tela `fold` vs `branch` 显存 39.60→23.78 GiB、DiT +13.6%；T8 / W7900D 实测 | 非 vpipe 通路，仅生态/内存记账参照 |
 | K816 | ★★★ | **P191③ 结案**：独立 64 点 Gauss-Legendre 复现 `basis_weights` 8 组参考值，8/8 PASS、最大相对误差 3.68526e-8 | 数学定义 / C++ 实现 / PyTorch 参考值三方一致；固化折点分段求积坑 |
 
+## 每日知识增量（2026-12-27 22:12 · 第 107 轮）
+
+| 编号 | ★ | 增量结论 | 对既有结论的影响 |
+|---|---|---|---|
+| K817 | ★★★ | **P175 结案**：build 130 `beat-track` CPU stage 三臂实跑，120 BPM 点击串节拍间隔 0.500058–0.500247 s、重跑 sha256 逐字节同、14–27 ms；默认 tempo 117.45 bpm 是 librosa 先验 | 零下载实跑通过；P175 关闭；判精度看节拍时刻/IBI 不看 tempo 读数 |
+| K818 | ★★★ | sd.cpp #2755 + #2310 修正诊断：原始 H3 VAE decode tile 必须恰为 256 px（N=16），其它尺寸均出 16 px 网格，VAE FA 无罪，OOM 重试静默折半到 128 px | 印证 K533/K554 并把护栏升级为「必须恰 256 px」；补静默失效位 |
+| K819 | ★★ | sd.cpp #2728 第二条 CUDA stream 重叠 Audio VAE（省 ~1.2/~2.1 s，+fused BigVGAN 净 ~1 ms）；#2764 LiteCa 缓存支持 H3 | 非 vpipe 通路，仅上游口径参照 |
+| K820 | ★★★ | Looped-H3 v2.1（12-25）：82 有效层 + 音频 11 步二遍；B200 27.9 s vs 4 步 pi-H3 18.0 s（慢 55%）、静音底 −47.3 dB、幻听词 0.75 vs 4.75 | 无独立复现、无消费级数据；仅生态记录 |
+| K821 | ★★ | H3 Temporal Upscaler 4x V3（12-22，692 MB，1 步去拖影 34–40 s，MotionWarp 40–120 px，DiT velocity error −12.9%/−15.4%） | 首次量化细节（K783 仅记名称）；非 vpipe 通路 |
+| K822 | ★★ | pi-H3 1.5 RTX 4060 Ti 16 GB 独立实测：4 步 6.8 min vs 50 步 41.5 min（6.1×），2 步 5.3 min 但质量退化；WorldFoundry 四适配器契约 H200 1376×768/124f | 印证 K814 DWD 口径并补消费级独立数据 |
+| K823 | ★★ | ComfyUI MPS 报错矩阵（v0.35.0 修 `aten::_int_mm`、15315 黑帧无修复）；16 GB M4 卸载 Gemma INT8 编码器 18.6→13.8 GB 消黑帧 | 外部框架，不推翻本机 vpipe 原生 Metal 路径；文本编码器常驻是统一内存峰值大头 |
+| K824 | ★ | 托管 H3/H3 LoRA API 扩至 480p/512p/1080p 4–30 s、768p LoRA 4–30 s、+$0.01/s 提示词增强 | 本地开源权重仍 768p/4–15 s/17n+5，无冲突 |
+| K825 | ★ | 社区二创：Alissonerdx LMS v1.0 + Motion Transfer v2.0、NQL Cinematrix-H3 Director's Cut、CrispVAE v0.3.0 INT8 全合一 2.23 GiB、h3-ncnn-vulkan / Accelerator / TaoMate-RefVSR | 均非本机 build 130 读侧；仅生态记录 |
+| K826 | ★ | 上游状态复核：主仓全项持平（SILENT_SLOTS=2），卫星 sd.cpp/LightX2V 新 open PR；ModelScope 零变化；hf-mirror API 再非 JSON | 印证 R99 判活口径；HF 侧按 SOP 14.10 不作结论 |
+
 ## 5. 调度（2026-12-13 19:40 收敛：单主槽 + 补偿槽）
 
 | 项 | 旧 | 新 |
@@ -590,3 +607,14 @@ bash vpipe-lab/scripts/p188_flag_probe.sh
 | 3 | **P213 ★** | degrid VAE（5.21 GB）件头实读 + 挂载判据 | 5.21 GB | 真 VAE decoder 还是旁挂；是否仅去 32-px 网格伪影 |
 | 4 | **P198 ★★** | TaoMate adapter 备齐后验 `taomate_kv=auto` 默认落盘 | 2.5 GB | 日志 `clean-KV cache ... on disk`；无权重前只登记 |
 | — | **P168 / P211 / P214 / P215** | **事件触发，不轮询**：等 release > v0.1.130 / build 131 | — | P168 看 `pushed_at`/tag；P211 五项判据（feature ≥80、排 `dsv41_spark_attn`、同真硬拒、topk rel-L2、8192 陷阱） |
+
+### 9.9 执行顺序刷新（2026-12-27 22:12 R107，P175 结案；优先于 9.3 / 9.7.2 / 9.8）
+
+| 序 | P | 动作 | 成本 | 判据 |
+|---|---|---|---|---|
+| — | **P175** | **✅ 已结案（R107 K817，build 130 原生 `beat-track` 三臂实跑通过、重跑逐字节一致）** | — | 判据与 tempo 先验偏差已固化 `judgment-criteria.md` |
+| 1 | **P43 / P174** | `--gpu-thermal verdict` 负载采样、`temporal-resample` 的 `method=rife` 零下载实跑（**R108 起下一优先**） | 零下载 | 三态枚举 + `method=rife` stage rc0 |
+| 2 | **P172 ★★★** | Qwen4-35B-A3B：vpipe vs Splash `local/qwen4` 同机双引擎对照 | 零额外下载 | 统一 `max_tokens=512`/`reasoning low`/nonce 破前缀缓存，比 TTFT/prefill/解码；可参照上游 #61–#67 的 KV/DFlash 内存口径 |
+| 3 | **P213 ★** | degrid VAE（5.21 GB）件头实读 + 挂载判据 | 5.21 GB | 真 VAE decoder 还是旁挂；**先核 decode tile 恰 256 px（K818 护栏）**，是否仅去 32-px 网格伪影 |
+| 4 | **P198 ★★** | TaoMate adapter 备齐后验 `taomate_kv=auto` 默认落盘 | 2.5 GB | 日志 `clean-KV cache ... on disk`；无权重前只登记 |
+| — | **P168 / P211 / P214 / P215** | **事件触发，不轮询**：等 release > v0.1.130 / build 131 | — | 同 9.8 |
