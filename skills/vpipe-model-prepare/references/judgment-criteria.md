@@ -124,3 +124,10 @@ bf16 3,279,869,446 B；自述 RTX 5090 / tela INT8 下 5 s 1280×736 解码 1.66
 - **★ 坑（hf_dir 必须绝对路径，与 fast_decoder 同族）**：`upscaler-select` 的 `hf_dir` 写相对（`lightx2v/Minimax-h3-Turbo`）→ `LatentUpscaleStage('...'): 'lightx2v/Minimax-h3-Turbo' does not exist`（model-select 把**原始 hf_dir 串**透传给 stage，按 cwd 解析，不按 `models/` 基）；**改绝对路径即通**（K800 坑①、记忆「bundle 型 stage 的 hf_dir 不可写 registry 名」同族）。
 - **判成功**：`grep -c inert` 为 0 + mp4 有视频轨（本例 960×576 H.264+AAC、0.917 s、245,989 B），不能只看 mp4 存在。
 - **模型源速度（K805）**：同件在 hf-mirror 社区仓（`36shui6gao`，走 xethub cas-bridge）实测 **~55 KB/s/流**（690 MB 需 ~2 h，不可行）；**ModelScope `Efficient-Large-Model/Open-H3-Regenerate-2K` 实测 ~63 MB/s（690 MB 11 s）** ⇒ 大件优先 ModelScope。社区 `_V2` F16 件 = 官方 bf16 转存（K742 lfs.oid 同），但本机评测直接用官方 bf16 件。
+
+## AnyFlow2 `basis_weights` 8 组参考值独立校验（K816，2026-12-27 R106 实测固化，P191③ 结案）
+
+- **判据**：上游 `tgo-app-dev/vpipe@62358c9a` 的 `tests/unit-tests/minimax-h3-anyflow2.cc`（`the_bases_are_the_references_mean_over_a_step`）给出 8 组 PyTorch float32 参考权重（每组验 `w[first]`/`w[first+1]`/`w[last]`，阈值相对误差 **< 1e-6**）。**独立复现不需编译 C++、不需下载权重**：按 `metal-minimax-h3-transformer.h:1312-1316` 的文档定义，用 64 点 Gauss-Legendre 数值积分对 128 个三角基在 `[1-raw(t), 1-raw(r)]` 上按 `d(t)/du` 加权平均，逐值对拍即可。
+- **实测结果**：`scripts/p191c_basis_verify.py` 8/8 组非零区间 `[first,last]` 与 `sum(w)=1.000000000` 全吻合，**最大相对误差 3.68526e-8**（远低于 1e-6，残差量与 float32 舍入同阶）；点区间 `t=r=0.2, shift=12` → `nz=2, sum=1.000000000`。产物 `report/snapshots/r106/p191c-basis-weights-verdict.json`、`logs/r106/p191c-basis-weights.log`、上游源文件快照 `report/snapshots/r106/minimax-h3-anyflow2.cc`。⇒ **P191③ 结案**，AnyFlow2 连续基权重的数学定义与实现/参考值三方一致。
+- **★★ 数值积分坑（本轮实测）**：三角基在峰 `c` 处有**导数折点**，若把一个基的积分区间 `[lo,hi]` 整段送 Gauss-Legendre，收敛仅 ~1/n²，64 点时 `sum(w)=0.99981`、相对误差 ~1.98e-4（8 组全 FAIL，看似「公式错了」）。**必须在峰 `c` 处拆成两段分别积分** ⇒ `sum=1.000000000`、误差降到 3.69e-8。**纪律**：数值法校验分段线性/三角核时，先确认积分核的光滑性并在折点分段；出现系统性 ~2e-4 偏差先查求积误差，不要急着推翻上游参考值。
+- **来源**：`https://github.com/tgo-app-dev/vpipe/blob/62358c9a/tests/unit-tests/minimax-h3-anyflow2.cc` 与 `.../generative-models/minimax-h3/metal-minimax-h3-transformer.h`（committer 2026-12-22T09:55:20Z，2026-12-27 实读）。

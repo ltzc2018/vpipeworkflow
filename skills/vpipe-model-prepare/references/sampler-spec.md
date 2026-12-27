@@ -326,3 +326,12 @@ P18 的判决从「本机单点观察」升级为「**家族级共识**」。
 ⇒ **不只是换网格**：`RE-NOISED` 语义一并被退回 Euler。想让 Pika 契约的 re-noise 生效，**不要写 `sigmas`**。
 
 **反例对照（契约接管时写 audio 表）**：`audio_sigmas` 不替换契约，只换音频侧网格 —— 臂 N 日志 `RE-NOISED …, as pika-flex-fl2va-v1's sampling contract asks, on pika-flex-fl2va-v1's grid, the audio's sigmas as given`。
+
+## 第 5 态：ComfyUI 官方 shift / 采样器补充口径（K811，2026-12-27 R106）
+
+> 来源：`https://docs.comfy.org/tutorials/video/minimax/minimax-h3`（2026-12-27 实读），与本机 SOP 8.2 / 10.4 的实测表**无冲突**，仅补适配器口径。
+
+- 默认 `shift=12` / `audio_shift=3`（模型定义）；**FastH3 模板** `shift_video=10, shift_audio=3`，**FastH3 OmniRef（参考图生成）** 12/3；**DMAD 4-step LoRA** `shift=12, audio_shift=2`，采样器 `lcm` + `simple`。
+- 蒸馏构建上写错 video shift（如 8 步用 3 而非 10）**可出现网格伪影**——与本机「shift 写错完全静默」互补：ComfyUI 侧错 shift 有可见症状，vpipe 侧多数适配器静默。
+- 模板默认 `res_multistep` + `simple`，`res_multistep` 是**二阶多步（首步 Euler）**；**拆成两个采样器会丢多步历史，第二段首步退化为一阶** ⇒ 尽量单段采样，或给第二段足够步数预热。
+- 分辨率：原生 1344×768（Megapixels 0.98），宽高以 32 为步长，超过 768×1344 只更慢不增细节；参考视频缩到短边 768 / 面积 768×1344，参考图 `match` 缩放到本次生成面积、`max` 缩放到短边 2048。

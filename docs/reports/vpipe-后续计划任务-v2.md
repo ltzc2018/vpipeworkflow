@@ -8,6 +8,8 @@
 > **机器**：Mac mini M5 Pro / 24 GB / 15 核 / macOS 27.2
 > **轮次编号延续旧看板**：开工时 `report/.auto-round-state.json` = `{"round": 96, "last_run": "2026-12-22 03:00"}`，**R97 = 2026-12-23 00:05 人工触发（非夜间槽，state 96→97）**；**R98 = 2026-12-23 01:00 launchd 01:00 主槽（§+ 见 4.16 与第 0 节判决行）**。
 
+**第 106 轮 · 2026-12-27 21:41 深度学习槽（01:00 主槽手动触发，state 105→106）· 判决**：主仓 HEAD/release 仍静默（`b1b27b5b` / `v0.1.130`，`pushed_at 2026-12-24T18:21:45Z`，compare ahead_by 5，open PR 0），但**打破 issue 静默：open issue 14→21**——gorquan 于 12-27 一日新提 **#61–#67** 七条 Metal/Qwen/text-chat 内存与一致性缺陷，均附对 `b1b27b5b` 的补丁分支与量化实测（#61 KV 池过度扩张/过期快照读盘、#62 DFlash 忽略 prefill 分块 21,504 token 峰值 −64.8%、#63 失败 GPU dispatch 仍报成功、#64 截断丢最后一 token KV 24/24、#65 KV 分支复用覆盖存活子孙、#66 历史图片回放退化为文本、#67 prefill 未读 Q/K/V 缓冲 160 MiB），全部属语言模型/Metal KV 面、非 H3 视频面；**star 318→319、fork 31→32** ⇒ `silent_slot_check` = **NORMAL，SILENT_SLOTS=1**（issue 变化强制不降级，K808）。卫星 sd.cpp `b50e5508`→**`f8259ead`**（8 提交，全非 H3，K809）；ModelScope / LightX2V 零变化。**本轮跑 1 个零下载实验并结案 P191③（K816）**：从 `vpipe@62358c9a` 直取单测与实现，`scripts/p191c_basis_verify.py` 用 64 点 Gauss-Legendre 对 AnyFlow2 `basis_weights` 文档定义独立数值积分，8/8 组非零区间与 `sum=1.000000000` 全吻合，**3 组参考权重最大相对误差 3.68526e-8**（< 1e-6）；首跑未分段致 ~2e-4 求积误差，峰 `c` 处分段后降 4 个数量级。此外 K810–K815 补 ComfyUI 官方 latent upscaler / shift 口径、TAE-H3 预览生态、HyperFlow H3 Flash 量化速度、pi-H3 1.5/DWD 社区对照、Mie-Tela fold 显存实测，均与前 13–17 节无冲突。**执行顺序刷新**：P191③ 关闭，下一优先 **P43 / P175 / P174**，其后 P172 / P213 / P198；P168/P211/P214 继续等 build 131 事件触发。产物：`report/snapshots/r106/p191c-basis-weights-verdict.json`、`logs/r106/p191c-basis-weights.log`、`scripts/p191c_basis_verify.py`。
+
 **第 105 轮 · 2026-12-27 01:00 深度学习槽 · 判决**：主仓续静默——`main` HEAD 仍 **`b1b27b5b`**（`pushed_at 2026-12-24T18:21:45Z` 未变），release 仍 **`v0.1.130`**（tag `395c86f5`，**第 26 静默日**，`compare` ahead_by 5），open PR **0**，issue **14**（集合/`updated_at 2026-11-16T09:12:21Z` 全未变），**star 318（持平 R104）⇒ `silent_slot_check` = NORMAL，SILENT_SLOTS=2**。**卫星仓 sd.cpp 真实推进**：master `0a45f1ec`→**`b50e5508`（2026-12-26，5 提交）**——`bebb0a45` dry-run 内存估计做 auto-fit + `--dry-run`(#2748) / `323075f2` server 可配像素上限 / `34f31be3` WebM 内建 Opus(#2747) / `205771aa` CLI 数值解析 / `b50e5508` CI 压缩 HIP；全非 H3，但 `--dry-run` 对 P178/P189 内存记账族有上游参照（K806）。LightX2V `f6682c13` 多条 refactor 非 H3，H3 open PR `#1888/#1892/#1880/#1872` 未变。**本轮跑 1 个真实实验并结案 P205（K803）**：build 130 **`LatentUpscaleStage` 加载官方 bf16 latent upscaler 单文件并端到端 2× 潜空放大出片**——件 `minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors`（690,592,992 B / 322 张量全 BF16，ModelScope `Efficient-Large-Model/Open-H3-Regenerate-2K/latent_upsampler/`）放 `<bundle>/latent_upsampler/` 后，管线 `generate-video oport0(f32 [24,T,h,w] latent) → latent-upscale → vae-decode`：日志 **`latent upscaler loaded in 2.15 s -- 512 channels, 18 + 18 stack entries, 661 MB held, GEMMs on matmul2d`；`pass 1: [24,7,18,30] → [24,7,36,60] at scale 2.0000`；`480x288 → 960x576 px in 1.0 s`**，输出 `r105-p205-latent-upscale.mp4` **245,989 B、H.264+AAC 双轨、960×576**、`inert=0`。**推进 K198**（round 31 是**预-130 build** header-only「能加载」）到 build 130 runtime 正判。配套两坑：`hf_dir` 必须绝对路径（K804，fast_decoder 同族）、大件优先 ModelScope（K805，hf-mirror 社区 xethub 桥仅 ~55 KB/s）。**执行顺序刷新**：P205 关闭，**下一优先 P191③**（AnyFlow2 basis_weights 8 组，零下载），其后 P43·P175·P174 / P172 / P213 / P198；P168/P211/P214 继续等 build 131 事件触发。产物：`pipelines/r105-p205-latent-upscale.vpipeline`、`out/r105-p205-latent-upscale.mp4`、`report/snapshots/r105/p205-latent-upscale-verdict.json`。
 
 **第 104 轮 · 2026-12-26 22:33 深度学习槽（人工手动触发）· 判决**：上游续静默——`main` HEAD 仍 **`b1b27b5b`**（`pushed_at 2026-12-24T18:21:45Z` 未变），release 仍 **`v0.1.130`**（第 25 个静默日），**star 318（+1 vs R103=317，`silent_slot_check` 因 star 变化重置计数 = NORMAL，SILENT_SLOTS=1）**，fork 31，issue 14（集合未变）。**本轮核心：P212 结案**——按 R103 判决下载 **bf16 版 CrispVAE（`minimax_h3_crispvae_bf16.safetensors` 3,279,869,446 B，hf-mirror 实测 2 分 38 秒下完，远快于预估 27 min）**，改名 `fast_h3_vae_v2_24l.safetensors` 放 `vae_fast/`（int8 版备份 `.int8-bak`），同管线（绝对路径）实跑：**`fast_decoder` 加载成功 `FAST decoder (lossy) in 1.9-2.0 s -- 24 layers, 3086 MB held; GEMMs matmul2d, attention matrix-core flash`，与 R103 int8 版 `cannot read blocks.0.attn.to_qkv; inert` 直接对照**；tensor 核对 **bf16 件 378 张量 = int8 件 570 张量的严格子集**（int8 多 192 键全为 `weight_scale`/`comfy_quant`）。denoise/音频解码全过，输出 `r104-p212-crispvae-bf16.mp4` **449,073 B、vide+soun 双轨**（R103 无效音频-only 27 KB 未重现）。**判据达成：runtime 接受性通过 ⇒ P212 结案（K802），R103 K800 + R102 K796 形成完整闭环。** 附带发现：960×544×33 帧输出缓冲 ~1208 MB 超本机可回收 ~1022 MB 致 vae-decode 拒绝——**内存拒绝 ≠ 件拒绝**，降 768×432×24 帧完整出片（K802 坑③）。**执行顺序刷新**：P212 关闭，**下一优先 P205**（latent_upscaler 单文件直挂 690 MB），其后 P191③ / P43·P175·P174 / P172 / P213 / P198；P168/P211 继续等 build 131 事件触发。
@@ -403,6 +405,24 @@ P162a 验收 ✅（2026-12-13 00:45 三条判据全通过，见第 1 节）
 
 > **P212 结案（K802，runtime 正判）**。R104 按 R103 判决下载 **bf16 版 CrispVAE**（`minimax_h3_crispvae_bf16.safetensors`，3,279,869,446 B；hf-mirror 实测 **2 分 38 秒**下完，远快于 R103 预估 27 min——带宽实测校准），改名 `fast_h3_vae_v2_24l.safetensors` 放 `vae_fast/`（int8 版备份 `.int8-bak` 保留证据），同管线（**绝对路径**、turbo 768×432×24 帧、seed 6、4 steps）实跑：**`fast_decoder` 加载成功** `FAST decoder (lossy) in 1.9-2.0 s -- 24 layers, 3086 MB held; GEMMs matmul2d, attention matrix-core flash`，**与 R103 int8 版同管线 `cannot read blocks.0.attn.to_qkv; inert` 形成直接对照**。**tensor 结构核对**：bf16 件 378 张量 = int8 件 570 张量的**严格子集**（int8 多出 192 键全为 `weight_scale`/`comfy_quant` 量化标尺）；`blocks.0.attn.to_qkv.weight` 在 bf16 中为 **BF16 标准融合**。**判据达成**：denoise/音频解码全过、输出 `r104-p212-crispvae-bf16.mp4` **449,073 B、vide+soun 双轨**（R103 无效音频-only 27,004 B 未重现，K801 陷阱排除）⇒ **bf16 版被 build 130 `fast_decoder` 接受并实际执行，R103 K800（int8 判死）得到 runtime 正判**，R102 K796 的 header-only 推断方向被证实。**附带发现（坑③）**：960×544×33 帧输出缓冲 ~1208 MB 超本机可回收 ~1022 MB，vae-decode 拒绝——**内存拒绝 ≠ 件拒绝**（fast_decoder 已成功加载即件兼容成立），降 768×432×24 帧完整出片；属 24 GB 本机输出缓冲形态限制，与件兼容性无关。**结论**：**P212 结案关闭**。执行顺序第 1 项移除，**下一优先 P205**（`minimax_h3_latent_upscaler_3d_fp16_V2` 单文件直挂 690 MB），其后 P191③ / P43·P175·P174 / P172 / P213 / P198；P168/P211 继续等 build 131 事件触发。**产物**：`pipelines/r104-p212-crispvae-bf16.vpipeline`、`out/r104-p212-crispvae-bf16.mp4`、`report/snapshots/r104/p212-crispvae-bf16-verdict.json`、`models/indhic-ai-MiniMax-H3-CrispVAE/minimax_h3_crispvae_bf16.safetensors`。
 
+### 4.22 第 106 轮（P191③ 结案：AnyFlow2 `basis_weights` 8 组独立数值校验；新增 K808–K816）
+
+> **P191③ 结案（K816，零下载独立数值校验）**：目标 = 不编译 C++、不下载权重，独立验证上游 `tests/unit-tests/minimax-h3-anyflow2.cc`（`ref=62358c9a`）中 8 组 PyTorch float32 参考权重是否与文档定义一致。做法 = 按 `metal-minimax-h3-transformer.h:1312-1316` 的数学定义，写 **64 点 Gauss-Legendre 数值积分**（不移植 C++ 闭式 `segment` 级数），对 128 个三角基在 `[1-raw(t),1-raw(r)]` 上按 `d(t)/du` 加权积分。结果 = 8/8 组非零区间 `[first,last]` 与 `sum(w)=1.000000000` 全吻合，**3 个参考点相对误差最大 3.68526e-8**（阈值 1e-6，残差与 float32 舍入同阶）；点区间 `t=r=0.2, shift=12` → `nz=2, sum=1.000000000`。**首跑教训**：未在每个三角基的峰 `c` 处拆段，整段 GL 只达 ~1/n² 收敛（`sum=0.99981`、误差 1.98e-4，8 组全 FAIL），分段后误差降 4 个数量级 ⇒ 已固化到 `judgment-criteria.md`。**产物**：`scripts/p191c_basis_verify.py`、`report/snapshots/r106/p191c-basis-weights-verdict.json`、`logs/r106/p191c-basis-weights.log`、上游源码快照 `report/snapshots/r106/minimax-h3-anyflow2.cc` 等。**P191③ 关闭，无新增 P 编号**；K808 的 #61–#67 属语言模型/Metal KV 面，按上游分支记录供按需 cherry-pick，不并入 H3 主线。
+
+## 每日知识增量（2026-12-27 21:41 · 第 106 轮）
+
+| 编号 | ★ | 增量结论 | 对既有结论的影响 |
+|---|---|---|---|
+| K808 | ★★★ | 主仓 open issue 14→21（#61–#67 Metal/Qwen/text-chat 内存与一致性缺陷 + 补丁分支量化证据），star 318→319、fork 31→32 | 强制不降级（SILENT_SLOTS=1）；印证 R99 判活口径；非 H3 视频面 |
+| K809 | ★★ | sd.cpp `b50e5508`→`f8259ead`（8 提交，LoRA merge 报错 / CUDA INT8 ConvRot / HIP Wave64 等） | 全非 H3；ConvRot 路线同族，无冲突 |
+| K810 | ★★ | ComfyUI 官方 24 通道 latent upscaler 与保音路径（`VAEDecodeAudio`） | **印证 R105 K803**，补保音操作 |
+| K811 | ★★ | ComfyUI 官方 shift（FastH3 10/3、OmniRef 12/3、DMAD 12/2）与 `res_multistep` 拆段退化 | 印证 SOP 8.2/10.4，不改本机实测表 |
+| K812 | ★★ | TAE-H3 预览生态（taeh3.safetensors 22 MB、KJNodes、H3-LivePreview CPU 整段 MP4） | 印证 SOP 8.4 / P4；本机仍须 oport 2 + 相位对齐 |
+| K813 | ★★ | HyperFlow H3 Flash 量化速度量化（AdaLN 13.0B→0.08B、9.6×/12.7×、GGUF 7.2–15.2 GB） | 补全既有 13.7B 条目，非新模型 |
+| K814 | ★★ | pi-H3 1.5 / DWD 社区四方量化对照（D 255.1s 最快但最柔、A 706.4s 最稳） | 印证 SOP 8.2 DWD 口径 |
+| K815 | ★ | Mie-Tela `fold` vs `branch` 显存 39.60→23.78 GiB、DiT +13.6%；T8 / W7900D 实测 | 非 vpipe 通路，仅生态/内存记账参照 |
+| K816 | ★★★ | **P191③ 结案**：独立 64 点 Gauss-Legendre 复现 `basis_weights` 8 组参考值，8/8 PASS、最大相对误差 3.68526e-8 | 数学定义 / C++ 实现 / PyTorch 参考值三方一致；固化折点分段求积坑 |
+
 ## 5. 调度（2026-12-13 19:40 收敛：单主槽 + 补偿槽）
 
 | 项 | 旧 | 新 |
@@ -558,4 +578,15 @@ bash vpipe-lab/scripts/p188_flag_probe.sh
 
 **9.7.4 待办治理（留后续）**
 - `[ ]` 已结案项定期归档（P171/P178/P206/P207/P209/P210/P212-int8 等，随看板整理归档到历史章节）。
-- `[ ]` `WebSearch` 在 SOP 中标注连续失效（Authentication required），维持 curl/WebFetch 主通道口径不回退。
+- `[ ]` `WebSearch` 在 SOP 中标注连续失效（Authentication required），维持 curl/WebFetch 主通道口径不回退。**2026-12-27 R106 实测 WebSearch 已恢复可用**（中英双语检索返回正常结果），上述「连续失效」标注已过时，主通道改为「WebSearch + gh/curl 并行」。
+
+### 9.8 执行顺序刷新（2026-12-27 21:41 R106，P191③ 结案；优先于 9.3 / 9.7.2）
+
+| 序 | P | 动作 | 成本 | 判据 |
+|---|---|---|---|---|
+| — | **P191③** | **✅ 已结案（R106 K816，8/8 独立数值积分校验通过，最大相对误差 3.68526e-8）** | — | 折点分段求积坑已固化 judgment-criteria.md |
+| 1 | **P43 / P175 / P174** | `--gpu-thermal verdict` 负载采样；`beat-track`、`method=rife` 实跑（**R107 起下一优先**） | 零下载 | 三态枚举 + 两个 CPU/RIFE stage rc0 |
+| 2 | **P172 ★★★** | Qwen4-35B-A3B：vpipe vs Splash `local/qwen4` 同机双引擎对照 | 零额外下载 | 统一 `max_tokens=512`/`reasoning low`/nonce 破前缀缓存，比 TTFT/prefill/解码；可参照上游 #61–#67 的 KV/DFlash 内存口径 |
+| 3 | **P213 ★** | degrid VAE（5.21 GB）件头实读 + 挂载判据 | 5.21 GB | 真 VAE decoder 还是旁挂；是否仅去 32-px 网格伪影 |
+| 4 | **P198 ★★** | TaoMate adapter 备齐后验 `taomate_kv=auto` 默认落盘 | 2.5 GB | 日志 `clean-KV cache ... on disk`；无权重前只登记 |
+| — | **P168 / P211 / P214 / P215** | **事件触发，不轮询**：等 release > v0.1.130 / build 131 | — | P168 看 `pushed_at`/tag；P211 五项判据（feature ≥80、排 `dsv41_spark_attn`、同真硬拒、topk rel-L2、8192 陷阱） |

@@ -6420,3 +6420,38 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 ### 四、结论（R105）
 
 本轮为**「主仓续静默 + 卫星 sd.cpp 推进 + P205 latent-upscale build-130 正判」**槽。**上游判据级**：主仓续静默（K806，SILENT_SLOTS=2）；sd.cpp 5 提交全非 H3，但 `--dry-run` 内存估计对内存记账族有参照。**方法判据级（本轮核心，K803）**：**build 130 `LatentUpscaleStage` 加载官方 bf16 latent upscaler 单文件并端到端 2× 潜空放大出片**——推进 K198（预-130 header-only）到 build 130 runtime 正判，**P205 关闭**。配套两条坑：`hf_dir` 绝对路径（K804，fast_decoder 同族）、大件优先 ModelScope（K805，xethub 桥慢）。**执行顺序刷新**：P205 关闭，下一优先 **P191③**（AnyFlow2 basis_weights 8 组，零下载），其后 P43·P175·P174 / P172 / P213 / P198；P168/P211/P214 继续等 build 131 事件触发。**产物**：`pipelines/r105-p205-latent-upscale.vpipeline`、`out/r105-p205-latent-upscale.mp4`、`report/snapshots/r105/p205-latent-upscale-verdict.json`、`models/lightx2v/Minimax-h3-Turbo/latent_upsampler/minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors`。
+
+---
+
+## 第 106 轮 · 2026-12-27 21:41 · 01:00 主槽手动触发（state 105 ⇒ R106，guard check=0）
+
+> **本轮性质**：主仓 HEAD/release 仍静默（`b1b27b5b` / `v0.1.130`），但 **open issue 14→21（gorquan 一日新提 #61–#67 Metal/Qwen/text-chat 内存与一致性缺陷并附补丁分支量化证据）、star 318→319、fork 31→32** ⇒ `silent_slot_check` = **NORMAL，SILENT_SLOTS=1**（强制不降级）。卫星 sd.cpp `b50e5508`→`f8259ead`（8 提交）。**本轮跑 1 个零下载实验并结案 P191③**：独立 64 点 Gauss-Legendre 数值积分复现 AnyFlow2 `basis_weights` 8 组参考值，8/8 通过、最大相对误差 **3.68526e-8**（< 1e-6），纠正首跑未分段导致的 ~2e-4 求积误差。
+
+### 一、主仓 / 卫星仓 / 社区（K808–K815）
+
+| 编号 | ★ | 结论 | 来源/日期 | 印证/冲突 |
+|---|---|---|---|---|
+| **K808** | ★★★ | **主仓 open issue 14→21，star 318→319、fork 31→32**：gorquan 于 2026-12-27 一日新提 **#61–#67** 七条 Metal/Qwen/text-chat 缺陷，每条附对 `b1b27b5b` 的补丁分支与量化对照：#61 KV 池过度扩张与过期快照读盘（96 页导入 56→8 次分配 / 256→208 MiB / 67.51→31.45 ms；编辑首消息后逻辑读 3,322,927→341 B）；#62 DFlash 忽略 prefill 分块上限（21,504 token 峰值增量 834.14→293.39 MiB，−64.8%；chat 预算 686.68 MiB 实耗 864.64 MiB）；#63 失败 GPU dispatch 仍报成功（空 fence `wait_ok()==true`）；#64 截断丢最后一 token 的 KV（24/24 短 1 位）与失败轮复用；#65 KV 分支复用覆盖存活子孙（0/4→4/4）与失败 fork 返回部分子结果；#66 历史图片回放退化为 base64 文本（708→126 prefill tokens / 0→16 image rows）、rotary 位置丢失；#67 prefill 三个未读 Q/K/V 缓冲（8,192 行 160 MiB）与全注意力仍分配 GDN 工作区（29→17 次分配）。`pushed_at 2026-12-24T18:21:45Z` / `commits[0].sha=b1b27b5b` / release `v0.1.130` / compare ahead_by 5 / open PR 0 均未变 | `https://api.github.com/repos/tgo-app-dev/vpipe/issues/{61..67}` + `repos` + `commits`（2026-12-27 实读） | 印证 R99 判活口径 `pushed_at`+`commits[0].sha`（`updated_at 12-27T09:54:53Z` 随 star/issue 抖动）；issue 变化使 `silent_slot_check` 强制 NORMAL。**均属语言模型/Metal KV 面，非 H3 视频面** |
+| **K809** | ★★ | **sd.cpp 推进**：master `b50e5508`→**`f8259ead`**（12-27，8 提交：`d0c29f37` LoRA merge 写失败报错 / `8a7fe53c` WAN RMS_norm 2D tiled transpose / `10870ce0` CUDA INT8 GEMM+ConvRot+SageAttention / `a70c685b` 默认仅编 F16 KV Flash Attention / `f8259ead` HIP INT8 Wave64 WMMA 等）。LightX2V `f6682c13` 与 H3 open PR `#1888/#1892/#1880/#1872/#1849/#1847/#1834` 未变；ModelScope `lightx2v/Minimax-h3-Turbo` 31 files / 75,804,462,395 B 零变化 | sd.cpp commits + `git ls-remote master`、LightX2V API、ModelScope files API（12-27） | 全非 H3；LoRA merge 显式报错与 ConvRot/INT8 路线同族；无冲突 |
+| **K810** | ★★ | **ComfyUI 官方 latent upscaler 口径印证 R105 K803**：24 通道视频 latent 上采样件即 `minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors`（`scale` 1–4 默认 2、refine `denoise` 0.1–0.5 保构图）；**省时间不省峰值 VRAM**（refine 在目标尺寸跑）；视频 24 + 音频 32 通道分离，upscaler 只放大空间不改音频，严格保音须先 `VAEDecodeAudio` 解出首遍音轨再合入 `CreateVideo` | `https://docs.comfy.org/tutorials/video/minimax/minimax-h3`（12-27） | **印证 K803**（R105 build-130 runtime 正判）并补保音操作路径；无冲突 |
+| **K811** | ★★ | **ComfyUI 官方 shift / 采样器 / 分辨率补充**：默认 12/3；FastH3 `10/3`、FastH3 OmniRef `12/3`、**DMAD 4-step LoRA `12/2` + `lcm`+`simple`**；蒸馏构建错 shift（8 步用 3 而非 10）出网格伪影；`res_multistep` 二阶多步（首步 Euler），**拆两段丢多步历史、第二段首步退化一阶**；原生 1344×768（0.98 MP）、宽高 32 步长、超 768×1344 不增细节 | 同 K810 URL（12-27） | 与本机 SOP 8.2/10.4「shift 按适配器分叉」一致；不改动本机 FL2VA 768p=6.0 / Ref2VA 768p=12.0 实测表 |
+| **K812** | ★★ | **TAE-H3 实时预览生态**：Kijai `MiniMax-H3-TAE` + madebyollin/taehv `taeh3.safetensors`（22 MB）；ComfyUI-KJNodes `ModelPreviewOverride`、`ComfyUI-H3-LivePreview`（CPU 低优先级进程用 taeh3 解整段视频为每步 MP4 + WebSocket `h3_live_preview`，ComfyUI 0.38.0 验证）；预览分支不参与主链路、不污染成片 | comfyui-wiki 2026-08-04、github.com/cheney2013/ComfyUI-H3-LivePreview、runcomfy（12-27 实读） | **印证本机 SOP 8.4 / P4**；本机仍须 oport 2 / 两个 init 段 / 相位对齐 |
+| **K813** | ★★ | **HyperFlow H3 Flash 量化与速度量化补证**：AdaLN 时间嵌入 2688→16 维使投影 13.0B→0.08B（33.1B→13.7B），单件支持 4/6/8 步；INT8 ConvRot ~16 GB、GGUF Q3_K_M~Q8_0 7.2–15.2 GB（推荐 Q4_K_M 9.1 GB，sd.cpp 可跑）；B200 5s/768p 49 NFE 136.8s→LoRA 8 NFE 24.8s→+Sol 19.6s→Flash 6 NFE INT8 14.3s（9.6×）→+Sol 10.8s（12.7×）；14B INT8 vs bf16 速度场误差 <1%、CLIP 28.94 vs 29.07、Whisper 41/45；5090/4090/3090 5.2s 片段 83/152/315s；5 天下载 >24 万 | `https://hub.baai.ac.cn/view/59638`（HF 中文社区供稿，12-27） | 补全既有 13.7B 条目的量化/部署量化证据，非新模型 |
+| **K814** | ★★ | **pi-H3 1.5 / DWD 社区量化对照**：1.5 `max_raw_t=1.0`、`final_step_size_scale=0.5`，DWD 自蒸馏减闪烁但更挑提示词、仅 FL2VA、INT8 ConvRot 仅供 ComfyUI；Kaggle T4×2 同提示词 608×352/124 帧四方：D(pi-H3 2步 DWD) **255.1s** 最快但亮度 42.1/清晰度 2.81，A(33B turbo8) 706.4s 最亮最稳，C(17B FewStep Ref2VA) 530.3s 均衡，B(17B 剪枝 50步) 2867.74s 最锐最慢；D 首版首尾 3 帧涂鸦、重跑修复，图生 300.1s 通过 | ModelScope Lakonik/pi-H3 (12-03)、comfyui-wiki (12-02)、github.com/jeffreyrobeson/Kaggle-MiniMaxH3 (12-01/02) | 印证 SOP 8.2 DWD 口径，新增量化对照 |
+| **K815** | ★ | **社区加速/LoRA 实测（非 vpipe 通路）**：Mie-Tela v0.5.19 `apply_mode=fold` vs `branch`（同 seed 20261210，1344×768/124 帧）显存 39.60→23.78 GiB（−15.82）、DiT 44.24→38.24s（+13.6%）、锐度 161.4→175.3；6gb 档峰值 5.78 GiB vs 25.7 GiB 满血 PSNR 27.90 dB / SSIM 0.839；shift 12/3。另 T8 双时钟/BlockCache/MoBack、W7900D 48GB 18 步 49 分钟 | nitter.cf/superfang119 (12-11)、CSDN 172101364、ModelScope posts/440639 (12-17) | 非本机读侧，仅生态记录；`fold` 省显存对 P178/P189 内存记账族有参照 |
+
+### 二、实验：P191③ 结案（K816，★★★）
+
+| 编号 | ★ | 结论 | 证据 | 冲突/修正 |
+|---|---|---|---|---|
+| **K816** | ★★★ | **AnyFlow2 `basis_weights` 8 组单测参考值独立数值积分复现通过，P191③ 结案**。按 `tgo-app-dev/vpipe@62358c9a` 文档定义（`metal-minimax-h3-transformer.h:1312-1316`），用 **64 点 Gauss-Legendre** 对 128 个三角基在 `[1-raw(t), 1-raw(r)]` 上按 `d(t)/du` 加权积分（**不移植 C++ 闭式 `segment` 级数**）：8/8 组非零区间 `[first,last]` 与 `sum(w)=1.000000000` 全吻合，**3 组参考权重相对误差最大 3.68526e-8**（< 1e-6 阈值；残差与 float32 舍入同阶）；点区间 `t=r=0.2, shift=12` → `nz=2, sum=1.000000000` | `scripts/p191c_basis_verify.py`、`report/snapshots/r106/p191c-basis-weights-verdict.json`、`logs/r106/p191c-basis-weights.log`、`report/snapshots/r106/minimax-h3-anyflow2.cc` | **无冲突**，三方一致（数学定义 / C++ 实现 / PyTorch 参考值）。首跑整段求积因三角峰导数折点只得 ~1/n² 收敛（`sum=0.99981`、相对误差 1.98e-4，8 组全 FAIL）；峰 `c` 处拆两段后降到 3.69e-8 |
+
+### 三、踩坑（补充）
+
+- **坑①（数值积分折点 ⇒ 伪「公式不符」）**：三角基在峰 `c` 处导数折点，整段 64 点 Gauss-Legendre 产生系统性 ~2e-4 偏差；**折点分段积分**后误差降 4 个数量级。纪律：数值法校验分段线性核先验光滑性，出现系统性小偏差先查求积误差，不急着推翻上游参考值。
+- **坑②（HF 镜像 API 非 JSON）**：`hf-mirror.com/api/models?search=MiniMax-H3` 本轮返回非 JSON，按 SOP 14.10 不作 HF 侧更新结论，改以 WebSearch 索引交叉印证。
+- **坑③（`updated_at` ≠ 判活）**：主仓 `updated_at 2026-12-27T09:54:53Z` 而 `pushed_at 2026-12-24T18:21:45Z`，star/issue 抖动会刷 `updated_at`；判活只用 `pushed_at` + `commits[0].sha`（印证 R99）。
+
+### 四、结论（R106）
+
+本轮是**「主仓 7 条新 issue 爆发（#61–#67，Metal/Qwen/text-chat 内存与一致性，非 H3）+ P191③ 结案」**槽。`silent_slot_check` = NORMAL（SILENT_SLOTS=1，因 star 与 issue 双变化强制不降级）；K808–K816 共 9 条新增知识，与第 13–17 节及 R102–R105 无量化冲突。**执行顺序刷新**：P191③ 关闭，下一优先 **P43 / P175 / P174**（`--gpu-thermal verdict` 负载采样、`beat-track`、`method=rife` 零下载实跑），其后 P172 / P213 / P198；P168/P211/P214 继续等 build 131 事件触发。**下一步**：上游 #61–#67 补丁分支均基于 `b1b27b5b`，可按需 cherry-pick 验证本机 Qwen4/DFlash2 内存与 KV 一致性（不并入 H3 主线）；ComfyUI 社区量化/LoRA 二创不作本机追跑对象。
