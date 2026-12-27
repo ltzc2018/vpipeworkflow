@@ -11849,3 +11849,66 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑②（`verdict:throttled` 勿误读热降频）**：throttled 出现在 vae-decode 内存受限相位（clock 自然降 ~800）且 `os_thermal_state=Nominal` 全程不变，非热降频证据。
 - **坑③（print 模式禁 run_in_background）**：改「单脚本内部 `&` 起生成 + 轮询 + wait」前台自闭环跑，符合纪律且不 detach。
 - **结论**：本轮为**「主仓 star+issue 变化（非 H3）+ P43 结案」**槽。`silent_slot_check` = NORMAL（SILENT_SLOTS=1，star 变化重置）。**执行顺序刷新**：P43 关闭，下一优先 **P174**（`method=rife` 零下载）/ **P172**（★★★ Qwen4-35B-A3B 双引擎）/ P213 / P198；P168/P211/P214/P215 继续等 build 131 事件触发。**下一步**：P174 RIFE 零下载即可跑；P172 参照上游 #61–#70 的 KV/DFlash 内存口径做 vpipe vs Splash 对照。
+
+---
+
+### 18.109 2026-12-28 03:00 —— 第 109 轮（03:00 深度学习补偿槽）：**P174 结案——build 130 `temporal-resample method=rife` 确定性夹具两臂实跑（SSIM 0.994978 / PSNR 38.463 dB、场景切换逐位保持、重跑 framemd5 逐位一致）；vLLM-Omni Pika 6 步服务化与 Spark-H3 官方定量表等生态增量**
+
+**18.109.1 本轮检索范围与来源清单**
+
+| 源 | URL | 日期 | 结论摘要 | 冲突 |
+|---|---|---|---|---|
+| vpipe 主仓 | `https://api.github.com/repos/tgo-app-dev/vpipe`（repos/commits/releases/pulls/issues/compare） | 2026-12-28 实读 | HEAD `b1b27b5b` / `v0.1.130` / star 321 / fork 32 / issue 22 / PR 0 / ahead_by 5，与 R108 逐项持平；`silent_slot_check`=NORMAL，SILENT_SLOTS=2 | 无 |
+| sd.cpp | `https://api.github.com/repos/leejet/stable-diffusion.cpp/issues/2744`、`/2768`、`commits?sha=master` | 2026-12-27 | HEAD `400a5305` 未变；新 issue #2768（`opus.h` 构建失败）、#2744（NVIDIA Vulkan 周期性 4–8× 降速）；#2755 256 px tile 仍 open | 与 R108 `verdict=throttled` 机制不同，勿混同 |
+| LightX2V / ComfyUI / ModelScope | `https://api.github.com/repos/ModelTC/LightX2V/pulls`、`https://api.github.com/repos/Comfy-Org/ComfyUI/commits`、`https://modelscope.cn/api/v1/models/lightx2v/Minimax-h3-Turbo/repo/files` | 2026-12-26/27、12-28 实读 | LightX2V #1902/#1844；ComfyUI v0.50.0 + `798b234e` frontend 1.62.4 / `42fcf290` RAVU；ModelScope 31 files / 75,804,462,395 B 零变化（第 28 静默槽） | 无 |
+| vLLM-Omni 配方 | `https://github.com/vllm-project/vllm-omni/blob/main/recipes/MiniMaxAI/MiniMax-H3.md` + commits API | 2026-12-26/27 | Pika H3 Flex 6 步 adapter 独立 sampler、`continue_from`/`continue_into`、T2VA 服务化；LiteVAE / DLO / 在线 FP8 / Fun-Controlnet-Union | 无（印证 R85 K675/K676） |
+| Spark-H3 | `https://arxiv.org/abs/2611.24256`、`https://github.com/zechengtang/Spark-H3` | 2026-11-18 / 12-27 | 10% 密度 2.49× / 24.81 dB；20% 2.26× / 26.76 dB（H3 20 步 345 帧 1344×768）；12-27 shared Q-from-K reblock / dual-anchor Spark | 与 R98 K762/K763 同路线；口径不同不可混用 |
+| 微信公众号集群实测 | 检索结果（含「粘土天气预报」「16 张 AMD Radeon AI PRO R9600」） | 日期未标注，检索于 2026-12-28 | 16× R9600 HyperFlow 8 步 45 s 768p 9 镜 427.026 s；Base 20 步 220 s、Cache-DiT 147.197→88.395 s | 无（ROCm 侧） |
+| ModelScope 社区实测 | `https://www.modelscope.cn/posts/441212` | 页面未给日期，检索于 2026-12-28 | Toonflow AMD 192G 25 s/600 帧/704×1280/4 步：冷 29:54（448.5 s/步），关分块/关 kitchen attention/AITER 无改善 | 无 |
+| zenn pi-H3 实测 | `https://zenn.dev/yashio_3060/articles/bf051e68e2877b?locale=en` | 2026-12-11（12-09 实跑） | RTX 3060 12GB pi-H3 1.5 + Spark-H3：8 s 均 ~4.5 min（159.53 vs 379.64 s）、完整合成首帧 2/2 消幻影、全身+剧烈运动毁脸 | 无（与 R107 K822 互补） |
+| 社区 LoRA / 镜像 | `https://neyrolearn.cloud/en/news/scrya-com--dir-diffusion-h3-motion-transfer-dwd`、`https://www.autodl.art/app/market/343/...`、`https://alfw.ai/article/kinetix-face-impact-slomo-040-no-examples-visible` | 2026-12-26/27 | 零 VAE 动作迁移 LoRA rank-32/blocks 0–45；AutoDL INT8 5090 124 帧 ~50 s；ErosLite 叠 LoRA 翻倍；KinetiX Face Impact Slomo 强度 0.40 | 无（非 vpipe 读侧） |
+| 本机上游文档与实跑 | `https://github.com/tgo-app-dev/vpipe/blob/b1b27b5b/docs/RIFE.md`、`logs/r109/p174-*.log`、`report/snapshots/r109/p174-rife-verdict.json` | 2026-12-28 | P174 结案证据 | 修正看板「零下载」口径 |
+
+中英双语检索词覆盖：`vpipe`、`MiniMax H3`、`FL2VA`、`Ref2VA`、`TAE-H3`、`HyperFlow`、`768p`、`video_shift`、`pi-H3`、`LoRA`、`DWD`、`vpipe 0.1.131`、`MiniMax H3 768p 实测`、`vpipe 夜间 知识 同步`。
+
+**18.109.2 新增知识（K831–K840）**
+
+- **K831（★）主仓第 3 槽同签名**：`b1b27b5b|v0.1.130|321`，`silent_slot_check`=NORMAL / SILENT_SLOTS=2（卫星源与社区新件强制不降级）。
+- **K832（★★）sd.cpp 新 issue #2768 / #2744**：`opus.h` 构建失败；NVIDIA Vulkan 每 25–45 步后 8 快 4 慢、MUL_MAT f16 38→1096 ms（CUDA 无影响）；#2755 256 px tile 护栏仍 open。
+- **K833（★）LightX2V / ComfyUI / ModelScope**：#1902 Kandinsky S2V 1.0、#1844 LoRA alpha 缩放；ComfyUI v0.50.0 + frontend 1.62.4 / RAVU；ModelScope 第 28 静默槽。
+- **K834（★★）vLLM-Omni 服务化 Pika H3 Flex 6 步**：4 提交 `54e238b3`/`097f3b7f`/`e0841113`+`de8cf307`/`865b0c47`，独立 sampler、续接跨重启、T2VA fl2va；另 LiteVAE / DLO / 在线 FP8 / Fun-Controlnet-Union。
+- **K835（★★）Spark-H3 官方定量表**：10% 密度 2.49× / 24.81 dB、20% 2.26× / 26.76 dB（DiT 去噪阶段、参照稠密输出）；12-27 shared Q-from-K reblock / dual-anchor Spark / FP32 scratch 复用。
+- **K836（★★）16× AMD R9600 HyperFlow 8 步**：45 s 9 镜 427.026 s；ROCm Conv2d 等价 nRMSE 6.85e-7；Base 20 步 3 次 222.327/220.942/219.175 s 且 MP4 哈希同；Cache-DiT −58.802 s；RCCL 关 P2P 仅省 7.44 s。
+- **K837（★★）ModelScope AMD 192G 25 s/600 帧**：冷 29:54（448.5 s/步）、关分块/关 kitchen attention/AITER 均 447.7 s/步无改善；13 min 加载 + 30 min 采样 + 3 min VAE 解码。
+- **K838（★★）pi-H3 1.5 RTX 3060 12GB 10 组**：5 s 185.79 s / 10 s 359.44 s（2.17×）、8 s 159.53–379.64 s（2.38× 波动）；完整合成首帧 2/2 消幻影；全身+剧烈运动毁脸。
+- **K839（★）社区 LoRA / 镜像**：零 VAE 动作迁移 LoRA（rank-32 / blocks 0–45、尾块 46–49 冻结、DWD latent cos 0.9755–0.9873 / flicker 0.00330–0.00450）、AutoDL INT8 5090 ~50 s / 稀疏 ~38 s、ErosLite 叠 LoRA 翻倍、KinetiX Face Impact Slomo 强度 0.40。
+- **K840（★★★）P174 结案**：build 130 `temporal-resample method=rife` 两臂确定性实跑闭环（详见 18.109.4）。
+
+**18.109.3 与既有结论的印证 / 冲突**
+
+- **印证**：K834 与 R85 K675/K676（本机 Pika H3 Flex 6 步 contract 接管与 `lora_scale=0` 精确回退）跨实现对齐；K835 与 R98 K762/K763 是同一 Spark-Attn 路线（Reblock/Reweight），官方表补齐 H3 全量定量；K838 与 R107 K822/K826（pi-H3 1.5 / DWD）互补；K840 与 `docs/RIFE.md@ b1b27b5b` 的 5 blocks / scale 1 / 场景切分口径一致。
+- **口径更正**：① 看板 P174 原标「零下载」→ 实际需 **24,636,301 B `flownet.pkl`**（hf-mirror 1.5 s）；② sd.cpp #2744 的外部 Vulkan 周期降速**不可**用于解释本机 `--gpu-thermal verdict=throttled`（K829/K830）；③ Spark-H3 的 2.49× 仅计去噪、PSNR 参照稠密输出，与 R98 合成数据 4.6×/6.1× 不可混用。
+- 与第 13–17 节及 R102–R108 **无量化冲突**。
+
+**18.109.4 本轮实验（P174，1 个，真实生成 + 确定性夹具）**
+
+- **权重**：`Upsampler/rife-4-25/flownet.pkl`（24,636,301 B，SHA256 `6615790efd627772917205db291f51cd392528a157ecbb2ecaeec3bff8eb6de2`，与 TinyPine 镜像公布值逐位一致；hf-mirror 35.9 MB/s 1.5 s）放 `~/AI-Models/vpipe-workspace/models/Practical-RIFE/train_log/`。
+- **夹具**：480×272，24 fps 12 帧（48×48 白块 x=40+24t、16×16 红标 x=100+12t）与 48 fps 23 帧解析精确真值；另 12 帧场景切换片（第 5→6 帧黑白反转）；全部 `libx264 -crf 0 -g 1 -keyint_min 1 -preset ultrafast -pix_fmt yuv420p`。
+- **流水线**：`pipelines/r109-p174-rife-linear.vpipeline` / `r109-p174-rife-cut.vpipeline`（照抄上游 `rife-frame-interpolation.vpipeline` 五段，`method=rife`、`output_fps=48`、`rife_scale=1`、`scene_threshold=0.2`、`stacked=false`）。日志回显：`RIFE loaded in 1.19 s -- 5.66 M params, 5 blocks (192/128/96/64/32) at 1/16/8/4/2/1 of the frame (by block count: no RIFE_HDv3.py beside it), 4-channel features, 24.7 MB held` 与 `-> 48.0000 fps by RIFE, one frame per beat input, flow at scale 1, scene cut under SSIM 0.2`。
+- **线性臂（10 个合成中间帧）**：vs 解析真值 **SSIM 0.994978 / PSNR 38.463 dB / MAE 0.0898**；朴素帧平均基线 **0.856646 / 23.311 dB / 2.4154**（RIFE 10/10 全胜）；偶数直通帧 SSIM 0.999952 / MAE 0.0209；`10 frame(s) synthesised in 3.1 ms each, 0 pair(s) held over a scene cut`。重跑 `framemd5` 聚合 SHA256 `3ee66c9c8b0f566826ec008fe3a6910ed228a0ecbf67c161d7d73a681ab95f36` 逐位一致。
+- **场景切换臂**：`frames 4 and 5 are a scene cut (SSIM 0.144 under 0.2)` + `1 pair(s) held over a scene cut`；中间帧输出 idx9 与保持前帧 idx8 **逐位相同（SSIM 1.0 / MAE 0）**，与下一镜头 idx10 仅 SSIM 0.0018；`9 frame(s) synthesised in 3.4 ms each`。
+- **产物**：`out/r109-p174-rife-linear.mp4`、`out/r109-p174-rife-cut.mp4`、`pipelines/r109-p174-*.vpipeline`、`scripts/r109_p174_{make_fixture,make_pipelines,analyze}.py`、`logs/r109/p174-*.log`、`report/snapshots/r109/p174-rife-verdict.json`。**P174 结案**。
+
+**18.109.5 对技能包 / 脚本 / 流水线的修改**
+
+- `~/.workbuddy/skills/vpipe-model-prepare/references/ecosystem-tracking.md`：追加「2026-12-28（R109）· 上游与生态增量（K831–K839）」。
+- `~/.workbuddy/skills/vpipe-model-prepare/references/judgment-criteria.md`：追加「`temporal-resample` 的 `method=rife` 判据（K840）」与 K832 跨源不可混同条款。
+- `~/.workbuddy/skills/vpipe-reference-to-video/references/troubleshooting.md`：追加 pi-H3 1.5 幻影/构图边界（K838）与 Pika 6 步服务侧印证（K834）。
+- 新增 3 个脚本、2 条流水线、1 份判决快照；看板 `vpipe-后续计划任务-v2.md` 增 R109 判决行、P174 结案标记与 §9.11 执行顺序刷新。
+
+**18.109.6 本轮踩的坑与结论**
+
+- **坑①（VideoToolbox 非 IDR 静默丢帧）**：`video-to-rgb` 用 videotoolbox hwaccel 时，输入 H.264 首帧非 IDR/GOP 过长会报 `decoder unsynced; dropping non-IDR AUs until next IDR`，**rc=0、save-video 不落盘、无 ERROR**（首跑两臂 23 ms 假成功）。夹具改 `-g 1 -keyint_min 1` 后日志 `HW slot synced on IDR (1 AU(s) dropped)` 恢复正常；**判据必须查输出文件与帧数，不只信 rc0**。
+- **坑②（勿误判缺音频输入）**：官方 RIFE 流水线 `save-video` 仅接 rgb-to-video、`enable_audio:false`；显式补 `enable_video:true` 仍无输出，根因是坑①。
+- **坑③（帧索引对齐）**：首 AU 被丢弃 ⇒ 输出第 j 帧对应 gt48 第 j+2 帧，分析须 `mapped = min(len(linear), 21)` 排除尾部重复帧。
+- **结论**：本轮为**「主仓同签名静默 + 深度生态补齐 + P174 结案」**槽。`silent_slot_check` = NORMAL（SILENT_SLOTS=2）。**P174 关闭**（K840），判据固化 `judgment-criteria.md`。**执行顺序刷新**：P174 关闭，下一优先 **P172**（Qwen4-35B-A3B 双引擎，★★★）/ P213 / P198；P168/P211/P214/P215 继续等 build 131 事件触发。
