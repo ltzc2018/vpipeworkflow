@@ -6491,3 +6491,33 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 ### 四、结论（R107）
 
 本轮为**「03:00 补偿槽深度学习 + P175 结案」**槽：主仓连续第 2 次静默但卫星源新件强制不降级（SILENT_SLOTS=2，MODE=NORMAL）；新增 K817–K826 共 10 条，与第 13–17 节及 R102–R106 无量化冲突。**执行顺序刷新**：P175 关闭，下一优先 **P43 / P174**（`--gpu-thermal verdict` 负载采样、`method=rife` 零下载实跑），其后 P172 / P213 / P198；P168/P211/P214/P215 继续等 build 131 事件触发。**下一步**：① sd.cpp #2755 的 256 px 护栏已固化到判据与排障参考，本机 P213 degrid VAE 实验前先核 tile；② Looped-H3 v2.1 / H3 Temporal Upscaler V3 / sd.cpp LiteCa 均为非 vpipe 通路，仅生态记录，不追跑。
+
+---
+
+## 第 108 轮 · 2026-12-28 01:00 · 01:00 主槽（launchd 无头，state 107 ⇒ R108）
+
+> **本轮性质**：主仓 HEAD/release/PR/fork 与 R107 逐项持平（`b1b27b5b` / `v0.1.130` / open PR 0 / fork 32 / pushed_at `2026-12-24T18:21:45Z`），但 **star 319→321（+2）、open issue 21→22 新增 #70** ⇒ `silent_slot_check` = **NORMAL，SILENT_SLOTS=1**（star 变化重置计数）。卫星仓仅 sd.cpp 两个非 H3 提交，LightX2V / ModelScope 零变化。**本轮跑 1 个真实实验并结案 P43**（`--gpu-thermal` verdict 三态枚举：idle / normal / throttled）。新增 K827–K830 共 4 条。
+
+### 一、主仓 / 卫星仓（K827–K828）
+
+| 编号 | ★ | 结论 | 来源/日期 | 印证/冲突 |
+|---|---|---|---|---|
+| **K827** | ★★ | **主仓 star 319→321（+2）、open issue 21→22，新增 #70「Metal/Qwen: pipelined decode reads dense BF16 embeddings as quantized weights」，HEAD/release/PR/fork 全持平**。#70（gorquan，12-27T15:15Z）称：dense BF16 token 表下 Qwen Metal 流水解码在 prefill 预测后立即偏离同步贪心解码，`pdecode_*`（流式 chat）与 `decode_pipelined()`（定长）均受影响；未量化与 4-bit+BF16 embedding 双复现；附补丁分支 `gorquan:fix/qwen-pdecode-embed`（base `b1b27b5b`）。`pushed_at 2026-12-24T18:21:45Z` / `commits[0].sha=b1b27b5b` / release `v0.1.130`（tag `395c86f5`）/ compare ahead_by 5 / open PR 0 全未变。issue #61–#67 仍在 open（#61 updated 12-27T06:05Z 未再变） | `https://api.github.com/repos/tgo-app-dev/vpipe/issues/70` + `repos` + `commits?per_page=5`（2026-12-28 实读） | 印证 R99 判活口径 `pushed_at`+`commits[0].sha`（`updated_at 2026-12-27T16:33Z` 随 star/issue 抖动）；**#70 属语言模型/Metal KV 面，非 H3 视频面**；star 变化使 `silent_slot_check` 强制 NORMAL（SILENT_SLOTS=1） |
+| **K828** | ★ | **卫星仓 sd.cpp 推进、LightX2V/ModelScope 零变化**：sd.cpp master `f8259ead`→**`400a5305`**（12-27，新增 2 提交：`c86b7ed9` #2766 unify LTX video templates + optimize masked sampling、`400a5305` #2767 fix update ggml to resolve CUDA ConvTranspose1D build error），**均非 H3**；LightX2V HEAD 仍 `f6682c13`（12-26，仅 refactor #1894–#1899），H3 open PR 集合 `#1892/#1888/#1880/#1876/#1872/#1858/#1849/#1847` 未变；ModelScope `lightx2v/Minimax-h3-Turbo` 31 files / **75,804,462,395 B** 零变化（第 27 静默槽） | sd.cpp `commits?per_page=8`、LightX2V `commits`+`pulls?state=open`、ModelScope files API（2026-12-28 实读） | 全非 H3；LTX video 模板统一与 CUDA ConvTranspose1D 编译修复对 vpipe 无对应；无冲突 |
+
+### 二、实验：P43 `--gpu-thermal verdict` 三态枚举结案（K829–K830，★★★）
+
+| 编号 | ★ | 结论 | 证据 | 冲突/修正 |
+|---|---|---|---|---|
+| **K829** | ★★★ | **P43 结案：build 130 `vpipe --gpu-thermal` 的 `verdict` 字段恰有三态 `idle` / `normal` / `throttled`，真实 H3 负载一次采全**。管线 960×544×22 帧 / 8 步 / seed 6 / turbo LoRA，真跑 `ran for 3 m 47 s`、`inert=0`、`baked AdaLN for 8 steps (15 rows)`（=2×8−1，印证 K680），输出 `out/r108-p43-gputhermal.mp4`（251,914 B / H.264+AAC / 960×544 / 0.917 s）。生成期间每 4 s 采 `--gpu-thermal`：42 个有效样本 **normal 28 / idle 10 / throttled 4**；`clock_mhz` min 507 / med 1598 / max 1620（ceiling 1620）；`gpu_active_pct` 中位 86%、峰值 99.1%；`temp_c` 峰值 **79.8 °C**（denoise 段），随后 decode 段降温至 ~50 °C | `pipelines/r108-p43-gputhermal.vpipeline`、`logs/r108/p43-gen.log`、`logs/r108/p43-gputhermal.jsonl`、`report/snapshots/r108/p43-gputhermal-verdict.json` | **无冲突**；R80 空载 8 次只见 `idle`、字段名暗示的 `throttled` 本轮首次实测采到 |
+| **K830** | ★★ | **三态画像与 K643 精化**：`normal`=计算受限 denoise 相位，clock/ceiling **0.87–1.00**（1416–1620）+ 活跃 76–99%；`throttled`=**clock/ceiling ≤0.83 仍高活跃**（78–97%），4 个 thr 样本全落在 **VAE-decode（内存受限）相位（clock 799–804）与峰值后降温段（clock 1256–1334）**；`idle` 低活跃时出现但**也能在 denoise 中 clock 1608–1618、活跃 68–70% 时出现** ⇒ idle 判据看活跃度非 clock。**42 样本 `os_thermal_state` 恒 `Nominal`** ⇒ `verdict=throttled` 与 OS 热节流解耦，应保守读作「clock 明显低于 ceiling 但 GPU 仍忙」，**不等于确证热降频**。**K643 精化**：`clock_mhz` 负载下不必然钉 ceiling——denoise（计算受限）钉 1620，vae-decode（内存受限）滑到 ~800，判「是否钉 ceiling」必须绑定阶段 | 同 K829 产物；`report/snapshots/r108/p43-gputhermal-verdict.json` 的 `per_verdict_clock` / `throttled_samples` | **修正 K643 的过强表述**「负载下 clock 钉 ceiling」为「按阶段分」；无量化冲突 |
+
+### 三、踩坑（补充）
+
+- **坑①（`--gpu-thermal` 偶发空返回）**：44 次采样中 2 次 `--gpu-thermal` 返回空（无 JSON），解析须 `try/except` 跳过 malformed 样本，否则统计脚本 `KeyError: clock_mhz` 崩。
+- **坑②（`verdict:throttled` 误读为热降频）**：throttled 出现在 vae-decode 内存受限相位（clock 自然降 ~800）且全程 `os_thermal_state=Nominal`，不能当热降频证据；须结合阶段与 clock/ceiling 比判。
+- **坑③（print 模式禁 run_in_background）**：本机 headless 为 print 模式，`run_in_background` 被拒；改用「单脚本内部 `&` 起生成 + 同脚本轮询 gpu-thermal + `wait`」的前台方式跑（脚本自闭环、不 detach，符合纪律）。
+
+### 四、结论（R108）
+
+本轮为**「主仓 star+issue 变化（非 H3）+ P43 结案」**槽：`silent_slot_check` = **NORMAL，SILENT_SLOTS=1**（star 319→321 重置）；主仓 HEAD/release/PR/fork 持平，新增 #70 属语言模型/Metal 面；卫星 sd.cpp 两提交非 H3、LightX2V/ModelScope 零变化。**P43 关闭**（`--gpu-thermal verdict` 三态 = idle/normal/throttled，K829；K643 按阶段精化，K830），三态判据已固化进 `judgment-criteria.md`。**执行顺序刷新**：P43 关闭，下一优先 **P174**（`method=rife` 零下载实跑）/ **P172**（Qwen4-35B-A3B 双引擎，★★★）/ P213 / P198；P168/P211/P214/P215 继续等 build 131 事件触发。**下一步**：P174 RIFE 零下载即可跑，P172 参照上游 #61–#70 的 KV/DFlash 内存口径做 vpipe vs Splash 对照。
