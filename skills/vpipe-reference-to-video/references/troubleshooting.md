@@ -127,3 +127,11 @@
 
 - **pi-H3 1.5 + Spark-H3 v0.2.0（RTX 3060 12GB，zenn 2026-12-11 发布、12-09 实跑，10 组）**：2 步 ~0.97MP，5 s 185.79 s / 10 s 359.44 s（时长翻倍采样耗时 2.17×）；8 s 两次 379.64 vs 159.53 s（**同配置仅换 seed 有 2.38× 波动**）。白底近景拉远出现「巨型人脸幻影」，**换成带房间背景的完整合成首帧 2/2 消除**（提示词从句/全身词各 1 胜 1 负，仅提高概率）；**全身 + 剧烈运动 → 五官崩坏**，全身宜配轻运动，剧烈运动上限为大腿景。专显 10.7/12 GB + 共享 12.1 GB，Windows 页面文件临时吃掉约 28 GB SSD。与 R107 K822/K826 的 RTX 4060 Ti 16 GB 实测互补。来源 `https://zenn.dev/yashio_3060/articles/bf051e68e2877b?locale=en`。
 - **Pika H3 Flex 6 步 adapter 已被推理栈正式服务化（K834）**：vLLM-Omni `recipes/MiniMaxAI/MiniMax-H3.md` 12-26/27 连续 4 提交（`54e238b3` / `097f3b7f` / `e0841113` + `de8cf307` / `865b0c47`），独立 sampler 提供 6 步、`continue_from`/`continue_into` 续接跨重启；与本机 build 130 R85 K675/K676 的 Pika 6 步 contract 接管与 `lora_scale=0` 精确回退一致，无冲突。来源 `https://github.com/vllm-project/vllm-omni/blob/main/recipes/MiniMaxAI/MiniMax-H3.md`（2026-12-27）。
+
+## 2026-12-29 · H3-Dials 时间曲线的两个反直觉陷阱（K845）+ TAE-H3 非无损预览（K855）
+
+- **`dials` 接线回显**：`minimax-h3-model-config` 需同时给 `dial_dir` 与 `dials` 行数组；日志必须出现 `GenerateVideoStage('...'): 1 dial row(s)`。时间曲线行写 `{"dial":"h3_impact_frame.safetensors","strength":4.5,"on":true,"time":{"type":"keys","points":[...],"unit":"normalized","interp":"linear","steps":8,"audio":"protect"}}`；日志 `curve 'h3_impact_frame': blended on steps 0-7, video M by latent frame [...]` 与 `1 dial curve branch ran 8 forwards beside the steps' 8` 才算生效，耗时约 1.75×。
+- **坑①（M=0 段不是无 dial 基线）**：曲线臂在 `M=0` 的帧段与无 dial 基线 SSIM 仅 0.38–0.41（非 1.0），脉冲段（第 12–17 帧）最低 0.191 ⇒ **不能把时间曲线表述成「只在脉冲帧改变、其余帧零影响」**；也不能把曲线臂的整体差异全归因于脉冲。
+- **坑②（`audio:"protect"` ≠ 音轨逐位不变）**：日志语义是「音频取未 dial 分支」，但因每步多跑一条 dial 前向、视频潜变量轨迹已变，实测 audio md5 仍与基线不同（`344f4803…` vs `8ae26f10…`）⇒ 判「音轨保护」要区分「不施加 dial 向量」与「最终解码波形逐位相同」。
+- **坑③（常量 4.5 档是极端档）**：`h3_impact_frame` 常量 4.5 会把整段镜头替换成黑白墨线冲击画（SSIM 0.130971 / PSNR 7.984 dB），与官方 README 一致；社区实战（ai-muninn 12-23）配 turbo 4 步 LoRA 只用强度 1.0。不要拿 4.5 常量臂当「轻微强化」的对照。
+- **TAE-H3 预览不可用于锐度裁决（K855）**：`Yaegaki1Erika/FastVideo` MLX 实测 37 latent→124 RGB @832×480 仅 1.44 s / 3.62 GiB vs full VAE 107.90 s / 11.03 GiB，但 PSNR vs full VAE 仅 29.86 dB 且细纹理变软 ⇒ 与本实验室第 8 节「TAE 预览各拍相位不对齐、不能横向比画质」同族，预览帧只可判「有没有跑偏」，不可判「最终画质」。

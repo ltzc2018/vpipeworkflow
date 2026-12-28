@@ -11956,3 +11956,66 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑②（MLX 3-bit 非 vpipe 注册档）**：`config.quantization` 顶层 `bits:3` 但含 756 个 `bits:4/group32` 的 ngram 例外；vpipe `--list-models` 的 Qwen4 只有 4-bit MLX / GGUF / bf16 ⇒ 不能把「本地能跑 Splash」等同于「vpipe 也能读」。
 - **坑③（WebSearch 仍不可用）**：仍报 `Authentication required`，全部上游/卫星信息走 `curl` 官方 API，社区源未取，已注明。
 - **结论**：本轮为**「主仓同签名静默 + LightX2V 卫星推进 + P172 前置判据纠正」**槽。`silent_slot_check` = NORMAL（SILENT_SLOTS=1，LightX2V 新件强制不降级）。**P172 纠正**（K844）：「零额外下载」→「须下 mlx-community 4-bit ~17 GB」。**执行顺序刷新**：P172 降为需前置下载；下一可跑 P198（TaoMate 2.5 GB）/ P213（degrid 5.21 GB）均需下载，默认让位 sync/release；P168/P211/P214/P215 继续等 build 131。
+
+---
+
+### 18.111 2026-12-29 03:00 —— 第 111 轮（03:00 深度学习补偿槽）：**P170 H3-Dials 常量 + 时间曲线四臂确定性实跑结案（噪声底 0、constant 4.5 SSIM 0.130971、curve 4.5 SSIM 0.350287 / 1.75× 耗时）+ ComfyUI v0.50.0 ForecastCache、MAGI-2 服务化、Grawwww 493→62 s、ai-muninn 六轮武打 LoRA、TAE-H3 75× 定量等深度生态增量 + P172 体积再纠正（29.97 GiB）**
+
+**18.111.1 本轮检索范围与来源清单**
+
+| 源 | URL | 日期 | 结论摘要 | 冲突 |
+|---|---|---|---|---|
+| vpipe 主仓 + 组织仓库 | `https://api.github.com/repos/tgo-app-dev/vpipe`（repos/commits/releases/issues/pulls/compare）、`users/tgo-app-dev/repos` | 2026-12-29 实读 | HEAD `b1b27b5b` / `v0.1.130`(tag `395c86f5`) / star 321 / fork 32 / issue 22 / PR 0 / ahead_by 5，与 R108–R110 逐项持平；`valtz` star 149（12-24 push）；`silent_slot_check`=NORMAL，SILENT_SLOTS=2 | 无（K846） |
+| ComfyUI + ForecastCache 证据复核 | `https://api.github.com/repos/Comfy-Org/ComfyUI/commits`、`https://alfw.ai/article/comfyui-050-forecastcache-h3-faster-no-benchmark`、`https://docs.comfy.org/changelog` | 12-24 / 12-29 | HEAD `798b234e`→`f0c5e28f`（3 提交全非 H3）；v0.50.0 ForecastCache 默认参数 + 1.92× 仅作者单次自测、H3 stills 整行 tile 解码、AMD-only GEMM | 细化 K771 证据等级（K847） |
+| vLLM-Omni / SGLang / Spark-H3 | `https://api.github.com/repos/vllm-project/vllm-omni/{commits,pulls}`、`.../sgl-project/sglang/commits`、`.../zechengtang/Spark-H3/commits` | 12-28 / 12-29 | MAGI-2 serving/prompt skill/NPU 配方 #13233/#13234/#13238，SGLang #62569/#62575；Spark-H3 `fa30ffca` 移除无限制文件路径 benchmark 节点；MAGI-2 早在本机 dylib ⇒ 非新能力 | 无（K848/K849） |
+| sd.cpp / LightX2V / ModelScope | GitHub API、`https://modelscope.cn/api/v1/models/lightx2v/Minimax-h3-Turbo/repo/files` | 2026-12-29 实读 | sd.cpp `400a5305`、LightX2V `ddc71f14`、ModelScope 31 files / 75,804,462,395 B（第 30 静默槽）；HF `Lakonik/pi-H3` tree 取空 | 无（K854） |
+| ModelScope H3-Dials + TAE-H3 文档 | `https://modelscope.cn/models/MATLOWAI/H3-Dials/resolve/master/dials/h3_impact_frame.safetensors`、`https://github.com/Yaegaki1Erika/FastVideo/blob/main/docs/inference/mlx_taeh3.md` | 2026-12-29 实读 | dial 权重 14,152 B；M4 Max TAEH3 1.44 s/3.62 GiB vs full VAE 107.90 s/11.03 GiB（PSNR 29.86 dB） | 无（K845/K855） |
+| 社区实测（英/中/日） | `https://thereelstack.com/lab/minimax-h3-comfyui-493-to-62-seconds-sparse-attention`（12-25）、`https://ai-muninn.com/zh-TW/blog/h3-community-lora-fight-rtx5090`（12-23）、`https://comfyui-wiki.com/zh/news/2026-12-02-pi-h3-1-5`、`https://www.airadar.tv/zh/ai-radar/zz-radar-minimax-h3-2026-12-25-am`、`https://aidaily.chiba.tw/d/2026-12-27.html`、`https://www.runcomfy.com/...`、`https://www.modelscope.cn/models/Alissonerdx/Minimax-H3-ComfyUI` | 12-02 ~ 12-27 | Grawwww 493→62 s；ai-muninn 六轮武打与同款 dial 1.0；rank-12 MIT 动画 LoRA；8-step LoRA SHA256；pi-H3 1.5 RTX 3090 表；TARA-H3 v0.1.2 | 均非 vpipe 读侧（K850–K852） |
+| ModelScope Qwen4 4-bit 逐文件累加 | `https://modelscope.cn/api/v1/models/mlx-community/Qwen4-35B-A3B-4bit/repo/files` | 2026-12-29 实读 | 20 文件 **32,179,116,329 B = 29.97 GiB** | **修正 K844 估算**（K853） |
+
+中英双语检索词覆盖：`vpipe`、`vpipe 0.1.131`、`MiniMax H3`、`FL2VA`、`Ref2VA`、`TAE-H3`、`HyperFlow`、`768p`、`video_shift`、`pi-H3`、`LoRA`、`DWD`、`Flow`、`SGLang`、`vLLM-Omni`、`MiniMax H3 768p 实测`、`MiniMax H3 新 LoRA 工作流 2026年12月`。
+
+**18.111.2 新增知识（K845–K855）**
+
+- **K845（★★★）P170 结案**：H3-Dials 常量 + 时间曲线四臂确定性实跑（详见 18.111.4）。
+- **K846（★★）主仓第 4 槽同签名**：`b1b27b5b|v0.1.130|321`，`silent_slot_check`=NORMAL / SILENT_SLOTS=2。
+- **K847（★★）ComfyUI v0.50.0 ForecastCache 落地与证据等级**：12-28 三提交全非 H3；ForecastCache 默认参数与 1.92× 单点作者自测（非墙钟基准），H3 stills 整行 tile 解码，AMD-only GEMM，`/api` 弃用警告。
+- **K848（★★）vLLM-Omni / SGLang 12-28 MAGI-2 服务化**：#13233/#13234/#13238 与 #62569/#62575；MAGI-2 早在本机 dylib，非本机新能力。
+- **K849（★）Spark-H3 12-28 安全收紧**：`fa30ffca` 移除无限制文件路径 benchmark 节点。
+- **K850（★★）Grawwww 稀疏注意力 + 4 步 LoRA 实测**：RTX 4090 1344×768 5.9 s 493→62 s（16 GB→72 s / 8 GB→88 s），spark-attn keep 20%、video shift 6 / audio shift 3、LoRA v1.0（v1.3 快手崩坏）、ComfyUI ≥0.48、~42 GB；快手动会糊。
+- **K851（★★）ai-muninn 12-23 六轮武打 LoRA**：euler 14 步三件组 60.07 s 多格糊 → res_multistep 两段 12 步 knots + turbo 0.7/0.2 约 100 s 清晰；同款 `h3_impact_frame` dial 1.0；白模关键格被否；Civitai 401 须 token + UA。
+- **K852（★）社区 LoRA / 工作流 / pi-H3 1.5 增量**：rank-12 MIT 动画 LoRA；KinetiX League Cinematic V1.0（0.55–0.75 / 0.85–1.00）；8-step ref2v LoRA SHA256 `6a56f41a…`；pi-H3 1.5 RTX 3090 2 步 DWD 表（1344×768 34.6/80.6/147.7 s）；ModelScope Alissonerdx 26.98 GB / TARA-H3 v0.1.2。
+- **K853（★★★）P172 体积再纠正**：`mlx-community/Qwen4-35B-A3B-4bit` 实为 32,179,116,329 B = 29.97 GiB，非 ~17 GB ⇒ 前置阻塞。
+- **K854（★）卫星仓零变化**：sd.cpp `400a5305` / LightX2V `ddc71f14` / ModelScope 第 30 静默槽。
+- **K855（★★★）TAE-H3 Apple Silicon 定量对照**：M4 Max 37 latent→124 RGB @832×480，full VAE 107.90 s / 11.03 GiB vs TAEH3 1.44 s / 3.62 GiB（≈75×，仅解码段），PSNR 29.86 dB、细节变软；22.7 MB temporal `taeh3.safetensors`，`5n+2`→`17n+5`，NCTHW 归一化 latent 不套 full VAE 反归一化。
+
+**18.111.3 与既有结论的印证 / 冲突**
+
+- **印证**：K846 印证 R99 判活口径（`pushed_at`+`commits[0].sha`）；K848 与 K678/K842 互证 MAGI-2 早在本机；K850 的 spark-attn keep 20% 与 R98 K762/K835、video shift 6 与本机 FL2VA 768p 6.0 同族；K851 与 K845 互证社区把 `h3_impact_frame` 配 turbo 4 步强度 1.0；K855 与第 8 节「TAE 预览不可评画质」同族。
+- **口径修正**：① **K853 修正 R110 K844 的体积估算**（~17 GB → 29.97 GiB），P172 由「待下载」升级为「前置阻塞」；② K847 细化 K771：ForecastCache 1.92× 是作者单次自测、等于调用比 50/26，不得写成已证实的墙钟加速；③ K850/K851/K855 均为外部框架（ComfyUI / tela / MLX FastVideo）数据，不得套用到本机 vpipe 原生 Metal 路径。
+- 与报告第 13–17 节及 R102–R110 **无量化冲突**。
+
+**18.111.4 本轮实验（P170，1 个，真实 H3 生成四臂）**
+
+- **权重**：ModelScope `MATLOWAI/H3-Dials/dials/h3_impact_frame.safetensors`，14,152 B，SHA256 `3e5b114618496de23209625af2a754d3a65ed40dfe30dbbb1a1a5b10dc6c3fc2`，放 `~/AI-Models/vpipe-workspace/models/MATLOWAI/H3-Dials/dials/`。
+- **冻结项**：`local/MiniMax-H3-FL2VA-8bit`、`larryvrh/MiniMax-H3-Turbo-Lora-v4-600-ema` scale 1.0、960×544×22 帧、8 步、seed 6、video/audio shift 12.0/3.0、三处 `autotune: false`（日志 `gemm autotune 0`）、固定 dojo 出拳提示词。
+- **日志回显**：config 与 GenerateVideoStage 均打 `1 dial row(s)`；曲线臂 `curve 'h3_impact_frame': blended on steps 0-7, video M by latent frame [0 x2, 0.02, 0.77, 0.95, 0.52, 0.05], audio protected (the undialled branch's)` + `h3-denoise: 1 dial curve branch ran 8 forwards beside the steps' 8`。
+- **噪声底**：base vs base-repeat，`framemd5 -map 0:v` 聚合 SHA256 `196288ee82de7c60b6dd438883610cfb1f530038526c82490c2180f2e9a07a15` 逐位同、audio md5 `8ae26f10769adeb7cef0b7362c40a407` 同、SSIM 1.0 / PSNR inf。
+- **constant 4.5**（1 m 11 s，254,773 B → 263,754 B）：vs base **SSIM_Y 0.130971 / PSNR_Y 7.98411 dB**，22 帧全段墨线冲击画替换（印相目检确认）。
+- **curve 4.5（0.5 s 脉冲，`audio:"protect"`）**（2 m 04 s = 1.75×，274,349 B）：vs base **SSIM_Y 0.350287 / PSNR_Y 14.123332 dB**，逐帧 SSIM 谷值集中第 12–17 帧（0.203255 / 0.191432 / 0.244685 / 0.239284 / 0.259597 / 0.292241），其余帧 0.38–0.41；audio md5 `344f4803c2d6f9c75dcc238f40b4ce19` ≠ base。
+- **产物**：`out/r111-p170-{base,base-repeat,constant,curve}.mp4`、`pipelines/r111-p170-*.vpipeline`、`scripts/r111_p170_{make_pipelines,analyze}.py`、`logs/r111/p170-*.log`、`report/snapshots/r111/p170-dials-verdict.json`、`deliverables/r111/r111-p170-contact-sheet.png`（4×3 印相目检）。**P170 结案**。
+
+**18.111.5 对技能包 / 脚本 / 流水线的修改**
+
+- `~/.workbuddy/skills/vpipe-model-prepare/references/judgment-criteria.md`：追加「`minimax-h3-model-config` 的 `dials` 判据（K845）」、K853 P172 体积再纠正、K855 TAE-H3 预览解码判据、K847 跳步缓存证据等级。
+- `~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md`：追加「K845–K855 ★ R111」全量生态条目与冲突核查。
+- `~/.workbuddy/skills/vpipe-reference-to-video/references/troubleshooting.md`：追加「H3-Dials 时间曲线的两个反直觉陷阱 + TAE-H3 非无损预览」。
+- 新增 4 条流水线、2 个脚本、1 份判决快照、1 张印相图；看板 `vpipe-后续计划任务-v2.md` 增 R111 判决行、P170 结案、P172 前置阻塞与 §9.12 执行顺序刷新。
+
+**18.111.6 本轮踩的坑与结论**
+
+- **坑①（曲线 M=0 段非无 dial）**：`h3_impact_frame` 时间曲线在 `M=0` 帧段与 base 的 SSIM 仅 0.38–0.41，不是 1.0 ⇒ 不能宣称「脉冲外零影响」，必须按逐帧 SSIM 定位谷值。
+- **坑②（`audio:"protect"` 不保 audio md5）**：语义是音频取未 dial 分支，但曲线臂每步多跑一次 dial 前向使视频潜变量轨迹整体变化，最终 audio md5 仍不同。
+- **坑③（ffmpeg 9.x 接口变化）**：抽帧 `-vsync` 已移除须用 `-fps_mode vfr`；`ssim` 汇总 `All:` 行只报 SSIM，PSNR 需另跑 `psnr` 滤镜，逐帧统计用 `stats_file`。
+- **坑④（生成器 stage 数断言）**：初稿把 9 个 stage 误断为 10 个直接 `AssertionError` 早 fail，避免坏流水线浪费 1 分钟（SOP 13.7 正向印证）。
+- **结论**：本轮为**「主仓第 4 槽同签名 + 深度生态补齐 + P170 H3-Dials 结案」**槽。`silent_slot_check` = **NORMAL / SILENT_SLOTS=2**。**P170 关闭**（K845），**P172 前置阻塞**（K853：29.97 GiB > 24 GB RAM）。**执行顺序刷新**：P198（2.5 GB）/ P213（5.21 GB）需下载让位 sync/release；P168/P211/P214/P215 继续等 build 131 事件触发。
