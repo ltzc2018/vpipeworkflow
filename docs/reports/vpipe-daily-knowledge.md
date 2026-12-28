@@ -6557,3 +6557,33 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 ### 四、结论（R109）
 
 本轮为**「主仓同签名静默 + 深度生态补齐 + P174 结案」**槽：`silent_slot_check` = NORMAL（SILENT_SLOTS=2，卫星源/社区新件强制不降级）。**P174 关闭**（RIFE 24→48 插值精度 SSIM 0.994978 / PSNR 38.463 dB、场景切换逐位保持、重跑逐位一致，K840），判据已固化进 `judgment-criteria.md`。**执行顺序刷新**：P174 关闭，下一优先 **P172**（Qwen4-35B-A3B 双引擎，★★★）/ P213 / P198；P168/P211/P214/P215 继续等 build 131 事件触发。
+
+---
+
+## 第 110 轮 · 2026-12-29 01:00 · 01:00 主槽（launchd 无头，state 109 ⇒ R110）
+
+> **本轮性质**：主仓连续同签名（`b1b27b5b|v0.1.130|321`），`silent_slot_check`=NORMAL/SILENT_SLOTS=1（tracker 于本轮首见锚定 2026-12-29 01:00）；**卫星源 LightX2V 真实推进**（HEAD `f6682c13→ddc71f14`，MAGI-2 多平台 #1913 + 新 H3 VAE PR #1888）强制不降级。**跑 1 个零下载/零生成判据实验并纠正看板 P172**（本地 Qwen4-oQ3e 为 MLX 3-bit 非注册项、29G>24G RAM ⇒「零额外下载」不成立）。新增 K841–K844 共 4 条，与第 13–17 节及 R102–R109 无量化冲突。
+
+### 一、主仓 / 卫星仓（K841–K843）
+
+| 编号 | ★ | 结论 | 来源/日期 | 印证/冲突 |
+|---|---|---|---|---|
+| **K841** | ★★ | **主仓同签名静默**：`main` HEAD 仍 `b1b27b5b`（commits[0]）、`pushed_at 2026-12-24T18:21:45Z`、release `v0.1.130`（tag `395c86f5`）、star 321 / fork 32 / open issue 22 / open PR 0 / compare ahead_by 5 与 R108/R109 逐项持平；`silent_slot_check b1b27b5b 395c86f5 321 110` = **NORMAL，SILENT_SLOTS=1**（受 P3-2 判据：卫星源新件强制不降级）。issue 集合仍 #70 最新（12-27T15:15Z），无 12-28 后新 issue | `https://api.github.com/repos/tgo-app-dev/vpipe`（commits/releases/issues/pulls，2026-12-29 实读） | 印证 R99 判活口径 `pushed_at`+`commits[0].sha`；tracker 首见锚定本轮（前值未保留）；无冲突 |
+| **K842** | ★★ | **LightX2V 真实推进（卫星强制 NORMAL 主因）**：HEAD `f6682c13`→**`ddc71f14`**（12-28，`pushed_at 2026-12-28T16:18:41Z`，star 3122），新增 **`9beb7abe` Support MAGI-2 model inference and multi-platform deployment (#1913)**（单阶段 MAGI-2 文/首帧/多模态参考生成，新增 5090/H100/ascend_npu/biren_br166m/hygon_bw1000/metax_c500/mlu590/musa_s5000 全套 `configs/magi2/**` + Docker torch2.11/2.16）、`c720bff0`/`46985764`/`5342868c` refactor、`ddc71f14` remove tests(#1915)。**H3 相关 open PR：`#1888` 「perf(minimax_h3): speed up the FFN down projection of the video VAE on RDNA4」**（FP16 8192→2048 权重改列连续存储，RDNA4/ROCm7.2.4 下 16KiB 行距致 kernel 半速）；其余新/更新 PR `#1907`(rocm fp8-triton)/`#1901`(attention defer CUDA import)/`#1885`(Fuse TorchRealRope)/`#1881`(tensor-descriptor Triton sparse attn)/`#1902`(Kandinsky S2V，R109 已记) | `https://api.github.com/repos/ModelTC/LightX2V/{commits,pulls}`（2026-12-29 实读） | **MAGI-2 早已在本机 dylib**（`strings libvpipe.0.dylib | grep -c magi2` 有命中，P176 K678）⇒ LightX2V 新增 MAGI-2 服务化**不是**本机新能力；#1888 仅 RDNA4/ROCm，本机 Apple Metal 无对应；无冲突 |
+| **K843** | ★ | **sd.cpp / ModelScope 零变化**：sd.cpp HEAD 仍 **`400a5305`**（12-27，与 R109 持平）；ModelScope `lightx2v/Minimax-h3-Turbo` 仍 **31 files / 75,804,462,395 B**、`LastUpdatedTime` 仍 2026-11-24（第 29 静默槽）；HF `MiniMaxAI/MiniMax-H3/tree` 本轮 API 取空（gated/不可解析，无新件） | sd.cpp `commits?per_page=5`、ModelScope files API、HF tree API（2026-12-29 实读） | 全非 H3 新件；无冲突 |
+
+### 二、实验：P172 前置判据（K844，★★★）
+
+| 编号 | ★ | 结论 | 证据 | 冲突/修正 |
+|---|---|---|---|---|
+| **K844** | ★★★ | **P172 前置判据纠正：本机「零额外下载即可双引擎对照」不成立**。本地 Splash 别名 `~/splash-models/Qwen4-oQ3e` 实为 `~/.omlx/models/dsif2012/Qwen4-35B-A3B-Uncensored-oQ3e-mtp` 的软链，**29 GB 磁盘**（`du -shL`；> 本机 24 GB RAM，无法常驻）；safetensors `__metadata__.format="mlx"`，权重 `U32`(packed)+`BF16` scales/biases，`config.quantization` 基档为 **`bits:3 / group_size:64 / mode:affine`**，仅 `ple_embedding.ngram_embedding.shards.*`（756 个例外）为 `bits:4/group_size:32` ⇒ 是 **MLX 3-bit 的 uncensored oQ3e 变体**。而 `vpipe --list-models`（222 项）里 Qwen4-35B-A3B 只注册 **bf16 / `mlx-community/Qwen4-35B-A3B-4bit`(MLX-4bit) / unsloth+AtomicChat GGUF(UD-Q4_K_M…Q8_0)**，**无 3-bit MLX、无 oQ3e 项**。⇒ 本地件既非 vpipe 注册格式（3-bit 组64 MLX 非 vpipe MLX 读侧列出的 4-bit 档），体积又超物理内存；**真做双引擎对照须先下 `mlx-community/Qwen4-35B-A3B-4bit`（约 17 GB）**，原看板「零额外下载」需改写 | `report/snapshots/r110/p172-format-probe.json`；`vpipe --list-models`（222 项，grep Qwen4-35B-A3B）；`config.json`+`model-00001-of-00007.safetensors` header（2026-12-29 实读） | **纠正看板 P172 需求**：由「零额外下载」→「需 mlx-community 4-bit ~17 GB 下载 + 24 GB 机器仍偏紧」；无量化冲突（纯格式/注册层判定，零生成） |
+
+### 三、踩坑（补充）
+
+- **坑①（Splash 别名只 23 MB 是假象）**：`du -sh ~/splash-models/Qwen4-oQ3e` 只报 23 MB，因其 config/tokenizer 是实体、7 个 `model-*.safetensors` 全是指向 `~/.omlx/...` 的**软链**；须 `du -shL` 解引用后才见真实 **29 GB**——判「本机有没有/多大」必须解软链（与「本机能力量 dylib」同族：别信首层表象）。
+- **坑②（MLX 3-bit 不在 vpipe 注册档）**：`config.quantization` 顶层 `bits:3` 但含 756 个 `bits:4/group32` 的 ngram 例外档；vpipe `--list-models` 的 Qwen4 只有 4-bit MLX / GGUF / bf16 ⇒ 不能把「本地能跑 Splash」等同于「vpipe 也能读」。
+- **坑③（WebSearch 仍不可用）**：本轮 `WebSearch` 仍报 `Authentication required for web search`（连续多轮），全部上游/卫星信息走 `curl` 官方 API，社区（YouTube/Reddit/掘金/B站）未取，已注明。
+
+### 四、结论（R110）
+
+本轮为**「主仓同签名静默 + LightX2V 卫星推进 + P172 前置判据纠正」**槽：`silent_slot_check` = **NORMAL，SILENT_SLOTS=1**（LightX2V 新件强制不降级）。**P172 未实跑但前置判据纠正**（K844）：本地 oQ3e 为 3-bit MLX 非 vpipe 注册档、29G>24G RAM，真双引擎对照需下 mlx-community 4-bit ~17 GB。**执行顺序刷新**：P172 改标「待下载 mlx-community 4-bit 后方可对照」；下一优先可跑 **P198**（taomate_kv 默认落盘，需先备 TaoMate adapter 2.5 GB）/ **P213**（社区 degrid VAE 5.21 GB，需先清盘）→ 均需下载，默认让位于 sync/release；P168/P211/P214/P215 继续等 build 131 事件触发。
