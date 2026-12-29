@@ -12079,3 +12079,52 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
   - **C · oMLX `:8000` 直启（K863）**：`model=Qwen4-35B-A3B-Uncensored-oQ3e-mtp`、`temperature=0`、`max_tokens=64`、nonce `63d30e2fcd`，精确返回 `R113P172OMLX`；`model_load_duration=6.57 s`、`server TTFT=0.44 s`、`generation_duration=0.75 s`、`generation_tokens_per_second=76.42 tok/s`、57 completion tokens（45 reasoning）、`finish_reason=stop`。
 - **判决**：本地 oQ3e 仅 oMLX 单引擎可用；vpipe 侧 3-bit 硬拒、Splash 20G prefill OOM，禁下载约束下双引擎对照无合法实现 ⇒ **P172 结案关闭，不再轮询**。重启仅限事件触发（build ≥131 放宽 3-bit 门限，或用户另行授权下载 4-bit/GGUF）。
 - **产物与技能固化**：`scripts/r112_p172_local_serving_probe.py`、`report/snapshots/r112/p172-final-verdict.json`、`report/snapshots/r112/p172-omlx-serving.json`、`/tmp/splash-8001.log`；K862–K863 已追加到 `vpipe-daily-knowledge.md`、`vpipe-后续计划任务-v2.md`（顶部判决行、§4.23、P172 主表、§9.14）、`vpipe-model-prepare/references/{judgment-criteria,h3-ecosystem-map}.md` 与 `vpipe-reference-to-video/references/troubleshooting.md`。与第 13–17 节及 R102–R112 无量化冲突。
+
+---
+
+### 18.113 2026-12-29 20:37 —— 第 113 轮（03:00 补偿槽 · 手动触发）：**P217 零生成判据否决 1088p DWD 下载，同次扫描发现 build 130 原生 FL2VA pi-H3 DWD 读侧（P218）；下一日 R114 学习计划**
+
+**18.113.1 本轮检索范围与来源清单**
+
+| 源 | 实读 URL / 工具 | 日期 | 结论 |
+|---|---|---|---|
+| vpipe 主仓 | `api.github.com/repos/tgo-app-dev/vpipe`（repo/commits/releases/issues/pulls）、`users/tgo-app-dev/repos` | 2026-12-29 | `pushed_at 2026-12-24T18:21:45Z`、HEAD `b1b27b5b`、release `v0.1.130`(tag `395c86f5`)、**star 322（+1）** / fork 32 / open issue 22 / open PR 0；`valtz` 150（+1）；签名 `b1b27b5b\|395c86f5\|322` ⇒ `silent_slot_check` NORMAL / SILENT_SLOTS=1 |
+| 卫星仓 | `api.github.com/repos/{leejet/stable-diffusion.cpp,ModelTC/LightX2V,Comfy-Org/ComfyUI,sgl-project/sglang,vllm-project/vllm-omni,zechengtang/Spark-H3,wittech/mmh3,pixelaigc/...}/commits`、`sglang/pulls/62758` | 2026-12-29 | sd.cpp `400a5305`、LightX2V `5b5d8f83`、ComfyUI `cf82f2ac`、Spark-H3 `fa30ffca` 持平；**SGLang `18a0a6e4` (#62758 MAGI-2 TP/4-bit cookbook)**、vllm-omni `092f0f1a` (#12870) 新件 |
+| ModelScope / HF | `modelscope.cn/api/v1/models/{lightx2v/Minimax-h3-Turbo,Lakonik/pi-H3,MATLOWAI/H3-Dials}/repo/files`；`huggingface.co/api/models/Lakonik/pi-H3/tree/main` | 2026-12-29 | Turbo 31 files / 75,804,462,395 B（第 32 静默槽）；pi-H3 17 entries / 8,768,733,796 B（4×2,192,176,240 B INT8 ConvRot）；HF API 与网页 tree 仍空（SOP 14.10） |
+| 技术文档 / 社区 | WebFetch：`wittech/mmh3/docs/pih3.md`、`blog.csdn.net/surfirst/172834992`、`pixelaigc` README（githot 索引）、`spicyapi.ai/reviews/minimax-h3-lora/report`；WebSearch 中英双语 `vpipe MiniMax-H3 0.1.131 FL2VA Ref2VA TAE-H3 768p`、`MiniMax H3 video_shift HyperFlow pi-H3 DWD LoRA 实测` 等 | 2026-12-21~29 | mmh3 Metal M6 24 GB DWD 54.5–61.8 s / 输出段 2.1 s；M5 32 GiB v0.1.130 8-bit 42m05s/15s；pi-H3 1.5 调度与适配器不兼容；spicyapi 初评 79.6 |
+| 本机读侧判据 | `libvpipe.0.dylib`（80,414,400 B）ASCII 串正则扫描 | 2026-12-29 | `Ref2VA-DWD` / `1088p` = 0；`\bdwd\b` = 29 条（pi-H3 DWD 全量读侧） |
+
+**18.113.2 新增知识（K864–K871）**
+
+- **K864 ★★★ P217 结案（零生成判据）**：dylib 中 `Ref2VA-DWD`、`native1088`、`ModelsLab` 命中 0；10 个 `1088` 全为 GEMM `k=1088` / TaoMate 1088 short edge / 1080p refiner 到 1920×1088 ⇒ 不下载 ModelsLab 1.7 GB、二手 PSNR 33.59 dB 不采信，证据 `report/snapshots/r113/p217-dylib-dwd-scan.json`。
+- **K865 ★★★ P218 新登记**：29 条 DWD 串证 build 130 原生支持 FL2VA pi-H3 DWD（`minimax-h3-dwd-head`、`dwd_pixel_refiner.*`、`Lakonik/pi-H3-{1.5-,}{2,4}step-dwd`），但**明确拒绝 INT8 ConvRot 副本**，须 diffusers 拼写全精度 `pi_h3_<N>step[_dwd]_adapter/`；ModelScope 现有 4 个 DWD 文件全是 2,192,176,240 B INT8 ConvRot，不可直接下载使用。
+- **K866 ★★ 主仓与卫星静默快照**：star 321→322 打破同签名，`silent_slot_check` NORMAL/1；卫星与 ModelScope 静默项逐项列明（见 18.113.1）。
+- **K867 ★★ SGLang / vLLM-Omni 12-29 新件**：#62758 MAGI-2 Base TP/4-bit expert cookbook（SP4/TP2×SP2/TP4×EP4、NVFP4、单卡 GPTQ INT4）；#12870 diffusion 多 rank grouped chunk 协调。MAGI-2 早已在本机 dylib（K678），非本机新能力。
+- **K868 ★★ CSDN surfirst M5 32 GiB v0.1.130 8-bit 实测**：四权重 123.60 GB + 两 tokenizer；量化 5m13s、≥200 GB 盘、`model-remove` 回收 ~118 GB、`VPIPE_H3_STREAM=1`；832×480 6 步 Turbo 124f/243f/362f = 8m06s / 22m12s / 42m05s、15s 峰值 ~25 GiB；Ref2VA +66.28 GB（清后 +35 GB）；704×512 15s 8 步 70m04s vs 4 步 38m01s（−46%）但 13s 快速转身糊 ⇒ 成片留 8 步。本机 24 GB 不可复现 15s 档。
+- **K869 ★★ pi-H3 1.0/1.5 不兼容**：1.5 统一 `max_raw_t=1.0` / `final_step_size_scale=0.5`、新增 `noise_seed`、须官方详细提示词；1.0 为 0.93/0.96 + 0.6；两版 shift 12/3 一致；Sol-Attn 内置路径降质。
+- **K870 ★ spicyapi 12-29 初评（待复现）**：Spicy 79.6 / Freedom 98.3，仅 3/5 维度、内容多为 no-LoRA text-only 记录，不并入本机能力。
+- **K871 ★★★ wittech/mmh3 DWD 定量基准（P218 异机锚点，待本机复现）**：DWD = 16 px patch + 8 Sol 块、每 5 latent→17 帧 + 2 latent 尾→5 帧，首/尾帧仍用 video VAE encoder、audio 仍用 audio VAE decoder，支持 CUDA 与 Metal；DGX Spark 1344×768/124f DWD 2 步 INT8 38.19–38.44 s（输出段 3.0–3.1 s）vs VAE 50.43–50.96 s（15.6–15.7 s）；**Metal M6 24 GB 672×384/73f/2 步 DWD 61.8 / 54.5 s（输出段 2.1 s）vs PDMD 107.3 / 65.9 s（11.1–11.6 s）**；CUDA refiner vs FP32 参考 PSNR 80.66 dB（FP16）/ 52.49 dB（INT8 ConvRot）。
+
+**18.113.3 与既有结论的印证 / 冲突**
+
+- **否决**：K864 以本机 dylib 读侧零命中确定性否决 K859 中的 ModelsLab 1088p DWD 本机可行性（P217 关闭）。
+- **细化 / 印证**：K865 把「1088p DWD 无读侧」细化为「FL2VA pi-H3 DWD 有读侧、Ref2VA-DWD/1088p 无读侧」；K869 的 shift 12/3 印证 K822/K852；K871 为 K865 的 P218 提供 24 GB Apple Silicon 异机可行性锚点（但属 mmh3 实现，不并入 vpipe 能力表）。
+- **冲突**：与第 13–17 节及 R102–R112 **无量化实验冲突**；K870 属第三方初评，不作本机证据。
+
+**18.113.4 本轮实验**
+
+- **跑 1 个零下载、零生成判据实验（P217，<1 s）**：扫描 `libvpipe.0.dylib` 全部 ASCII 串并按正则分组，`Ref2VA-DWD`/`1088p` = 0 ⇒ 不下载 1.7 GB；同次扫描得到 29 条 pi-H3 DWD 串 ⇒ 新登记 P218。产物 `report/snapshots/r113/p217-dylib-dwd-scan.json`；磁盘 46 GiB 未动，**未提交任何真人素材**，未凭空写成已完成的生成实验。
+
+**18.113.5 对技能包 / 脚本 / 流水线的修改**
+
+- `~/.workbuddy/skills/vpipe-model-prepare/references/judgment-criteria.md`：追加「P217 结案：dylib 读侧零生成判据法 + pi-H3 DWD 全精度适配器门限（K864–K865）+ K871 异机锚点」。
+- `~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md`：追加「K864–K871 ★ R113」全量生态条目与冲突核查。
+- `~/.workbuddy/skills/vpipe-reference-to-video/references/troubleshooting.md`：追加「R113 DWD 读侧判据与 pi-H3 1.5 接线提醒」。
+- 看板 `vpipe-后续计划任务-v2.md`：新增 R113 判决行、§4.24（P217 结案 / P218 登记）、§9.15 执行顺序刷新与 **R+1 = R114 下一日学习计划**；`vpipe-daily-knowledge.md` 追加 R113 全量知识；新增 1 份判据快照 `report/snapshots/r113/p217-dylib-dwd-scan.json`。
+
+**18.113.6 本轮踩的坑与结论**
+
+- **坑①（`1088` 字符串误判）**：dylib 里 10 个 `1088` 命中全是 GEMM `k=1088` / TaoMate short edge / refiner 尺寸，不能当 1088p DWD 读侧；须精确匹配 `Ref2VA-DWD` / `native1088` / 模型仓名。
+- **坑②（ModelScope pi-H3 只有 INT8 ConvRot）**：dylib 明确要求全精度 diffusers 拼写适配器，只看文件大小下载会直接踩加载失败。
+- **坑③（HF API 再次空返回）**：`api/models/Lakonik/pi-H3/tree/main` 与网页 tree 均未返回清单（SOP 14.10 复现）⇒ R114 须走第二路径核实全精度档可得性，不写成「已确认」。
+- **结论**：本轮 = **「star 变化解除静默 + P217 零生成否决 + P218 新发现」**槽，`silent_slot_check` = **NORMAL / SILENT_SLOTS=1**；新增 K864–K871（8 条），**P217 关闭、P218 登记**。下一日 R114 计划见看板 §9.15：先解决 P218 全精度 `pi_h3_1_5_4step_dwd_adapter` 来源 → 零生成件头判据 → DWD vs VAE decode 两臂；复查主仓/mmh3/pi-H3/LightX2V/SGLang/ModelScope/AI 雷达；`nightly_sync.sh 114` 与 `release 114` 不可省略。

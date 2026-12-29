@@ -142,3 +142,10 @@
 - **8 步加速 LoRA 参数口径一致**：speedMODE v3.6（12-28）8 步 / CFG 1.0 / `res_multistep` + `simple` / `shift_video 6.0` + `shift_audio 3.0` / 强度 1.0–1.25 / fl2va 底模，与本机 FL2VA 768p 6.0 实测（SOP 第 8 节）一致，非冲突。
 - **`vpipe` 进程 exit 0 ≠ 模型加载成功（K856）**：任何 `text-chat` / `text-input` 试跑都要在日志里核查 `failed to load model` / `model unusable` / `Error reported; skipping process, entering drain`，不可只看退出码。
 - **本地 oQ3e 单引擎终验（K862–K863，2026-12-29 19:03 用户指令）**：禁下载 UD-Q4_K_M 32.76 GiB，P216 撤销结案；Splash `:8001 --language-only --max-memory 20G` 在计划 `deficit=0` 下仍因 `maximum_prefill threw: not enough free memory to start` 失败，oMLX `:8000` 直启 `Qwen4-35B-A3B-Uncensored-oQ3e-mtp` 成功（精确 token `R113P172OMLX`、76.42 tok/s）；vpipe 侧 3-bit 硬拒 ⇒ 双引擎对照无合法实现，**P172 结案不再轮询**。
+
+## 2026-12-29 R113 DWD 读侧判据与 pi-H3 1.5 接线提醒（K864–K869）
+
+- **零生成读侧判据先于下载**：`libvpipe.0.dylib` 中 `Ref2VA-DWD` / `1088p` 读侧命中 **0** ⇒ ModelsLab `MiniMax-H3-Native1088p-DWD`（P217）不下载、二手 PSNR 33.59 dB 不采信。但同次扫描命中 29 条 pi-H3 DWD 串 ⇒ **build 130 实际原生支持 FL2VA pi-H3 DWD**（`minimax-h3-dwd-head`、`dwd_pixel_refiner.*`），登记 P218。
+- **★ DWD 权重采购陷阱（K865）**：dylib 明言 `pi-H3's int8 ConvRot copies are ComfyUI's; use the full-precision adapter (pi_h3_<N>step[_dwd]_adapter/)`；ModelScope `Lakonik/pi-H3` 4 个 DWD 文件全是 2,192,176,240 B 的 INT8 ConvRot 版，**不能直接喂 vpipe**；且 DWD 需 ComfyUI pruned DiT、只支持 FL2VA（Ref2VA 仍无 DWD 适配器）。
+- **pi-H3 1.0 vs 1.5 不可混配（K869）**：1.5 两档统一 `max_raw_t=1.0` / `final_step_size_scale=0.5` 并新增 `noise_seed`，1.0 为 0.93(2步)/0.96(4步) + 0.6；video shift 12 / audio shift 3 一致；Sol-Attn 内置路径明显降质。
+- **Apple Silicon 尺度参照（K868，非本机 24 GB 可复现）**：M5 32 GiB + v0.1.130 8-bit FL2VA 832×480 6 步 Turbo：124f 8m06s / 243f 22m12s / 362f 42m05s；`VPIPE_H3_STREAM=1` 分块权重读取；Ref2VA 4 步 vs 8 步 15s 档省 46% 但 13s 快速动作糊 ⇒ 草稿可用、成片留 8 步。
