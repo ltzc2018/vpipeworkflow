@@ -12068,3 +12068,14 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑②（静默槽 tracker 签名形态）**：`silent_slot_check.sh` 第三参混淆 tag 名与 tag SHA 会静默重置计数（K861，已按 `395c86f5` 复位）。
 - **坑③（GitHub 未认证 API 配额 60/h）**：末期仅剩 12 次，批量 commits/pulls 优先，避免逐文件 raw 调用。
 - **结论**：本轮 = **「主仓同签名 + 卫星真实推进 + P172 前置判据纠正」**槽，`silent_slot_check` = **NORMAL / SILENT_SLOTS=1**。新增 K856–K861（6 条），P172 由「用户拍板可直接跑」回到「需 4-bit/GGUF 件 + 先清盘 ≥5 GiB」，新登记 P216/P217；**R113 目标见看板 §9.13：清盘 → UD-Q4_K_M 32.76 GiB → 复跑 K856 加载判据 → P172 双引擎对照，并复查主仓/LightX2V/SGLang/ModelScope/AI 雷达**。
+
+**18.112.7 2026-12-29 19:03 用户优化指令追加：P216 → P172 结案（K862–K863，零下载）**
+
+- **指令覆盖**：优先结案 P216 → P172；**不得下载 UD-Q4_K_M 32.76 GiB**；「本地 oQ3e 零下载跑 vpipe vs Splash 双引擎」已由 K856 判死；如需本地 `Qwen4-35B-A3B-Uncensored-oQ3e-mtp`，仅启 `Splash :8001 --language-only --max-memory 20G` 或 oMLX 直启；如测试失败则结束 P172。R112 §18.112.6 末尾与看板 §9.13 的下载计划随之废止，现行计划见看板 §9.14。
+- **P216 结案**：撤销 `unsloth/Qwen4-35B-A3B-GGUF` UD-Q4_K_M 下载与官方 GGUF 准备流水线路线，不执行清盘/下载/转换，不再轮询。
+- **P172 三路零下载终验**：
+  - **A · vpipe build 130 直挂**：3-bit affine 被加载期硬拒（K856，`routed experts 3/3/3-bit … -- model not loaded`，CLI exit 0 但 `Error reported`）。
+  - **B · Splash `:8001 --language-only --max-memory 20G`（K862）**：先 `POST /v1/models/Qwen4-35B-A3B-Uncensored-oQ3e-mtp/unload` 卸载 oMLX（HTTP 200），再按 `--offline --language-only --port 8001 --idle-release off --max-memory 20G` 启动 `local/qwen4`；内存计划 `hard budget 20480 MiB / fixed runtime 17570.94 MiB / deficit 0`，权重 1.0–1.2 s 载入，但 warmup 反复重试 34 s 后于 19:05:14 报 `maximum_prefill threw: not enough free memory to start (2012 MiB reclaimable, 2048 MiB protected for macOS, system pressure normal)` 并停止。
+  - **C · oMLX `:8000` 直启（K863）**：`model=Qwen4-35B-A3B-Uncensored-oQ3e-mtp`、`temperature=0`、`max_tokens=64`、nonce `63d30e2fcd`，精确返回 `R113P172OMLX`；`model_load_duration=6.57 s`、`server TTFT=0.44 s`、`generation_duration=0.75 s`、`generation_tokens_per_second=76.42 tok/s`、57 completion tokens（45 reasoning）、`finish_reason=stop`。
+- **判决**：本地 oQ3e 仅 oMLX 单引擎可用；vpipe 侧 3-bit 硬拒、Splash 20G prefill OOM，禁下载约束下双引擎对照无合法实现 ⇒ **P172 结案关闭，不再轮询**。重启仅限事件触发（build ≥131 放宽 3-bit 门限，或用户另行授权下载 4-bit/GGUF）。
+- **产物与技能固化**：`scripts/r112_p172_local_serving_probe.py`、`report/snapshots/r112/p172-final-verdict.json`、`report/snapshots/r112/p172-omlx-serving.json`、`/tmp/splash-8001.log`；K862–K863 已追加到 `vpipe-daily-knowledge.md`、`vpipe-后续计划任务-v2.md`（顶部判决行、§4.23、P172 主表、§9.14）、`vpipe-model-prepare/references/{judgment-criteria,h3-ecosystem-map}.md` 与 `vpipe-reference-to-video/references/troubleshooting.md`。与第 13–17 节及 R102–R112 无量化冲突。

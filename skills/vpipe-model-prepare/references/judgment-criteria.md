@@ -184,3 +184,10 @@ bf16 3,279,869,446 B；自述 RTX 5090 / tela INT8 下 5 s 1280×736 解码 1.66
 ## `silent_slot_check.sh` 第三参数口径坑（K861，2026-12-29 R112）
 
 - 第三参数必须传 **tag SHA**（`395c86f5`）而不是 tag 名（`v0.1.130`），否则签名从 `b1b27b5b|395c86f5|321` 变为 `b1b27b5b|v0.1.130|321`，静默计数 `silent_slots` 与 `first_seen` 被**静默重置为 1**，破坏「连续 ≥3 槽 → DEGRADED」的统计。本轮误触一次并已按 tag SHA 复位；判读历史 `.silent-signature.json` 时须核签名字段形态是否一致。
+
+## P216 / P172 终局结案：禁止下载 GGUF + 本地 oQ3e 单引擎三路判据（K862–K863，2026-12-29 19:03 用户指令）
+
+- **用户硬约束（覆盖 R112 §9.13 的下载计划）**：不得下载 UD-Q4_K_M 32.76 GiB；「本地 oQ3e 零下载跑 vpipe vs Splash 双引擎」已由 K856 判死；如需本地 `Qwen4-35B-A3B-Uncensored-oQ3e-mtp`，仅允许 `Splash :8001 --language-only --max-memory 20G` 或 oMLX 直启；如测试失败则结束 P172。⇒ **P216 结案（撤销 GGUF 下载路线，不再轮询）**；P172 以三路终验结案。
+- **K862（Splash 20G 失败）**：先 `POST /v1/models/Qwen4-35B-A3B-Uncensored-oQ3e-mtp/unload` 卸载 oMLX（HTTP 200），再按 `--offline --language-only --port 8001 --idle-release off --max-memory 20G` 启动 `local/qwen4`，权重 1.0–1.2 s 载入、反复 warmup 重试后于 34 s 失败：`maximum_prefill threw: not enough free memory to start (2012 MiB reclaimable, 2048 MiB protected for macOS, system pressure normal)`；计划表 `hard budget 20480 MiB / fixed runtime 17570.94 MiB / deficit 0`，但 prefill 实际内存不足 ⇒ 24 GB 本机上 20G 预算不稳定，不可作双引擎基准。日志 `/tmp/splash-8001.log`（19:04:40–19:05:14）。
+- **K863（oMLX 直启成功）**：`POST http://127.0.0.1:8000/v1/chat/completions` 指定 `model=Qwen4-35B-A3B-Uncensored-oQ3e-mtp`、`temperature=0`、`max_tokens=64`、随机 nonce `63d30e2fcd`，精确返回 `R113P172OMLX`；`model_load_duration=6.57 s`、`time_to_first_token=0.44 s`、`generation_duration=0.75 s`、`generation_tokens_per_second=76.42 tok/s`、57 completion tokens（45 reasoning）、`finish_reason=stop`。证据 `report/snapshots/r112/p172-omlx-serving.json`。
+- **终局口径**：三路 = A vpipe build 130 直挂 3-bit **硬拒（K856）** / B Splash 20G **prefill OOM（K862）** / C oMLX 直启 **通过（K863）** ⇒ 本地 oQ3e 仅 oMLX 单引擎可用，vpipe 侧与 Splash 侧均不可用，双引擎对照在禁下载约束下无合法实现 ⇒ **P172 结案关闭，不再轮询**；仅事件触发重启（build ≥131 放宽 3-bit 门限，或用户另行授权下载 4-bit/GGUF）。快照 `report/snapshots/r112/p172-final-verdict.json`。

@@ -6662,3 +6662,16 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 ### 四、结论（R112）
 
 本轮为**「主仓同签名 + 卫星真实推进 + P172 前置判据纠正」**槽：`silent_slot_check` = **NORMAL / SILENT_SLOTS=1**（LightX2V / SGLang 新件强制不降级）。新增 **K856–K861（6 条）**，跑 1 个零下载判据实验（K856），新登记 **P216**（Qwen4 GGUF 路线）与 **P217**（1088p DWD 可行性）。**R+1 学习计划**已写入权威看板 §9.13：优先清盘 ≥5 GiB → 备齐 P172/P216 4-bit/GGUF 件 → 复跑双引擎对照；复查 LightX2V/主仓/ModelScope/airadar 四源。
+
+---
+
+## R112 补充 · 2026-12-29 19:03 用户优化指令：**P216 → P172 结案（K862–K863）**
+
+**用户指令覆盖 §9.13 原下载计划**：优先结案 P216 → P172；**不得下载 UD-Q4_K_M 32.76 GiB**；「本地 oQ3e 零下载跑 vpipe vs Splash 双引擎」已测试失败（K856）；如需本地 `Qwen4-35B-A3B-Uncensored-oQ3e-mtp`，仅启 `Splash :8001 --language-only --max-memory 20G` 或 oMLX 直启；**如测试失败则结束 P172**。
+
+| 编号 | ★ | 增量结论 | 来源 | 影响 |
+|---|---|---|---|---|
+| **K862** | ★★ | **Splash `:8001 --language-only --max-memory 20G` 本地 oQ3e 终验失败**：先 `POST /v1/models/Qwen4-35B-A3B-Uncensored-oQ3e-mtp/unload`（HTTP 200）释放 oMLX，再按 `--offline --language-only --port 8001 --idle-release off --max-memory 20G` 启 `local/qwen4`；计划 `hard budget 20480 MiB / fixed runtime 17570.94 MiB / deficit 0`，权重 1.0–1.2 s 载入，但 warmup 反复重试 34 s 后报 `maximum_prefill threw: not enough free memory to start (2012 MiB reclaimable, 2048 MiB protected for macOS, system pressure normal)` 并退出 | `/tmp/splash-8001.log`（2026-12-29 19:04:40–19:05:14）、`report/snapshots/r112/p172-final-verdict.json` | 20G 预算在 24 GB 本机不稳定，不可作 P172 双引擎基准；与 K856 同向 |
+| **K863** | ★★ | **oMLX `:8000` 直启本地 oQ3e 通过**：`model=Qwen4-35B-A3B-Uncensored-oQ3e-mtp`、`temperature=0`、`max_tokens=64`、nonce `63d30e2fcd`，精确输出 `R113P172OMLX`；`model_load_duration=6.57 s`、`server TTFT=0.44 s`、`generation_duration=0.75 s`、`generation_tokens_per_second=76.42 tok/s`、57 completion tokens（45 reasoning）、`finish_reason=stop` | `report/snapshots/r112/p172-omlx-serving.json`、`~/.omlx/logs/server.log`（2026-12-29 19:04:25） | 本地 oQ3e 仅 oMLX 单引擎可用；双引擎对照仍不可行 |
+
+**三路终局判据（零下载）**：A vpipe build 130 直挂 3-bit **硬拒（K856）** / B Splash 20G **prefill OOM（K862）** / C oMLX 直启 **通过（K863）** ⇒ **P216 结案（撤销 GGUF 下载路线，不再轮询）；P172 结案（关闭，不再轮询）**。重启条件仅限事件触发：build ≥131 放宽 Qwen4 3-bit 门限，或用户另行授权下载 4-bit/GGUF 权重。完整快照 `report/snapshots/r112/p172-final-verdict.json`；R113 计划修订见权威看板 §9.14。
