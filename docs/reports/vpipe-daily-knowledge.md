@@ -6709,3 +6709,34 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 ### 四、结论（R113）
 
 本轮为**「star 变化解除静默 + P217 零生成否决 + P218 新发现」**槽：`silent_slot_check` = **NORMAL / SILENT_SLOTS=1**；新增 K864–K871（8 条），跑 1 个零下载零生成判据实验。**P217 关闭**（不下载 1088p DWD），**P218 新登记**（build 130 原生 FL2VA pi-H3 DWD，须全精度适配器；K871 给出 mmh3 M6 24 GB 的 54.5–61.8 s / 输出段 2.1 s 异机锚点）。下一日 R114 具体计划见权威看板 §9.15。
+
+---
+
+## R114 · 2026-12-30 01:00（01:00 主槽 · launchd 无头）
+
+> **本轮性质**：主仓第 2 同签名槽（HEAD `b1b27b5b` / release `v0.1.130`(tag `395c86f5`) / star 322 / fork 33），`silent_slot_check b1b27b5b 395c86f5 322 114` = **NORMAL / SILENT_SLOTS=2**。核心增量：**P218 前置阻塞解除**——ModelScope 全精度 pi-H3 DWD 适配器实存且 registry 已一等注册（零下载 header 判据）。新增 **K872–K876 共 5 条**；与第 13–17 节及 R102–R113 无量化冲突（K865 一处更正）。
+
+### 一、新增知识（K872–K876）
+
+| 编号 | ★ | 结论 | 来源 / 日期 | 印证 / 冲突 |
+|---|---|---|---|---|
+| **K872** | ★★★ | **P218 前置阻塞解除（零下载 header 判据）**：ModelScope `Lakonik/pi-H3` **递归**列表实存 8 个 diffusers 全精度适配器子目录（`pi_h3_{1_5_,}{2,4}step[_dwd]_adapter/`）；`pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors` = **3,806,541,560 B**（header 54,768 B），**456 张量全 F16**，模块 `dwd_pixel_refiner.{blocks(96),register_tokens,feature_expand,first_frame_proj_out}` + `dwd_norm_out` + `proj_out`/`audio_proj_out` + 342 `transformer_blocks.{adaln_proj,lora_A/B}`，`weight_scale`/`comfy_quant`/`scales`/`zeros` 全 **0** ⇒ 非 INT8 ConvRot，与 dylib 29 条 DWD 读侧串逐项吻合 | ModelScope files API(Recursive=true) + safetensors Range header（2026-12-30 实读），`report/snapshots/r114/p218-header-verdict.json` | **推翻 R113 K865「ModelScope 仅 4×INT8 ConvRot」**（R113 非递归列表漏子目录）；无量化实验冲突 |
+| **K873** | ★★★ | **vpipe build 130 registry 已将 pi-H3 DWD 列为一等 supplement**：`--list-models`(222) 命中 8 条 `Lakonik/pi-H3-{4step,2step,1.5-4step,1.5-2step}{,-dwd}`（"pruned DiT"）+ 基座 `Comfy-Org/MiniMax-H3-FL2VA-pruned-bf16` / `-pruned-int8-convrot` ⇒ P218 全精度来源非阻塞，可直接解析下载 | `vpipe --list-models`（2026-12-30 实读） | 印证 K865 的 dylib 读侧；把 P218 从「来源阻塞」升为「已解阻塞待实跑」 |
+| **K874** | ★★ | **主仓/卫星静默快照（第 2 槽同签名，fork +1）**：star 322 持平、fork 32→33、open issue 22（#61–#70 集合不变，最新更新 12-27）、open PR 0、HEAD `b1b27b5b`、release `v0.1.130`(tag `395c86f5`)、compare ahead_by 5、`pushed_at 2026-12-24T18:21:45Z`；sd.cpp `400a5305`、ComfyUI `cf82f2ac`、ModelScope Turbo 31 files / 75,804,462,395 B（第 33 静默槽）零变化 | GitHub REST + ModelScope files（2026-12-30 实读） | 印证 R99 判活口径；无冲突 |
+| **K875** | ★★ | **LightX2V 12-29 新提交 + PR #1921**：HEAD `5b5d8f83`（XPU SiLU-Mul/AdaLN Triton fused）；新增 `0d43d190` MAGI-2 Ascend NPU W8A8 + RainFusion、`4b872cf8` rocm fp8-triton fix、`2aa20689` magi2 clamp TurboVAE window；新 open PR **#1921 [ROCm] Accelerate MiniMax-H3 keyframe & video reference on gfx1151 (Radeon 8060S)** —— ROCm-only，Apple Silicon 无对应通路（待复现·非本机） | `api.github.com/repos/ModelTC/LightX2V`（2026-12-30） | 印证 K678/K842；无冲突 |
+| **K876** | ★ | **pi-H3 README 契约（ModelScope Lakonik/pi-H3）**：DWD base 为 pruned DiT（diffusers `MiniMaxH3DWDBlocks`，base `multimodalart/MiniMax-H3-Pruned`），INT8 ConvRot「for ComfyUI only」；1.5 版 `max_raw_t=1.0`/`fss=0.5`；`dwd_head_config`: `first_frame_period=5`,`pixel_patch_size=[4,32,32]`,`pixel_refiner.type=SolH3DWDHead` | ModelScope Repo README/config.json（2026-12-30 实读） | 印证 K869/K871/K822，无冲突 |
+
+### 二、实验：P218 零下载 header 判据（K872–K873）
+
+- **方法**：ModelScope `repo?FilePath=...` 支持 Range（`206 Partial Content`）；`curl -r 0-7` 得 header_len=54,768，`curl -r 8-54775` 取 header JSON，按顶层模块聚合张量名。
+- **结果**：456 张量全 F16；`dwd_pixel_refiner` 105（blocks 96 + register_tokens + feature_expand 2 + first_frame_proj_out 2）、`dwd_norm_out` 2、`transformer_blocks` 342（LoRA）；`weight_scale`/`comfy_quant`/`scales`/`zeros` 全 0 ⇒ **全精度 diffusers DWD 适配器（非 INT8 ConvRot），P218 前置判据通过**。
+- **证据**：`report/snapshots/r114/p218-header-verdict.json`；磁盘 46 GiB 未动，**未提交任何真人素材**。
+
+### 三、踩坑
+
+- **坑①（ModelScope files 非递归漏子目录）**：非递归 `files` 只列顶层 4 个 INT8 ConvRot 散件 ⇒ 误判「无全精度适配器」；必须 `Recursive=true` 才见 8 个 diffusers `pi_h3_*_adapter/` 子目录。
+- **坑②（pruned 基座 id ModelScope 0 / HF API 空返回）**：`Comfy-Org/MiniMax-H3-FL2VA-pruned-bf16` files API 0 条、HF API 空（SOP 14.10）⇒ 基座体积/URL 下轮用 registry 解析路径实测，不写成已确认。
+
+### 四、结论（R114）
+
+本轮 = **「主仓同签名静默 + P218 前置阻塞解除（零下载 header 判据）」**槽：`silent_slot_check` = **NORMAL / SILENT_SLOTS=2**；新增 K872–K876（5 条），跑 1 个零下载零生成判据实验。**P218 由「权重来源阻塞」升为「已解阻塞、待实跑两臂」**。下一日 R115 具体计划见权威看板 §9.16：先测速下载 pruned bf16 基座 + `pi_h3_1.5-4step-dwd` 适配器 → 组装 DWD 管线跑 DWD vs VAE 两臂（960×544/22f/4 步/seed 6/`autotune:false`），判据看 `VaeDecodeStage('...'): DWD pixel head from '...'`；复查主仓/mmh3/pi-H3/LightX2V/SGLang/ModelScope/AI 雷达。

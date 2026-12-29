@@ -85,3 +85,9 @@ H3 是 CFG 蒸馏模型，**无负向提示词**。必须通过以下三个字�
 步数 = 路径里**最后一个** `<N>step`；版本 = **同一文件名里紧邻步数之前**的版本 token（`1_5` / `1.5` / `1-5` / `v1.5`，**没有 token 即 1.0**）。自建 1.5 若不在名字写 `1_5`，必须在 model config 里显式给 `sigmas`。
 
 来源：vpipe commit `bbfa4119` + `docs/MINIMAX-H3.md` diff（2026-12-05）。待复现：本机镜像 `d72c22f` 的 `grep pi_flow` = 0，整条链路未落地（P145）。
+
+### pi-H3 DWD 全精度件可得性（2026-12-30 K872–K873 核实）
+
+- ModelScope `Lakonik/pi-H3` **递归列目录**含 8 个 diffusers 全精度适配器子目录（`pi_h3_{1_5_,}{2,4}step[_dwd]_adapter/`）；`pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors` = **3,806,541,560 B / 456 张量全 F16**（含 `dwd_pixel_refiner.{blocks,register_tokens,feature_expand,first_frame_proj_out}`+`dwd_norm_out`+`proj_out`/`audio_proj_out`+342 LoRA），零 `weight_scale`/`comfy_quant` ⇒ 即 dylib 要求的全精度档，**非 INT8 ConvRot**。
+- `vpipe --list-models` 已一等注册 `Lakonik/pi-H3-{4step,2step,1.5-4step,1.5-2step}{,-dwd}` + pruned 基座 `Comfy-Org/MiniMax-H3-FL2VA-pruned-bf16` ⇒ 无需手工拼装，按 registry `hf_path` 解析。
+- **口径坑**：ModelScope `files` API 必须 `Recursive=true`，非递归只列顶层散件，会误判「无全精度适配器」。
