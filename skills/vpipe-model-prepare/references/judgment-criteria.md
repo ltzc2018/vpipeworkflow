@@ -174,3 +174,13 @@ bf16 3,279,869,446 B；自述 RTX 5090 / tela INT8 下 5 s 1280×736 解码 1.66
 ## 跳步缓存证据等级（K847 补 K771，2026-12-29 R111）
 
 - ComfyUI v0.50.0（2026-12-23 23:44 UTC）已合并 `ForecastCache`（PR #18626，Kijai）：实验节点，float32 拟合最近 ≤4 次已算调用外推跳过的步，**音频/视频分拟合**，默认 `reuse_threshold 0.2 / start_percent 0.15 / end_percent 0.9 / max_skip 2`。**1.92× 仅是作者单次自测（50 步中 24 步预测、864×1184、8 GB 笔电 6.8 GB VRAM），数值恰等于模型调用比 50/26，非墙钟基准、无对照 EasyCache、无画质分** ⇒ 证据等级「单点作者自述」，本机 build 130 无对应读侧，不可据此规划提速预期。
+
+## Qwen4 本地权重直挂的 3-bit 硬拒判据（K856，P172 前置判据，2026-12-29 R112 实测固化）
+
+- **零生成判据（4.1 s 即定案）**：`text-chat` 的 `hf_dir` 指本地绝对路径、`--wired-pool-mb 12000`、`max_new_tokens=32`、`reasoning_effort="low"`，CLI 进程 exit 0 但日志报 `Error reported; skipping process, entering drain` ⇒ **「vpipe exit 0」不等于载入成功**，必须查 `failed to load model` / `model unusable`。
+- **精确硬拒串**：`[WARN] [qwen] layer 2: language_model.model.layers.2.mlp.switch_mlp.: routed experts 3/3/3-bit, groups 64/64/64 (this build takes 4, 5, 6 or 8 bits at group 32 or 64, gate and up alike, one group) -- model not loaded`；紧接 `model exec failed to bind weights (architecture='Qwen4MoeForConditionalGeneration'); model unusable` 与 `TextChatStage('chat'): failed to load model`。
+- **前置条件**：`~/.omlx/models/dsif2012/Qwen4-35B-A3B-Uncensored-oQ3e-mtp` 共 3260 张量 / 30,855,842,605 B，`config.quantization_config` 顶层 `bits:3, group_size:64, mode:affine`；`resource-plan` 声明 29,426 MB 权重、8,007 MB 激活 ⇒ vpipe 只接受 4/5/6/8-bit（gate/up 同宽），oQ3e 3-bit 非注册档。**因此 2026-12-29 13:43「复用本地 oQ3e 零下载双引擎」前提不成立**；替代档 ModelScope `unsloth/Qwen4-35B-A3B-GGUF` 的 UD-Q4_K_M 两分片 **35,184,587,040 B = 32.76 GiB**，或 `mlx-community/Qwen4-35B-A3B-4bit` **32,179,116,329 B = 29.97 GiB（K853）**，在 48 GiB 可用盘上均逼近 15 GiB 红线 ⇒ 须先清盘 ≥5 GiB 再试。证据 `report/snapshots/r112/p172-local-oq3e-verdict.json`、`logs/r112/p172-vpipe-load.log`。
+
+## `silent_slot_check.sh` 第三参数口径坑（K861，2026-12-29 R112）
+
+- 第三参数必须传 **tag SHA**（`395c86f5`）而不是 tag 名（`v0.1.130`），否则签名从 `b1b27b5b|395c86f5|321` 变为 `b1b27b5b|v0.1.130|321`，静默计数 `silent_slots` 与 `first_seen` 被**静默重置为 1**，破坏「连续 ≥3 槽 → DEGRADED」的统计。本轮误触一次并已按 tag SHA 复位；判读历史 `.silent-signature.json` 时须核签名字段形态是否一致。

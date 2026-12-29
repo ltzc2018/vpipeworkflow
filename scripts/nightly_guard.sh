@@ -11,17 +11,17 @@
 #   仅保留并发保护（上一轮真正在跑才拒绝），避免两个槽同时写状态文件。
 #   last_run 字段仍写入（审计痕迹），但不再作为跳过依据。
 #
-# ★★ 2026-12-25 P3-1 治理（用户确认实施）：03:00 补偿槽改为按需触发
-#   原两槽同构、每天固定跑两轮（其中 03:00 多为重复静默轮询）。
-#   新口径：01:00 主槽照旧只防并发；03:00 补偿槽 = 「并发锁 OR 当日已 release」
-#   两条拒绝条件之一满足即跳过；force 手动补跑仍只拒并发（保留人工覆盖能力）。
+# ★★ 2026-12-29 用户指令（废止原 P3-1 日期去重）：凌晨学习不得跳过，
+#   01:00 主槽与 03:00 补偿槽**每日必跑**。03:00 补偿槽必须完成完整学习闭环
+#   （深度检索→知识固化→可选实验→sync→release）并制定下一日学习计划。
+#   守卫仅保留并发保护（上一轮真在跑才拒绝），不再按「当日已 release」跳过。
 #
 # 模式：
-#   check [HH:MM]      自动模式：并发中→SKIP(11)；03:00 且当日已 release→SKIP(10)；否则建锁→RUN(0)
-#   force              立即运行（手动点击）：并发中→SKIP(11)；否则建锁→RUN(0)（忽略当日已 release）
+#   check [HH:MM]      自动模式：并发中→SKIP(11)；否则建锁→RUN(0)（01:00/03:00 均必跑，无日期去重）
+#   force              立即运行（手动点击）：并发中→SKIP(11)；否则建锁→RUN(0)
 #   status             显示当前状态（不修改任何文件）
 #   release <R> [时间] 成功后推进 round 并删锁（仅此模式更新 last_run）
-#   unlock             仅删锁，不改 state / last_run（失败兜底用，避免污染 03:00 的「当日已闭环」判据）
+#   unlock             仅删锁，不改 state / last_run（失败兜底用，避免未完成 sync 时虚增轮次）
 #   test [HH:MM]       隔离测试各槽判断（临时文件，不碰真实 state/lock）
 #
 # ★★★ 2026-12-26 轮次单调性加固（用户要求：01:00 / 03:00 均按「当前完成的最新轮次 +1」继续）
@@ -29,7 +29,7 @@
 #   2) guard 把算好的 next_round 写入锁文件，runner 从锁读取（同一 R，杜绝二次重算漂移）；
 #   3) release 拒绝 R < 权威轮次的回退写回（exit 3），并允许本地落后时对齐推进。
 #
-# 退出码：0=RUN  10=补偿槽当日已闭环SKIP  11=并发中SKIP  3=release回退被拒  2=用法错误
+# 退出码：0=RUN  11=并发中SKIP  3=release回退被拒  2=用法错误
 # 环境变量覆盖（测试用）：VPIPE_GUARD_STATE / VPIPE_GUARD_LOCK / VPIPE_SLOT / VPIPE_GUARD_REPO_STATE
 set -uo pipefail
 
@@ -49,10 +49,11 @@ last_run_date() { jget "$1" last_run | cut -c1-10; }
 round_now() { r=$(jget "$1" round); if [ -n "$r" ]; then echo "$r"; else echo 0; fi; }
 auth_round() { lr=$(round_now "$STATE"); rr=$(round_now "$REPO_STATE"); if [ "$rr" -gt "$lr" ]; then echo "$rr"; else echo "$lr"; fi; }
 closed_today() { [ "$(last_run_date "$STATE")" = "$TODAY" ] && [ "$(round_now "$STATE")" -gt 0 ]; }
-is_compensate_slot() { [ "$1" = "03:00" ] || [ "$1" = "3:00" ] || [ "$1" = "03" ]; }
 
 decide() {
-  # 拒绝条件 1：上一轮真的还在跑（并发锁新鲜）
+  # 拒绝条件（唯一）：上一轮真的还在跑（并发锁新鲜）。
+  # ★ 2026-12-29 用户指令：凌晨学习不得跳过，01:00 主槽与 03:00 补偿槽到点必跑，
+  #   原「03:00 当日已 release → SKIP(10)」日期去重已废止（见文件头注释）。
   if [ -f "$LOCK" ]; then
     local mt age
     mt=$(stat -f %m "$LOCK" 2>/dev/null || echo 0)
@@ -62,12 +63,7 @@ decide() {
       return 11
     fi
   fi
-  # 拒绝条件 2（P3-1，仅 check 模式的 03:00 补偿槽）：当日已 release 则不重复跑
-  if [ "$MODE" = "check" ] && is_compensate_slot "$SLOT" && closed_today; then
-    echo "SKIP|ALREADY_CLOSED|当日已 release (last_run=$(last_run_date "$STATE")，round=$(round_now "$STATE"))，03:00 补偿槽跳过；force 可手动补跑"
-    return 10
-  fi
-  # 01:00 主槽 / force 均无日期去重：last_run=今天 也照常 RUN
+  # 01:00 主槽 / 03:00 补偿槽 / force 均无日期去重：last_run=今天 也照常 RUN
   # ★ 轮次严格按「本地与远端权威已完成轮次的较大值 +1」推进；把 next_round 固化进锁供 runner 读取
   local cur r
   cur=$(auth_round)
@@ -119,8 +115,8 @@ case "$MODE" in
     printf '{"round": 101, "last_run": "2026-12-24 03:00"}\n' > "$TMP/s_yest101"
     printf '{"round": 102, "last_run": "%s 01:00"}\n' "$TODAY" > "$TMP/s_remote102"
     printf '{"round": 101, "last_run": "2026-12-24 03:00"}\n' > "$TMP/s_remote101"
-    echo "===== P3-1 + 轮次单调性守卫测试（隔离，不碰真实 state/lock） ====="
-    echo "      基准：已完成 R102 ⇒ 下一轮必须 R103；本地/远端取 max；01:00 与 03:00 同口径"
+    echo "===== 凌晨必跑口径守卫测试（隔离，不碰真实 state/lock） ====="
+    echo "      基准：已完成 R102 ⇒ 下一轮必须 R103；本地/远端取 max；01:00/03:00 无日期去重"
     # ★ 必须用子进程调用脚本自身：给 shell 函数前置 VAR=x 不会覆盖函数内已固定的全局 $LOCK
     run_case() {
       local desc="$1" st="$2" rs="$3" lk="$4" m="$5" slot="$6" out rc
@@ -132,7 +128,7 @@ case "$MODE" in
     run_case "场景3 force手动→RUN R103"          "$TMP/s_today102" "$TMP/s_remote102" "$TMP/l3" force "03:00"
     printf 'testfresh' > "$TMP/l4"
     run_case "场景4 并发锁新鲜→SKIP(11)"         "$TMP/s_today102" "$TMP/s_remote102" "$TMP/l4" check "01:00"
-    run_case "场景5 03:00当日已闭环→SKIP(10)"    "$TMP/s_today102" "$TMP/s_remote102" "$TMP/l5" check "03:00"
+    run_case "场景5 03:00当日已闭环→RUN R103(必跑)" "$TMP/s_today102" "$TMP/s_remote102" "$TMP/l5" check "03:00"
     run_case "场景6 03:00当日未闭环→RUN R103"    "$TMP/s_yest101"  "$TMP/s_remote102" "$TMP/l6" check "03:00"
     run_case "场景7 03:00但force→RUN R103"       "$TMP/s_today102" "$TMP/s_remote102" "$TMP/l7" force "03:00"
     run_case "场景8 03:00并发锁→SKIP(11)"        "$TMP/s_yest101"  "$TMP/s_remote102" "$TMP/l4" check "03:00"

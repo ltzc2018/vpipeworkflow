@@ -8,6 +8,8 @@
 > **机器**：Mac mini M5 Pro / 24 GB / 15 核 / macOS 27.2
 > **轮次编号延续旧看板**：开工时 `report/.auto-round-state.json` = `{"round": 96, "last_run": "2026-12-22 03:00"}`，**R97 = 2026-12-23 00:05 人工触发（非夜间槽，state 96→97）**；**R98 = 2026-12-23 01:00 launchd 01:00 主槽（§+ 见 4.16 与第 0 节判决行）**。
 
+**第 112 轮 · 2026-12-29 18:42 深度学习主槽（手动触发，guard check=0，auth=111 ⇒ R112）· 判决**：主仓第 5 槽同签名——`b1b27b5b` / `v0.1.130`(tag `395c86f5`) / star 321 / fork 32 / open issue 22 / open PR 0 / `pushed_at 2026-12-24T18:21:45Z`；`silent_slot_check` = **NORMAL / SILENT_SLOTS=1**（LightX2V 12-29 三提交 + SGLang MAGI-2 合并 + 12-28 社区新件强制不降级）。深度双语检索新增 **K856–K861（6 条）**：LightX2V `ddc71f14→5b5d8f83`、SGLang #62561 MAGI-2、Compshare v1.64/1.65、speedMODE v3.6、ModelsLab 1088p DWD（待复现）、Relic-Studios DWD-UltraFrame（本机否决）、`silent_slot_check` tag-SHA 口径坑。**跑 1 个零下载判据实验：P172 本地 oQ3e 3-bit 直挂被 vpipe build 130 加载期硬拒（4.1 s、exit 0 但 `Error reported`、精确串 `routed experts 3/3/3-bit, groups 64/64/64 (this build takes 4, 5, 6 or 8 bits at group 32 or 64...) -- model not loaded`，K856）⇒ 2026-12-29 13:43 拍板的「本地权重零下载双引擎」前提不成立**；替代件 UD-Q4_K_M 32.76 GiB / MLX 4-bit 29.97 GiB 均逼近 48 GiB 可用盘红线（K857）。新登记 P216/P217，下一日（R113）学习计划见 §9.13。与第 13–17 节及 R102–R111 无量化冲突。
+
 **第 111 轮 · 2026-12-29 03:00 深度学习补偿槽（guard check=0，auth=110 ⇒ R111）· 判决**：主仓第 4 槽同签名——`b1b27b5b` / `v0.1.130`(tag `395c86f5`) / star 321 / fork 32 / open issue 22 / open PR 0 / compare ahead_by 5 与 R108–R110 逐项持平；`silent_slot_check` = **NORMAL，SILENT_SLOTS=2**（卫星源与社区新件强制不降级）。深度双语检索补齐 01:00 主槽未覆盖的 **ComfyUI v0.50.0 ForecastCache 落地与 1.92× 证据等级（K847）、vLLM-Omni/SGLang 12-28 MAGI-2 服务化（K848）、Grawwww 493→62 s 稀疏注意力+4步 LoRA 实测（K850）、ai-muninn 六轮武打 LoRA/`h3_impact_frame` dial 实测（K851）、AlphaSignal/AI雷达/RunComfy/pi-H3 1.5/TARA-H3 社区增量（K852）、TAE-H3 Apple Silicon 75× 预览解码定量（K855）**。**本轮跑 1 个真实实验并结案 P170（K845）**：ModelScope `MATLOWAI/H3-Dials` 的 `h3_impact_frame.safetensors`（14,152 B，SHA256 `3e5b1146…c3fc2`）经 `dial_dir`+`dials` 接入 build 130，四臂确定性实跑（960×544×22f/8 步/seed 6/`autotune:false`）：base vs base-repeat **framemd5 逐位同、SSIM 1.0 / PSNR inf（噪声底 0）**；constant 4.5 vs base **SSIM_Y 0.130971 / PSNR_Y 7.98411 dB**（整段墨线化，1 m 11 s）；curve 4.5 脉冲 vs base **0.350287 / 14.123332 dB**（谷值集中帧 12–17，2 m 04 s = 1.75×）。**两个反直觉坑**：曲线 M=0 段仍非逐位无 dial（SSIM 0.38–0.41）、`audio:"protect"` 不保 audio md5。**P172 体积再纠正（K853）**：ModelScope `mlx-community/Qwen4-35B-A3B-4bit` 实为 **32,179,116,329 B = 29.97 GiB（20 文件）**，非 R110 K844 估的 ~17 GB ⇒ P172 判「前置阻塞」。新增 K845–K855 共 11 条，与第 13–17 节及 R102–R110 无量化冲突。**执行顺序刷新**：P170 关闭，P172 前置阻塞；P198（2.5 GB）/ P213（5.21 GB）需下载让位 sync/release；P168/P211/P214/P215 继续等 build 131。产物：`report/snapshots/r111/p170-dials-verdict.json`、`pipelines/r111-p170-*.vpipeline`、`out/r111-p170-*.mp4`、`deliverables/r111/r111-p170-contact-sheet.png`。
 
 **第 110 轮 · 2026-12-29 01:00 深度学习槽（launchd 01:00 主槽，state 109→110）· 判决**：主仓连续同签名——`main` HEAD `b1b27b5b`（commits[0]，`pushed_at 2026-12-24T18:21:45Z`）/ release `v0.1.130`（tag `395c86f5`）/ star 321 / fork 32 / open issue 22 / open PR 0 / compare ahead_by 5，与 R108/R109 逐项持平；`silent_slot_check b1b27b5b 395c86f5 321 110` = **NORMAL，SILENT_SLOTS=1**（tracker 于本轮首见锚定；LightX2V 卫星新件强制不降级）。**卫星 LightX2V 真实推进**：HEAD `f6682c13`→**`ddc71f14`**（12-28，star 3122），新增 `9beb7abe` MAGI-2 多平台部署(#1913)+若干 refactor（**MAGI-2 早在本机 dylib，非新能力**）、H3 相关 open PR `#1888`「minimax_h3 video VAE FFN down proj RDNA4 半速修复」（仅 RDNA4/ROCm，Apple 无对应）；sd.cpp 仍 `400a5305`、ModelScope 第 29 静默槽（31 files / 75,804,462,395 B / LastUpdated 2026-11-24）。**本轮跑 1 个零下载/零生成判据实验并纠正 P172（K844）**：本地 `~/splash-models/Qwen4-oQ3e`（软链→`~/.omlx/...Qwen4-35B-A3B-Uncensored-oQ3e-mtp`）实为 **29 GB / MLX 3-bit（`bits:3/group64/affine`，ngram 子张量 756 例外 4bit/组32）** 的 uncensored oQ3e 变体，**不在 vpipe `--list-models`(222) 的 Qwen4 注册档**（仅 bf16 / `mlx-community/Qwen4-35B-A3B-4bit` / unsloth+AtomicChat GGUF），且 29G>24G RAM ⇒ **「零额外下载即可双引擎对照」不成立，须下 mlx-community 4-bit ~17 GB**。新增 K841–K844 共 4 条，与第 13–17 节及 R102–R109 无量化冲突。**执行顺序刷新**：P172 改标「待下载 mlx-community 4-bit 后方可对照」；下一可跑 **P198**（taomate_kv 默认落盘，需先备 TaoMate adapter 2.5 GB）/ **P213**（社区 degrid VAE 5.21 GB，需先清盘）→ 均需下载，默认让位 sync/release；P168/P211/P214/P215 继续等 build 131 事件触发。**踩坑**：`du -sh` 对全软链目录只报 23 MB，须 `du -shL` 解引用才见 29 GB。产物：`report/snapshots/r110/p172-format-probe.json`。
@@ -338,7 +340,7 @@ P162a 验收 ✅（2026-12-13 00:45 三条判据全通过，见第 1 节）
   → P184 NVFP4 无标定形态识别（纯读，R79 新）
   → P177 剩余项（web-ui 的 --emit-connection-json / --os-sandbox / --white-list-path，并入 P179）
   → P182 --ssd-streaming 是否启用（零下载；**R80 附注：`grep ssd` 的 186 条全是 dflash.metal 元数据，属撞名，不能当依据**）
-  → P172 Qwen4-35B-A3B 双引擎对照（**R110 K844 修正：非「零额外下载」——本地 oQ3e 是 29 GB MLX 3-bit 且不在 vpipe 注册档，须先下 `mlx-community/Qwen4-35B-A3B-4bit` ~17 GB，24 GB 机器仍偏紧**）
+  → P172 Qwen4-35B-A3B 双引擎对照（**R110 K844 修正：非「零额外下载」——本地 oQ3e 是 29 GB MLX 3-bit 且不在 vpipe 注册档，须先下 `mlx-community/Qwen4-35B-A3B-4bit` ~17 GB，24 GB 机器仍偏紧**；**2026-12-29 13:43 用户拍板：本地 oQ3e 件已在位，直接复用，零下载，阻塞解除**）
   → P173 RelayVSR/P143 脉动改判 + P160 parts 不回退 + P159 audio_sigmas（build 130 已覆盖，零下载）
   → P193 feature 号基线（零成本，R83 新；每次升级后 diff）
   → P192 撞名族名判别（零成本，R83 新；与 P166 清单合并）
@@ -420,6 +422,12 @@ P162a 验收 ✅（2026-12-13 00:45 三条判据全通过，见第 1 节）
 ### 4.22 第 106 轮（P191③ 结案：AnyFlow2 `basis_weights` 8 组独立数值校验；新增 K808–K816）
 
 > **P191③ 结案（K816，零下载独立数值校验）**：目标 = 不编译 C++、不下载权重，独立验证上游 `tests/unit-tests/minimax-h3-anyflow2.cc`（`ref=62358c9a`）中 8 组 PyTorch float32 参考权重是否与文档定义一致。做法 = 按 `metal-minimax-h3-transformer.h:1312-1316` 的数学定义，写 **64 点 Gauss-Legendre 数值积分**（不移植 C++ 闭式 `segment` 级数），对 128 个三角基在 `[1-raw(t),1-raw(r)]` 上按 `d(t)/du` 加权积分。结果 = 8/8 组非零区间 `[first,last]` 与 `sum(w)=1.000000000` 全吻合，**3 个参考点相对误差最大 3.68526e-8**（阈值 1e-6，残差与 float32 舍入同阶）；点区间 `t=r=0.2, shift=12` → `nz=2, sum=1.000000000`。**首跑教训**：未在每个三角基的峰 `c` 处拆段，整段 GL 只达 ~1/n² 收敛（`sum=0.99981`、误差 1.98e-4，8 组全 FAIL），分段后误差降 4 个数量级 ⇒ 已固化到 `judgment-criteria.md`。**产物**：`scripts/p191c_basis_verify.py`、`report/snapshots/r106/p191c-basis-weights-verdict.json`、`logs/r106/p191c-basis-weights.log`、上游源码快照 `report/snapshots/r106/minimax-h3-anyflow2.cc` 等。**P191③ 关闭，无新增 P 编号**；K808 的 #61–#67 属语言模型/Metal KV 面，按上游分支记录供按需 cherry-pick，不并入 H3 主线。
+
+### 4.23 第 112 轮（P172 前置判据纠正；新增 P216 / P217；K856–K861）
+
+- **P172 ★★★ 状态刷新**：由「用户拍板本地权重零下载可跑」改回「**量化格式阻塞**」——build 130 只接受 Qwen4 路由专家 4/5/6/8 bit（group 32/64、gate/up 同宽），本地 oQ3e 为 3-bit affine（group 64），加载期硬拒（K856）。替代路线新登记如下。
+- **P216 ★★★ Qwen4 GGUF UD-Q4_K_M 路线实跑**：ModelScope `unsloth/Qwen4-35B-A3B-GGUF` 两分片 **35,184,587,040 B = 32.76 GiB** + 可选 `dflash-Qwen4-35B-A3B-Q4_K_M.gguf` 240 MB；用官方 `prepare-qwen4-35b-a3b-gguf-q4-k-m.vpipeline` + `qwen4-35b-a3b-gguf-q4-k-m-chat.vpipeline` 验证本机加载，并与 Splash `local/qwen4`（:8001/v1）同提示/nonce/max_tokens=512 对照。**前置**：磁盘先清 ≥5 GiB（现 48 GiB，下完仅余 ~15.2 GiB 触红线）；判据：日志无 `failed to load model`，TTFT/prefill/解码三指标可比。
+- **P217 ★ 1088p DWD 新件可行性核验**：`ModelsLab/MiniMax-H3-Native1088p-DWD`（1.7 GB 权重，宣称 Ref2VA rank-32 + 589M DWD，待复现）核 vpipe dylib 是否有 DWD decode 读侧；`Relic-Studios/DWD-UltraFrame`（FP16 135 GB / FP8 89.2 GB）本机直接否决，不再轮询。
 
 ## 每日知识增量（2026-12-27 21:41 · 第 106 轮）
 
@@ -650,12 +658,29 @@ bash vpipe-lab/scripts/p188_flag_probe.sh
 | 3 | **P198 ★★** | TaoMate adapter 备齐后验 `taomate_kv=auto` 默认落盘 | 2.5 GB | 日志 `clean-KV cache ... on disk`；无权重前只登记 |
 | — | **P168 / P211 / P214 / P215** | **事件触发，不轮询**：等 release > v0.1.130 / build 131 | — | 同 9.10；K834/K835 为推理栈侧对齐证据，不触发本机升级 |
 
-### 9.12 执行顺序刷新（2026-12-29 03:00 R111，P170 结案 + P172 前置阻塞；优先于 9.3 / 9.7.2 / 9.8 / 9.9 / 9.10 / 9.11）
+### 9.12 执行顺序刷新（2026-12-29 03:00 R111，P170 结案；**2026-12-29 13:43 用户拍板：P172 用本地已有权重，解除前置阻塞**；优先于 9.3 / 9.7.2 / 9.8 / 9.9 / 9.10 / 9.11）
 
 | 序 | P | 动作 | 成本 | 判据 |
 |---|---|---|---|---|
 | — | **P170** | **✅ 已结案（R111 K845，`dials` + 时间曲线四臂确定性实跑）** | 14,152 B dial | 判据固化 `judgment-criteria.md`；曲线 M=0 段与 `audio:"protect"` 两个反直觉坑入账 |
-| — | **P172 ★★★** | **前置阻塞（R111 K853）**：唯一注册档 `mlx-community/Qwen4-35B-A3B-4bit` 实为 29.97 GiB > 24 GB RAM，非 R110 估的 ~17 GB | 29.97 GiB | 除非另有 ≤20 GiB 注册档，否则不启动双引擎对照 |
+| 1 | **P172 ★★★** | **用户拍板（2026-12-29 13:43）解除阻塞：用本地已有权重，零额外下载**。权重 `~/.omlx/models/dsif2012/Qwen4-35B-A3B-Uncensored-oQ3e-mtp`（29 GB，MLX 3-bit，Qwen4MoE，oQ3e 带 MTP 头，与 Splash `local/qwen4` 同一份）；vpipe `text-chat` stage `hf_dir` 指本地绝对路径即可（参照 `qwen35-4b-chat.vpipeline` 的 chat/save 接线） | 零下载（复用 29 GB 本地件） | 统一 `max_tokens=512`/`reasoning low`/nonce 破前缀缓存，vpipe 与 Splash(`:8001/v1`，模型 ID `local/qwen4`) 同机对照 TTFT/prefill/解码；**注意点**：该件是 oQ3e 3-bit 非 `mlx-community` 注册档，内存口径对齐后才能与上游 K844 结论对账（原判据「29.97 GiB > 24 GB RAM」仅针对 mlx-community 4-bit 档，不适用于本地件直挂方案） |
 | 1 | **P198 ★★** | TaoMate adapter 备齐后验 `taomate_kv=auto` 默认落盘 | 2.5 GB | 需先备权重；日志 `clean-KV cache ... on disk` |
 | 2 | **P213 ★** | degrid VAE（5.21 GB）件头实读 + 挂载判据 | 5.21 GB | 先核 decode tile 恰 256 px（K818 护栏） |
 | — | **P168 / P211 / P214 / P215** | **事件触发，不轮询**：等 release > v0.1.130 / build 131 | — | K847/K848/K850/K855 均为外部框架/Apple MLX 侧证据，不触发本机升级 |
+
+### 9.13 执行顺序刷新（2026-12-29 18:42 R112，P172 前提再纠正；**含 R+1 = R113 下一日学习计划**；优先于 9.3 / 9.7.2 / 9.8 / 9.9 / 9.10 / 9.11 / 9.12）
+
+| 序 | P | 动作 | 成本 | 判据 |
+|---|---|---|---|---|
+| 1 | **P216 / P172 ★★★** | **先清盘 ≥5 GiB**（当前 48 GiB 可用；优先清理 `~/.cache/huggingface` 与已用完的临时模型目录，不动 `~/splash-models` 与 `~/.omlx/models`），再下 `unsloth/Qwen4-35B-A3B-GGUF` 的 UD-Q4_K_M 两分片（32.76 GiB），用官方 `prepare-qwen4-35b-a3b-gguf-q4-k-m.vpipeline` 转 vpipe 档并做 `text-chat` 加载判据；通过后启 Splash `:8001/v1 --language-only --max-memory 20G` 与 vpipe 同机对照 | 下载 32.76 GiB + 预处理；零下载判据先行 | ① `text-chat` 日志**不得**出现 `failed to load model` / `routed experts ... -- model not loaded`；② 统一 `max_tokens=512` / `reasoning low` / 随机 nonce 破前缀缓存，记录 vpipe vs Splash `local/qwen4` 的 TTFT / prefill / 解码 tok/s；③ 磁盘结束时 ≥15 GiB |
+| 2 | **P217 ★** | 零生成判据先扫 `libvpipe.0.dylib` 是否有 `Ref2VA-DWD` / 1088p decode 读侧；仅当命中且磁盘 ≥20 GiB 才考虑下 `ModelsLab/MiniMax-H3-Native1088p-DWD`（1.7 GB） | 零下载（首步） | 树/dylib 命中数；二手宣称 PSNR 33.59 dB 标「待复现」，不并入本机能力 |
+| 3 | **P198 ★★ / P213 ★** | TaoMate adapter（2.5 GB）/ degrid VAE（5.21 GB）下载让位；按 P216 清盘后余量排序 | 2.5 / 5.21 GB | P198 日志 `clean-KV cache ... on disk`；P213 先核 decode tile 恰 256 px（K818 护栏） |
+| — | **P168 / P211 / P214 / P215** | **事件触发，不轮询**：等 release > v0.1.130 / build 131 | — | K858 的 LightX2V/SGLang MAGI-2 与 K859 的 1088p DWD 均非本机 build 130 读侧，不触发升级 |
+
+**R+1（R113）下一日学习计划（具体条目，非泛泛「继续学习」）**
+
+1. **优先结案（按序）**：**P216 → P172**（最高优先级，★★★）。第一步不是重跑 3-bit 本地件（K856 已确定性判死），而是**清盘 ≥5 GiB → 下载 UD-Q4_K_M 32.76 GiB → 跑官方 GGUF 准备流水线 → 复跑 K856 同款 `text-chat` 加载判据**；若加载通过，再做 P172 双引擎对照（vpipe vs Splash，统一 `max_tokens=512` / `reasoning low` / nonce 破前缀缓存；Splash 须 `--language-only --max-memory 20G`，禁与 oMLX 8000 同时加载大模型）。若 GGUF 也因 24 GB RAM 失败，则 P172 判「本机硬件阻塞」并结案，不再轮询。
+2. **需要下载或让位的件**：下载 `unsloth/Qwen4-35B-A3B-GGUF` 的 `Qwen4-35B-A3B-UD-Q4_K_M-0000{1,2}-of-00002.gguf`（35,184,587,040 B = 32.76 GiB），可选 `dflash-Qwen4-35B-A3B-Q4_K_M.gguf`（240,357,440 B）；**让位对象**：`~/.cache/huggingface` 与已结案实验的旧临时模型（`~/splash-models` 与 `~/.omlx/models` 不动）；保留 ≥15 GiB 余量。P198（2.5 GiB）与 P213（5.21 GiB）排在 P216 之后。
+3. **需复跑的实验**：复跑 P172 的 `text-chat` 加载判据（把 `hf_dir` 从本地 oQ3e 换成 GGUF 转换后的 vpipe 档），并对照 K856 的失败日志串；R112 的 K856 判据不可直接复跑本地 3-bit 件（除非 build 131 放宽位宽门限）。
+4. **检索复查源（中英双语）**：① `tgo-app-dev/vpipe`（`pushed_at` / `commits[0].sha` / releases / issues，重点看是否出现 > v0.1.130 或 Qwen4 3-bit 支持）；② `ModelTC/LightX2V` 与 `sgl-project/sglang`（12-29 的 `5b5d8f83` / #62561 是否继续推进或出现 H3 相关新 PR）；③ ModelScope `lightx2v/Minimax-h3-Turbo`（31 files / 75,804,462,395 B 第 31 静默槽）与 `unsloth/Qwen4-35B-A3B-GGUF` 文件完整性；④ AI 雷达 12-29/12-30 晨报（speedMODE 后续版本、1088p DWD 是否出现独立复现）与 `Comfy-Org/ComfyUI` 12-29 新提交。
+5. **流程护栏**：`silent_slot_check.sh` 第三参必须传 tag SHA `395c86f5`（K861）；无论检索/实验如何，**第 5 步 `nightly_sync.sh 113` 与第 6 步 `nightly_guard.sh release 113` 不可省略**，60 min 红线到点即先同步。

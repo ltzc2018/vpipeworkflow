@@ -12019,3 +12019,52 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑③（ffmpeg 9.x 接口变化）**：抽帧 `-vsync` 已移除须用 `-fps_mode vfr`；`ssim` 汇总 `All:` 行只报 SSIM，PSNR 需另跑 `psnr` 滤镜，逐帧统计用 `stats_file`。
 - **坑④（生成器 stage 数断言）**：初稿把 9 个 stage 误断为 10 个直接 `AssertionError` 早 fail，避免坏流水线浪费 1 分钟（SOP 13.7 正向印证）。
 - **结论**：本轮为**「主仓第 4 槽同签名 + 深度生态补齐 + P170 H3-Dials 结案」**槽。`silent_slot_check` = **NORMAL / SILENT_SLOTS=2**。**P170 关闭**（K845），**P172 前置阻塞**（K853：29.97 GiB > 24 GB RAM）。**执行顺序刷新**：P198（2.5 GB）/ P213（5.21 GB）需下载让位 sync/release；P168/P211/P214/P215 继续等 build 131 事件触发。
+
+---
+
+### 18.112 2026-12-29 18:42 —— 第 112 轮（01:00 主槽 · 手动触发）：**P172 前置判据实跑——本地 oQ3e 3-bit 被 build 130 加载期硬拒（K856，推翻 13:43 拍板前提）；LightX2V 12-29 三提交 + SGLang MAGI-2 合并 + 1088p DWD / speedMODE v3.6 生态增量；下一日 R113 学习计划**
+
+**18.112.1 本轮检索范围与来源清单**
+
+| 源 | 实读 URL / 工具 | 日期 | 结论 |
+|---|---|---|---|
+| vpipe 主仓 | `api.github.com/repos/tgo-app-dev/vpipe`（repo/commits/releases/issues/pulls） | 2026-12-29 | `pushed_at 2026-12-24T18:21:45Z`、HEAD `b1b27b5b`、release `v0.1.130`(tag `395c86f5`)、star 321 / fork 32 / open issue 22 / open PR 0；第 5 槽同签名 |
+| LightX2V | `api.github.com/repos/ModelTC/LightX2V/{commits,pulls}` | 2026-12-29 | HEAD `ddc71f14`→`5b5d8f83`（3 提交 + #1857/#1917/#1918 合并，新开 #1881/#1866/#1862） |
+| SGLang / vLLM-Omni / ComfyUI / frontend | 各自 GitHub commits API + SGLang #62561 | 2026-12-28/29 | SGLang `74f837ad` 合并 MAGI-2；ComfyUI `cf82f2ac`、frontend `87fd7546`、vllm-omni `e8e6c1dd` |
+| sd.cpp / Spark-H3 / valtz / llama.cpp | 各自 GitHub commits API | 2026-12-29 | sd.cpp 仍 `400a5305`（release `master-1352`）、Spark-H3 `fa30ffca`、valtz `c99740c0`、llama.cpp `52df7c2e`；均无 H3 主通路新件 |
+| ModelScope | `modelscope.cn/api/v1/models/{lightx2v/Minimax-h3-Turbo,unsloth/Qwen4-35B-A3B-GGUF,mlx-community/Qwen4-35B-A3B-4bit}/repo/files` | 2026-12-29 | Turbo 31 files / 75,804,462,395 B（第 31 静默槽）；UD-Q4_K_M 32.76 GiB；MLX 4-bit 29.97 GiB |
+| HuggingFace / 社区 | WebSearch + WebFetch：`airadar 12-28 晨报`、`alfw.ai`、`doesitrun.ai`、`compshare.cn`、HF 目录 | 2026-12-28/29 | HF API 仍非 JSON（按 SOP 14.10 不作结论）；1088p DWD / speedMODE v3.6 / Bravikron / Compshare v1.64–1.65 增量 |
+| 双语检索词 | WebSearch：`vpipe MiniMax H3 FL2VA Ref2VA TAE-H3 768p video_shift`、`MiniMax H3 768p video_shift HyperFlow TAE-H3 DWD pi-H3 LoRA 实测`、`vpipe 0.1.131` 等 | 2026-12-29 | 无 build 131 / release 新tag；WebSearch 本轮可用 |
+
+**18.112.2 新增知识（K856–K861）**
+
+- **K856 ★★★ P172 前置判据实跑（零下载、4.1 s）**：build 130 `text-chat` 直挂 `~/.omlx/models/dsif2012/Qwen4-35B-A3B-Uncensored-oQ3e-mtp`（3260 张量 / 30,855,842,605 B，`bits:3/group64/affine`）被硬拒；精确串 `[WARN] [qwen] layer 2: ... routed experts 3/3/3-bit, groups 64/64/64 (this build takes 4, 5, 6 or 8 bits at group 32 or 64, gate and up alike, one group) -- model not loaded`、`model exec failed to bind weights (architecture='Qwen4MoeForConditionalGeneration'); model unusable`、`Error reported; skipping process, entering drain`；进程 exit 0。`resource-plan` 声明 29,426 MB 权重。
+- **K857 ★★★ 替代档体积核算**：`unsloth/Qwen4-35B-A3B-GGUF` UD-Q4_K_M = 23,664,328,800 + 11,520,258,240 = **35,184,587,040 B = 32.76 GiB**（+ 可选 dflash Q4_K_M 240,357,440 B）；`mlx-community/Qwen4-35B-A3B-4bit` = **32,179,116,329 B = 29.97 GiB**（印证 K853）。48 GiB 可用盘下完余 ~15.2 GiB 触红线。
+- **K858 ★★ 卫星源 12-29 推进**：LightX2V `5b5d8f83`、SGLang #62561 MAGI-2、ComfyUI `cf82f2ac`、frontend `87fd7546`、vllm-omni `e8e6c1dd`（强制不降级主因）。
+- **K859 ★★ 12-28 社区新件（待复现）**：ModelsLab/MiniMax-H3-Native1088p-DWD（rank-32 + 589M DWD，宣称 PSNR 33.59 dB / LPIPS 0.0131、B200 5s 23.3–25.1 s；HF 0 下载 / 无独立复现）、Relic-Studios/DWD-UltraFrame（FP16 135 GB / FP8 89.2 GB，本机否决）、speedMODE v3.6（8 步 CFG 1.0 / res_multistep+simple / shift_video 6.0 / audio 3.0）、Bravikron H3 Director 0.9.0 beta、Compshare 镜像 v1.64/1.65。
+- **K860 ★ 静默快照**：主仓、sd.cpp、ModelScope Turbo、HF API、`kabatin/vpipe-api` 状态（详见 daily-knowledge）。
+- **K861 ★ 流程坑**：`silent_slot_check.sh` 第三参须传 tag SHA `395c86f5`，传 `v0.1.130` 会重置签名与 `silent_slots`。
+
+**18.112.3 与既有结论的印证 / 冲突**
+
+- **推翻的前提**：2026-12-29 13:43 用户拍板「P172 用本地已有 oQ3e 权重、零下载、解除前置阻塞」——K856 以运行时日志确定性证明不可行；与 R110 K844 / R111 K853 的「格式/体积前置阻塞」结论同向。
+- **印证**：K857 印证 K853（MLX 4-bit 29.97 GiB）；K858 印证 K678/K842/K848（MAGI-2 早已在本机 dylib，服务化非本机新能力）；K859 的 shift_video 6.0 / audio 3.0 印证本机 FL2VA 768p 6.0。
+- **冲突**：与第 13–17 节及 R102–R111 **无量化实验冲突**；1088p DWD 宣称全部标注「待复现」，不并入本机能力表。
+
+**18.112.4 本轮实验**
+
+- **跑 1 个零下载、零生成判据实验（P172 前置，K856）**：固定提示 `Reply with exactly the token: R112P172OK`、`seed 112`、`max_new_tokens=32`、`reasoning_effort=low`、`--wired-pool-mb 12000`，4.1 s 结束，进程 exit 0 但加载失败。产物：`pipelines/r112-p172-qwen4-oq3e-load.vpipeline`、`logs/r112/p172-vpipe-load.log`、`report/snapshots/r112/p172-local-oq3e-verdict.json`。**未提交任何真人素材**。
+
+**18.112.5 对技能包 / 脚本 / 流水线的修改**
+
+- `~/.workbuddy/skills/vpipe-model-prepare/references/judgment-criteria.md`：追加「Qwen4 本地权重直挂的 3-bit 硬拒判据（K856）」「`silent_slot_check.sh` 第三参数口径坑（K861）」。
+- `~/.workbuddy/skills/vpipe-model-prepare/references/h3-ecosystem-map.md`：追加「K856–K861 ★ R112」全量生态条目与冲突核查。
+- `~/.workbuddy/skills/vpipe-reference-to-video/references/troubleshooting.md`：追加「2026-12-29 R112 社区新件与接线提醒（K859）+ exit 0 ≠ 加载成功」。
+- 看板 `vpipe-后续计划任务-v2.md`：新增 R112 判决行、§4.23（P216/P217 登记）、§9.13 执行顺序刷新与 **R113 下一日学习计划**；`vpipe-daily-knowledge.md` 追加 R112 全量知识；新增 1 条流水线、1 份判决快照。
+
+**18.112.6 本轮踩的坑与结论**
+
+- **坑①（exit 0 ≠ 模型加载成功）**：`text-chat` binding 失败后 runtime drain，CLI 仍返回 0；判据必须查 `failed to load model` / `model unusable` / `Error reported`。
+- **坑②（静默槽 tracker 签名形态）**：`silent_slot_check.sh` 第三参混淆 tag 名与 tag SHA 会静默重置计数（K861，已按 `395c86f5` 复位）。
+- **坑③（GitHub 未认证 API 配额 60/h）**：末期仅剩 12 次，批量 commits/pulls 优先，避免逐文件 raw 调用。
+- **结论**：本轮 = **「主仓同签名 + 卫星真实推进 + P172 前置判据纠正」**槽，`silent_slot_check` = **NORMAL / SILENT_SLOTS=1**。新增 K856–K861（6 条），P172 由「用户拍板可直接跑」回到「需 4-bit/GGUF 件 + 先清盘 ≥5 GiB」，新登记 P216/P217；**R113 目标见看板 §9.13：清盘 → UD-Q4_K_M 32.76 GiB → 复跑 K856 加载判据 → P172 双引擎对照，并复查主仓/LightX2V/SGLang/ModelScope/AI 雷达**。

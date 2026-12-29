@@ -135,3 +135,9 @@
 - **坑②（`audio:"protect"` ≠ 音轨逐位不变）**：日志语义是「音频取未 dial 分支」，但因每步多跑一条 dial 前向、视频潜变量轨迹已变，实测 audio md5 仍与基线不同（`344f4803…` vs `8ae26f10…`）⇒ 判「音轨保护」要区分「不施加 dial 向量」与「最终解码波形逐位相同」。
 - **坑③（常量 4.5 档是极端档）**：`h3_impact_frame` 常量 4.5 会把整段镜头替换成黑白墨线冲击画（SSIM 0.130971 / PSNR 7.984 dB），与官方 README 一致；社区实战（ai-muninn 12-23）配 turbo 4 步 LoRA 只用强度 1.0。不要拿 4.5 常量臂当「轻微强化」的对照。
 - **TAE-H3 预览不可用于锐度裁决（K855）**：`Yaegaki1Erika/FastVideo` MLX 实测 37 latent→124 RGB @832×480 仅 1.44 s / 3.62 GiB vs full VAE 107.90 s / 11.03 GiB，但 PSNR vs full VAE 仅 29.86 dB 且细纹理变软 ⇒ 与本实验室第 8 节「TAE 预览各拍相位不对齐、不能横向比画质」同族，预览帧只可判「有没有跑偏」，不可判「最终画质」。
+
+## 2026-12-29 R112 社区新件与接线提醒（K859）
+
+- **1088p / DWD 新件均「待复现」**：`ModelsLab/MiniMax-H3-Native1088p-DWD`（12-28，rank-32 Ref2VA LoRA + 589M DWD 解码器，宣称 PSNR 33.59 dB / LPIPS 0.0131、B200 5s 23.3–25.1 s；HF 0 下载、无独立基准与样片）；`Relic-Studios/DWD-UltraFrame`（3 步 1920×1088，FP16 135 GB / FP8 89.2 GB ⇒ 本机 24 GB 直接否决）。**不要把这些数字写进本机能力表**。
+- **8 步加速 LoRA 参数口径一致**：speedMODE v3.6（12-28）8 步 / CFG 1.0 / `res_multistep` + `simple` / `shift_video 6.0` + `shift_audio 3.0` / 强度 1.0–1.25 / fl2va 底模，与本机 FL2VA 768p 6.0 实测（SOP 第 8 节）一致，非冲突。
+- **`vpipe` 进程 exit 0 ≠ 模型加载成功（K856）**：任何 `text-chat` / `text-input` 试跑都要在日志里核查 `failed to load model` / `model unusable` / `Error reported; skipping process, entering drain`，不可只看退出码。
