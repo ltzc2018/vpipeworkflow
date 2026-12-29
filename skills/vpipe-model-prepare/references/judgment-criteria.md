@@ -201,3 +201,18 @@ bf16 3,279,869,446 B；自述 RTX 5090 / tela INT8 下 5 s 1280×736 解码 1.66
 - **P218 异机可行性锚点（K871，非本机实测）**：`wittech/mmh3` 的 Metal DWD 在 **M6 24 GB / 672×384 / 73f / 2 步**下达 **54.5–61.8 s**（输出段 2.1 s vs PDMD 11.1–11.6 s），DWD 为 16-px patch + 8 Sol 块、每 5 latent→17 帧 + 2 latent 尾→5 帧、仍保留 audio VAE decoder；CUDA refiner vs FP32 参考 PSNR **80.66 dB（FP16）/ 52.49 dB（INT8 ConvRot）**；DGX Spark 1344×768/124f DWD 2 步 INT8 总 38.19–38.44 s。⇒ 24 GB Apple Silicon 上 DWD 路线有强异机证据，但属 mmh3 非 vpipe 实现，必须本机复现后才可采信。
 
 - **★ P218 前置阻塞解除（K872–K873，2026-12-30 零下载 header 判据，更正 K865「ModelScope 仅 INT8 ConvRot」）**：① **ModelScope `files` API 判件必须 `Recursive=true`**——非递归只列顶层散件（R113 踩此坑，漏看 8 个 `pi_h3_*_adapter/` diffusers 子目录）。② **全精度 DWD 适配器实存**：`Lakonik/pi-H3/pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors` = **3,806,541,560 B / 456 张量全 F16**，含 `dwd_pixel_refiner.{blocks(96),register_tokens,feature_expand,first_frame_proj_out}`+`dwd_norm_out`+`proj_out`/`audio_proj_out`+342 LoRA `transformer_blocks`，零 `weight_scale`/`comfy_quant`。③ **判定法**：`curl -r 0-7` 得 uint64 header_len（此件 54,768）→ `curl -r 8-(7+header_len)` 取 header JSON → 按顶层模块聚合，DWD 看 `dwd_pixel_refiner.*` 子键齐备且无 int8 标尺；对拍 dylib 字符串。④ **registry 已一等注册** `Lakonik/pi-H3-{4step,2step,1.5-4step,1.5-2step}{,-dwd}` + 基座 `Comfy-Org/MiniMax-H3-FL2VA-pruned-bf16` ⇒ 权重无需手工拼装，按 registry `hf_path` 解析。⑤ 剩余待验：pruned bf16 基座体积/URL（ModelScope files 该 id 0 条、HF API 空 SOP 14.10）→ 组装 DWD 管线（`generate-video→VaeDecodeStage` 走 DWD 像素头跳 vae-decode）跑 DWD vs VAE 两臂。
+
+## P218 基座体积实测校正：pruned bf16 = 37.46 GiB（非 4–12 GB）+ 轻量量化备选 + 文本编码器本地复用（K877，2026-12-30 R115）
+
+- **判件来源用对 repo id**：registry supplement `Comfy-Org/MiniMax-H3-FL2VA-pruned-bf16` 的 `hf_path` = **`Comfy-Org/MiniMax-H3`**（不是带 `-pruned-bf16` 后缀的名字）。ModelScope `files?Revision=master&Recursive=true` 该 repo **48 files** 实读。
+- **★ 体积实测（R114 计划写「~4–12 GB」低估 3–9×，据此下盘会误判可跑）**：
+  - `diffusion_models/minimax_h3_fl2va_pruned_bf16.safetensors` = **40,225,724,176 B = 37.46 GiB**
+  - `…pruned_int8_convrot.safetensors` = 20,970,379,616 B = **19.53 GiB**
+  - `…pruned_fp8_scaled.safetensors` = 20,958,205,608 B = **19.52 GiB**
+  - `…pruned_w6a8.safetensors` = 15,983,746,636 B = **14.89 GiB**
+  - DWD 适配器 `pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors` = 3,806,541,560 B = **3.55 GiB**
+- **★ 磁盘判决（46 GiB 可用时）**：bf16 路径 37.46+3.55 = 41 GiB → 余 ~5 GiB **< 15 GiB 阈值 ⇒ 磁盘阻塞**；int8_convrot 路径 19.53+3.55 = 23.1 GiB → 余 ~23 GiB 可行（**前提**：DiT loader 接受 int8_convrot pruned 基座 + bf16 DWD 适配器组合，R116 实测）。
+- **★ pruned_bf16 基座结构（Range header 实读，hlen 55,976 B）**：532 张量，**50 blocks（max idx 49）**，`BF16 420 / F16 102 / F32 10`，模块 `blocks.*`(500)+`token_refiner`(17)+`final_layer`(7)+`audio_patch_proj`(2)+`video_patch_proj`(2)+`condition_proj`(2)+`rope`(1)+`adaln_t_table`(1)，用 `blocks.N.attn.qkv_proj` 融合 QKV ⇒ 确认 50 块 pruned DiT，契约（K876）吻合。
+- **★ 文本编码器无需下载**：本地 `local/MiniMax-H3-FL2VA-8bit/text_encoders/`（6 分片 ~28.6 GiB Qwen3VL-32B 8-bit + tokenizer + model.safetensors.index.json）可直接复用；ModelScope bf16 版 `text_encoders/qwen3vl_32b_minimax_h3_bf16.safetensors` 51.5 GiB **不必下**。
+- **测速**：ModelScope 本轮 29.4 MB/s（16 MiB range，0.57 s）⇒ 37.46 GiB ≈ 22 min，**时间是次因，磁盘是主因**。大件先测速（Memory feedback_large-file-source）。
+- 证据：`report/snapshots/r115/p218-base-sizing-verdict.json`。

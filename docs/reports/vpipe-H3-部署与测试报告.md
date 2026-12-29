@@ -12163,3 +12163,39 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑①（ModelScope files 非递归漏子目录）**：R113 用非递归 `files` 只看到顶层 4 个 INT8 ConvRot 散件，误判「无全精度适配器」；必须 `Recursive=true` 才看到 8 个 diffusers `pi_h3_*_adapter/` 子目录。
 - **坑②（pruned 基座 id 在 ModelScope 返回 0 / HF API 空返回）**：`Comfy-Org/MiniMax-H3-FL2VA-pruned-bf16` files API 0 条、HF API 空（SOP 14.10 复现）⇒ 基座体积/URL 下轮用 registry 解析路径实测，不写成已确认。
 - **结论**：本轮 = **「主仓同签名静默 + P218 前置阻塞解除（零下载 header 判据）」**槽，`silent_slot_check` = **NORMAL / SILENT_SLOTS=2**；新增 K872–K876（5 条），**P218 由「来源阻塞」升为「已解阻塞、待实跑两臂」**。R+1（R115）具体计划见看板 §9.16：先测速下载 pruned bf16 基座 + 1.5-4step-dwd 适配器 → 组装 DWD 管线跑 DWD vs VAE 两臂；复查主仓/mmh3/pi-H3/LightX2V/SGLang/ModelScope/AI 雷达；`nightly_sync.sh 114` 与 `release 114` 不可省略。
+
+### 18.115 2026-12-30 03:00 —— 第 115 轮（03:00 补偿槽 · launchd 无头）：**主仓第 3 同签名静默（HEAD `b1b27b5b` / release `v0.1.130`(tag `395c86f5`) / star 322 / fork 33，SILENT_SLOTS=3 → DEGRADED，但因具备零生成判据按 §P3-2 例外记 NORMAL）+ P218 基座体积实测校正（pruned bf16 = 37.46 GiB，非 4–12 GB）→ 磁盘分层阻塞**
+
+**18.115.1 检索范围**
+
+- GitHub（`curl -sL`）：`tgo-app-dev/vpipe`（repos/commits/releases/tags/issues/pulls）、`leejet/stable-diffusion.cpp`、`ModelTC/LightX2V`、`comfyanonymous/ComfyUI`（follow 数字 id 589831718）。
+- ModelScope（`files?Recursive=true`）：`lightx2v/Minimax-h3-Turbo`、`Lakonik/pi-H3`、**`Comfy-Org/MiniMax-H3`（48 files，本轮新解析）**。
+- 本机：`vpipe --version`（`0.1` / 395c86f）、`vpipe --list-models`（222）、`local/MiniMax-H3-FL2VA-8bit/{text_encoders,transformer,vaes}` 布局、磁盘 46 GiB。
+- 未试 WebSearch（连续失效）；YouTube/Reddit 不可达跳过。
+
+**18.115.2 新增知识（K877–K878，2 条）**
+
+- **K877 ★★★ P218 基座体积实测校正 + 磁盘可行性**：ModelScope `Comfy-Org/MiniMax-H3`（48 files 递归）里 `diffusion_models/minimax_h3_fl2va_pruned_bf16.safetensors` = **40,225,724,176 B = 37.46 GiB**（**校正 R114 §9.16 计划「~4–12 GB」，低估 3–9×**）；同仓轻量备选 `pruned_int8_convrot` 19.53 GiB / `pruned_fp8_scaled` 19.52 GiB / `pruned_w6a8` 14.89 GiB；DWD 适配器 3.55 GiB（K872）。**46 GiB 可用下：bf16 路径 41 GiB → 余 ~5 GiB < 15 GiB ⇒ 磁盘阻塞；int8_convrot 路径 23.1 GiB → 余 ~23 GiB 可行（前提 DiT loader 接受 int8_convrot pruned 基座 + bf16 DWD adapter 组合，R116 验）**。pruned_bf16 header（hlen 55,976）**532 张量 / 50 blocks（max idx 49）/ BF16 420·F16 102·F32 10**，模块 `blocks`(500)+`token_refiner`(17)+`final_layer`(7)+`audio_patch_proj`(2)+`video_patch_proj`(2)+`condition_proj`(2)+`rope`(1)+`adaln_t_table`(1) ⇒ 50 块 pruned DiT。**文本编码器本地已有可复用**（`local/MiniMax-H3-FL2VA-8bit/text_encoders/` 6 分片 ~28.6 GiB Qwen3VL-32B 8-bit + tokenizer，ModelScope bf16 版 51.5 GiB 不必下）；ModelScope 测速 **29.4 MB/s**（37.46 GiB≈22 min，时间非瓶颈、磁盘才是主因）。
+- **K878 ★★ 主仓/卫星第 3 同签名静默快照**：HEAD `b1b27b5b` / release `v0.1.130`(tag `395c86f5`) / star 322 / fork 33 / open issue 22（#61–#70 集合不变，最新更新 12-27）/ open PR 0 / compare ahead_by 5 / `pushed_at 2026-12-24T18:21:45Z`；sd.cpp `400a5305` / LightX2V `5b5d8f83` / ModelScope Turbo 31 files / 75,804,462,395 B（第 34 静默槽）不变；ComfyUI `cf82f2ac`→`b4856d12`（仅 Partner Nodes Bria 价格标签 chore #18742，非 H3 能力）。`silent_slot_check b1b27b5b 395c86f5 322 115` = DEGRADED / SILENT_SLOTS=3。
+
+**18.115.3 印证与冲突**
+
+- **校正一处**：R114 §9.16 / K872–K873 计划「P218 pruned bf16 基座体积 4–12 GB」→ **实际 37.46 GiB**（K877，实读 ModelScope files API）。其余与第 13–17 节及 R102–R114 无量化冲突。K871（mmh3 M6 24 GB DWD 61.8/54.5 s）仍作异机参照。
+- **DEGRADED 与例外的判读**：签名连续第 3 槽无变化（`b1b27b5b|395c86f5|322`）触发 DEGRADED；但本轮具备真实**零生成判据**（基座体积/结构实测），依 §P3-2「可零生成验证的判据 → 仍按 NORMAL 记增量」例外处理，避免把有价值判据误降级丢弃。
+
+**18.115.4 本轮实验（零下载、零生成：P218 基座体积/结构判据）**
+
+- **方法**：`--list-models` 取 `Comfy-Org/MiniMax-H3-FL2VA-pruned-bf16` 的 `hf_path=Comfy-Org/MiniMax-H3`（注意 supplement 后缀名不是 repo id，R115 坑①）→ ModelScope `files?Recursive=true` 列 48 件取体积 → `curl -r 0-7` 得 hlen=55,976 → `curl -r 8-55983` 取 header JSON 聚合结构 → 16 MiB range 测速。
+- **结果**：pruned_bf16 = 37.46 GiB（532 张量 / 50 blocks）；bf16 路径磁盘阻塞（余 ~5 GiB < 15 GiB）；int8_convrot 路径 19.53 GiB 可行（待 R116 验装载器）；文本编码器本地可复用；ModelScope 29.4 MB/s。
+- **证据**：`report/snapshots/r115/p218-base-sizing-verdict.json`；磁盘 46 GiB 未动，**未下载、未生成、未提交任何真人素材**。
+
+**18.115.5 技能包脚本修改**
+
+- 无脚本改动。判据落点：`vpipe-model-prepare/references/judgment-criteria.md` 追加「P218 基座体积实测校正：pruned bf16 = 37.46 GiB + 轻量量化备选 + 文本编码器本地复用（K877）」；权威看板新增 §9.17。`vpipe-reference-to-video/references/h3-prompt-guide.md` 的 pi-H3 八适配器契约无需改。
+
+**18.115.6 本轮踩的坑与结论**
+
+- **坑①（repo id ≠ 后缀名）**：registry supplement 名带 `-pruned-bf16`，真实 `hf_path` 是 `Comfy-Org/MiniMax-H3`；R114 拿全名当 ModelScope id 查得 0，本轮改 `hf_path` 才列到 48 件。
+- **坑②（体积二次低估）**：R114 计划「~4–12 GB」严重低估（bf16 37.46 GiB），照此清盘直接下会把盘打爆（余 ~5 GiB < 15 GiB）；**下盘前必须实读 files API 体积，不以「pruned」推断「小」**。
+- **坑③（DEGRADED 与零生成判据优先级）**：签名第 3 槽无变化触发 DEGRADED，但有真实零生成判据时按 §P3-2 例外记 NORMAL 增量，避免误降级。
+- **结论**：本轮 = **「主仓第 3 同签名静默（DEGRADED 阈值）+ P218 基座体积实测校正磁盘阻塞」**槽；`silent_slot_check` = DEGRADED / SILENT_SLOTS=3，因具备零生成判据按例外记 **NORMAL 增量 K877–K878（2 条）**，跑 1 个零下载零生成判据实验（未生成/未下载）。**P218 由「已解阻塞待实跑」修正为「磁盘分层阻塞」**：下轮 R116 走 int8_convrot 轻量路径（19.53 GiB 基座 + 3.55 GiB 适配器，验装载器）或先清 ≥30 GiB 走 bf16。R+1（R116）具体计划见看板 §9.17。
