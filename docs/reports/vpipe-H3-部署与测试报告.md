@@ -12246,3 +12246,43 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑②（ComfyUI 配对 ≠ vpipe 配对）**：ComfyUI-Wiki 的 DWD 工作流用 INT8 ConvRot 适配器配 int8_convrot 基座，vpipe 明确拒 INT8 ConvRot 适配器（K865），须用「int8_convrot 基座 + 全精度 diffusers DWD 适配器」混搭；R115 担心「bf16 适配器能否配 int8 基座」实测为**可以**。
 - **坑③（`setsid` 在当前 shell exit 127）**：改用受管后台执行，未影响结果。
 - **结论**：本轮 = **「主仓第 4 同签名静默（DEGRADED 阈值，按实跑判据例外记 NORMAL）+ P218 结案」**槽；新增 K879–K884（6 条），跑 1 个完整实验，**P218 关闭**（24 GB Mac mini 上 DWD 像素头实跑成功，−15.7% 总时长）。R+1（R117）具体计划见看板 §9.18：优先 P198 → P213，P218 延伸仅作预算充足时的后补。
+
+
+### 18.117 2026-12-30 12:49 —— 第 117 轮（03:00 补偿槽 · 手动触发）：**主仓第 5 同签名静默（DEGRADED / SILENT_SLOTS=5，按实跑判据例外记 NORMAL）+ P198 结案（TaoMate-H3 3-step streaming T2AV 本机跑通，clean-KV 缓存落盘 8-bit，3 m 49 s）+ 下一日 R118 学习计划**
+
+#### 18.117.1 本轮检索范围与来源清单
+| 源 | URL | 日期 | 结论 | 冲突 |
+|---|---|---|---|---|
+| GitHub `tgo-app-dev/vpipe` | `https://api.github.com/repos/tgo-app-dev/vpipe`（commits/releases/issues/pulls、contents 官方流水线） | 2026-12-30 实读 | HEAD `b1b27b5b` / release `v0.1.130`(tag `395c86f5`) / star 322 / fork 33 / issue 22 / PR 0 / `pushed_at 2026-12-24T18:21:45Z` 全持平；`valtz` star 150→151；`silent_slot_check` = DEGRADED / SILENT_SLOTS=5 | 无 |
+| 官方 TaoMate 流水线 | `https://api.github.com/repos/tgo-app-dev/vpipe/contents/docs/pipelines/minimax-h3-taomate.vpipeline?ref=b1b27b5b` | 2026-12-30 实读 | `lora: TaoLiveAIGC/TaoMate-H3`、`taomate:auto`、864×480/240f/seed 8301；本轮派生为绝对路径 + 124f/seed 6 | 无 |
+| ModelScope `TaoLiveAIGC/TaoMate-H3` | `https://modelscope.cn/models/TaoLiveAIGC/TaoMate-H3`（files + Range header + 整件下载） | 2026-12-30 实读 | 8 文件；`adapter_model.safetensors` 2,480,974,080 B / 416 F32 rank-128 LoRA / 零量化标尺，71.6 MB/s 34.65 s 下完 | 卡片仍写「FL2AV 待定」与 GitHub README 不一致（K888） |
+| GitHub `TaoLiveAIGC/TaoMate-H3` | `https://github.com/TaoLiveAIGC/TaoMate-H3/blob/main/README.md` | 2026-12-30 实读 | 12-01 Taomate-F1、12-12 TaoMate-RefVSR、TaoMate-R1 Ref2AV；8×H20 纯 DiT 11.45× | 与 ModelScope 滞后卡冲突，以 GitHub 为准（待复现） |
+| `leejet/stable-diffusion.cpp` / MTools / unsloth | `https://api.github.com/repos/leejet/stable-diffusion.cpp/commits`、`github.com/HG-ha/MTools/blob/main/docs/releases/v0.2.18.md`、`github.com/unslothai/unsloth/pull/20791` | 2026-12-30 实读 | sd.cpp `400a5305` 不变；MTools 修 `audio_vae` 字母序误绑；sd.cpp `u0c69df2` H3 VAE 融合 | 无 |
+| `ModelTC/LightX2V` / `comfyanonymous/ComfyUI` | `https://api.github.com/repos/ModelTC/LightX2V/{commits,pulls}`、`.../ComfyUI/commits` | 2026-12-30 实读 | LightX2V `5b5d8f83` 不变，open PR #1921/#1924/#1926–1929 未并；ComfyUI `b1236404` 不变 | 无 |
+| ModelScope `lightx2v/Minimax-h3-Turbo` / HF API | `https://modelscope.cn/api/v1/models/lightx2v/Minimax-h3-Turbo/repo/files`、`https://huggingface.co/api/models?search=MiniMax-H3` | 2026-12-30 实读 | Turbo 31 files / 75,804,462,395 B（第 36 静默槽）；HF API 再次非 JSON | **时效修正 K882**（R116 的 200 为瞬时快照） |
+| 社区实测 | `https://mendaoai.com/q/video-audio/speed-up-local-video-generation`、`https://comfyui-wiki.com/zh/news/2026-12-02-pi-h3-1-5`、`https://huggingface.co/The-frizzy1/The_frizzy1-Workflows/blob/main/workflows/minimax/pi-h3-12gb/README.md`、`https://github.com/Li-Evan/awesome-opus-5.5-video-prompts/blob/main/zh-CN/models/hyperflow.md` | 2026-12-24 ~ 12-30 | 3-step TaoMate 7.3×、int8 VAE 95.3→80.2 s、pi-H3 1.5 调度统一 1.0/0.5、HyperFlow 4–8 步 | 均二手待复现 |
+| 官方部署页 | `https://platform.minimax.io/docs/guides/local-deploy-h3` | 审阅 2026-08-26 / 11-18 更新 | 1.0 MP 得 1376×768 超像素面积上限；Excluded Territories；不含 Context-IR / Regenerate-2K | 无 |
+
+#### 18.117.2 新增知识（K885–K892）
+新增 **8 条**（完整表格见 `report/vpipe-daily-knowledge.md` R117 节）：K885 ★★★ P198 零下载件头 + 实跑双判据结案；K886 ★★ clean-KV 磁盘峰值 9673 MB / 回读 79793 MB / 写 11186 MB 与本机时间预算；K887 ★★ 主仓第 5 同签名静默 + HF API 再次非 JSON；K888 ★★ TaoMate-H3 GitHub/ModelScope 卡片信息差；K889 ★ 社区提速实测聚合；K890 ★ sd.cpp 生态交叉；K891 ★ pi-H3 1.5 / HyperFlow 参数复核；K892 ★ 官方部署页像素上限与许可边界。
+
+#### 18.117.3 与既有结论的印证 / 冲突
+- **印证**：K885/K886 印证 K677/K281（TaoMate clean-KV 落盘）与 K879/K880（int8_convrot pruned DiT + 绝对路径传参）；K891 印证 K869/K881 的 pi-H3 1.5 调度与 shift 12/3；K890 印证 K533/K554 的 H3 VAE 绑定排障；K892 与 K884/K883 一致。
+- **修正 / 冲突**：① K885 **纠正 §9.18 判据措辞**——`taomate_kv` 不在权重张量内（件头 0 命中），是运行时 clean-KV 缓存选项；② K887 **时效修正 K882**「HF API 恢复 200」——本轮再次非 JSON，SOP 14.10 须按日复查；③ K888 记录 TaoMate-H3 官方 GitHub README 与 ModelScope 滞后卡的事实冲突，以 GitHub 为准。全轮无本机量化实测冲突。
+
+#### 18.117.4 本轮实验（1 个：P198 结案）
+- **零下载件头判据**：`curl -r 0-131071` 实读 43,256 B header → 417 项（1 元数据 + 416 F32 rank-128 `lora_a`/`lora_b`，50 DiT 块 + 2 token_refiner 块），零 `adaln`/`comfy_quant`/`weight_scale`；16 MiB range 测速 0.92 s（≈18 MB/s）后整件下载 34.65 s（≈71.6 MB/s）。
+- **实跑**：`pipelines/r117-p198-taomate.vpipeline`（由官方 `minimax-h3-taomate.vpipeline` 派生，`lora`/`dit_dir` 绝对路径），864×480 / 124f / 24fps / seed 6 / `autotune:false` / `i8_gemm:true` / shift 12.0+3.0 / `taomate:auto` / `taomate_kv:auto`。**3 m 49 s**，日志精确命中原定判据 `taomate: clean-KV cache 13188 rows x 50 layers on disk, 8-bit (groups of 64), read a layer ahead through two 266 MB slots`；音频 teacher 19.7 s + 视频 4 chunk 40.1/39.3/44.6/26.0 s = 150.1 s；缓存峰 9673 MB / 回读 79793 MB / 写 11186 MB；wired pool 14952 MB 顶满，DiT residency 31/50 块。
+- **定量产物**：`deliverables/r117/r117-p198-taomate.mp4` 1,417,086 B（H.264 864×480 24fps 124 帧 + AAC 32 kHz stereo 5.17 s）；`ffmpeg -v error -i MP4 -map 0:v -f framemd5 -` 去注释共 124 行（首 3 行 `80b7bdf9250ddaf0dd796f24938ce3ed` / `e85a4323a33c631930e8ef802680446c` / `0bc66f4bc30094a4bd3fa52846be41ee`），音频解码 md5 `ffe681a18db0e075d65614f6137a181b`；印相 `deliverables/r117/r117-p198-contact-sheet.png`（0/40/80/123 帧）目检同场景同主体、动作连贯无伪影。证据 `report/snapshots/r117/p198-verdict.json`、`logs/r117/p198-taomate.log`。**未提交真人素材**；磁盘 23→22 GiB。
+
+#### 18.117.5 对技能包 / 脚本 / 流水线的修改
+- 追加 `~/.workbuddy/skills/vpipe-model-prepare/references/{judgment-criteria,ecosystem-tracking,h3-ecosystem-map}.md`（只追加 R117 小节，含 K885–K892 与 P198 判据）。
+- 新增 `pipelines/r117-p198-taomate.vpipeline`、`report/snapshots/r117/p198-verdict.json`、`deliverables/r117/r117-p198-{taomate.mp4,contact-sheet.png}`、`logs/r117/p198-taomate.log`。
+- 更新权威看板第 0 节 R117 判决行、§4.27、§9.19（含 R+1=R118 具体学习计划）；追加 `report/vpipe-daily-knowledge.md` R117 节；本小节 18.117。
+
+#### 18.117.6 本轮踩的坑与结论
+- **坑①**：§9.18「权重张量含 `taomate_kv`」措辞错位 → 实为零下载判据应看 416 F32 rank-128 LoRA + 零量化标尺；`taomate_kv` 属运行时缓存选项。
+- **坑②**：HF API 本轮再返非 JSON → K882 的 200 不可当永久状态，须每轮第二条路径复核（SOP 14.10）。
+- **坑③**：`raw.githubusercontent.com` 偶发不可达 → 改走 `api.github.com/repos/.../contents/...?ref=b1b27b5b` base64 解码稳定取官方流水线。
+- **坑④**：`[WARN] wired pool: the box refused to wire 77070336 bytes ... pool is capped` 后出现 `[NORMAL] released 390 MB, now 31 blocks resident`，最终正常出片 → SOP 14.6「看后续成功行」再次成立。
+- **结论**：`silent_slot_check` DEGRADED / SILENT_SLOTS=5，因 P198 实跑判据按 §P3-2 例外记 NORMAL；**P198 结案**（24 GB Mac mini 上 build 130 原生 TaoMate-H3 3-step streaming T2AV 跑通）。下一轮 R118 优先 P213（degrid VAE 件头判据 + A/B），次级 P198 延伸（`taomate_kv:auto` vs `memory` 缓存 I/O 对照），具体条目见权威看板 §9.19。
