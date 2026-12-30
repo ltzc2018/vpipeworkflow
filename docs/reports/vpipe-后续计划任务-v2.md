@@ -833,3 +833,13 @@ bash vpipe-lab/scripts/p188_flag_probe.sh
 4. **需复跑的实验**：P198 核心单臂与 P218 核心两臂**不复跑**（R117/R116 已结案）；需复跑的是 P213 与本地 CrispVAE 的 A/B 基线（用 R104 同 960×544/22f/seed 6 口径），以及上述 `taomate_kv` 两臂延伸。
 5. **检索复查源（中英双语）**：① `tgo-app-dev/vpipe`（`pushed_at`/`commits[0].sha`/releases/issues，盯 build 131 或 release > v0.1.130；若出立即重开 P168/P211/P215 读侧判据）；② ModelScope `anyMODE/minimax-h3-fl2va-turbo-8step`、`Comfy-Org/MiniMax-H3`、`Lakonik/pi-H3`、`TaoLiveAIGC/TaoMate-H3`（files API `Recursive=true`）；③ `ModelTC/LightX2V`（#1921 gfx1151 H3、#1924 magi2 TurboVAE、#1926–1929 是否合并）、`leejet/stable-diffusion.cpp`（`400a5305` + #2755/#2768）、`comfyanonymous/ComfyUI`（`b1236404`）；④ ModelScope `lightx2v/Minimax-h3-Turbo`（31 files / 75,804,462,395 B 第 36→37 静默槽）、HF API（本轮再次非 JSON，须第二条路径复核）；⑤ 社区侧 `TaoMate-H3` GitHub README（F1 / TaoMate-RefVSR / R1 进展 vs ModelScope 滞后卡）、comfyui-wiki、The_frizzy1、mendaoai，仅作待复现线索。
 6. **流程护栏**：`silent_slot_check.sh` 第三参必须传 tag SHA `395c86f5`（K861）；`dit_dir` 与 `lora` 一律传绝对路径（K880）；P198 件头判据已纠正为「416 F32 rank-128 LoRA + 零量化标尺」，**不得再要求权重含 `taomate_kv`**（K885）；上游 raw 文件偶发不可达时改走 `api.github.com/repos/.../contents/...?ref=`（R117 坑③）；无论签名是否 DEGRADED（本轮已 SILENT_SLOTS=5），只要具备实跑/零生成判据即按 §P3-2 例外记 NORMAL 增量；**第 5 步 `nightly_sync.sh 118` 与第 6 步 `nightly_guard.sh release 118` 不可省略**，60 min 红线到点即先同步。
+
+
+### 9.20 R117-补 语音不正确修复判决（2026-12-30 13:45–14:41，K893–K895）
+
+用户反馈 P198 交付视频「语音不正确」。对成片抽音频 ASR，输出与提示词完全无关的中文幻听词，确认语音语义错误。**三轮配置对照均乱码**（画面正常）：① pruned DiT+`i8_gemm:true`（原 P198）4m14s；② 官方完整 8bit 基座 + 官方配方 4m17s；③ **标准 FL2VA `taomate:off` 28 步联合去噪、绕开流式 teacher** 22m30s。
+
+- **判决（K894 ★★★）**：语音语义错误**非配置错误、非 TaoMate 流式专属**，是 H3 音频语义生成在本机提示词下产出**非语义 babble**（四版音频 mean 响度 −10.6/−10.6/−10.5/−17.3 dB、max 近 0 dB，全是有声 babble 非静音），印证 K820 幻听。**判据升级**：语音验收必须抽 PCM + ASR 逐句比对提示词，**不得用「有音轨/响度/无报错」判语义正确**。
+- **K893 ★★**：`i8_gemm` 耦合 clean-KV 缓存位宽（true→false 使缓存 8-bit→bf16），干净对照须记缓存位宽行。
+- **K895 修正路径**：本机当前**无可靠纯生成语义语音通路**。方向：① `<d>` dialogue 单句台词（待复现）② 生成静音音轨后外部 TTS 合成再合入（音视频分流）③ 带语音参考音频走 Ref2VA。**交付前 ASR 自检并标注「音频为非语义 babble」**。
+- **看板待验更新**：P198 结案结论（K885/K886）**不变**，但补充「音频为非语义 babble」的已知限制；新增 **P219**（语义语音通路：`<d>` dialogue 或 TTS 合成再合入的可行性验证，零下载先查提示词解析，有条件再跑）。

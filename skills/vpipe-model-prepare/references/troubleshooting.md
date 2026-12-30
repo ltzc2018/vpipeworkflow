@@ -152,3 +152,12 @@
 | 非法 `timestep`（如 0.16） | `[ERROR] … timestep 0.16 is not one the model was baked at (26 值全列)` + `[WARN] … skipping initialize` | 同 16 ms、无产物、rc0（**读到 config 后才发现**） |
 
 **与 H3 的关系**：H3 的 `minimax-h3-model-config` 非法键打的是**同一句** `invalid config: … skipping initialize/process` ⇒ 这是 stage 框架层的统一策略，不是某 stage 自己写的；但 H3 的 `sol_key_block` 走的是 fail-soft 回退（不同层）。
+
+
+## 语音不对 / 音频乱码（2026-12-30 R117-补，K894）
+
+- **症状**：视频画面正常，但音频听起来是与提示词无关的乱码/幻听词（ASR 转写为无意义中文）。
+- **先排除配置假设（已证伪）**：依次试 ① 官方完整 8bit 基座 `local/MiniMax-H3-FL2VA-8bit`（不用 `dit_dir`）② 关闭 `i8_gemm`（注意它会把 TaoMate clean-KV 缓存从 8-bit 变 bf16，K893）③ 标准 FL2VA `taomate:off` 走 28 步联合去噪绕开流式 teacher。**三轮均乱码** ⇒ 非配置问题。
+- **根因**：H3 音频语义生成在本机提示词下产出非语义 babble（有声、响度正常、无报错，但语义错），印证 K820 幻听。
+- **判据**：`ffmpeg` 抽 PCM + ASR 逐句比对提示词；**响度/有音轨不能判语义正确**。
+- **修正**：本机无可靠纯生成语义语音通路；用 ① `<d>` dialogue 单句台词降描述占比（待复现）② 生成静音音轨后外部 TTS 合成再合入（音频与视频分流）③ 换带语音参考音频走 Ref2VA。交付前 ASR 自检并标注。

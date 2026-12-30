@@ -12286,3 +12286,26 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑③**：`raw.githubusercontent.com` 偶发不可达 → 改走 `api.github.com/repos/.../contents/...?ref=b1b27b5b` base64 解码稳定取官方流水线。
 - **坑④**：`[WARN] wired pool: the box refused to wire 77070336 bytes ... pool is capped` 后出现 `[NORMAL] released 390 MB, now 31 blocks resident`，最终正常出片 → SOP 14.6「看后续成功行」再次成立。
 - **结论**：`silent_slot_check` DEGRADED / SILENT_SLOTS=5，因 P198 实跑判据按 §P3-2 例外记 NORMAL；**P198 结案**（24 GB Mac mini 上 build 130 原生 TaoMate-H3 3-step streaming T2AV 跑通）。下一轮 R118 优先 P213（degrid VAE 件头判据 + A/B），次级 P198 延伸（`taomate_kv:auto` vs `memory` 缓存 I/O 对照），具体条目见权威看板 §9.19。
+
+
+### 18.117+ 2026-12-30 13:45–14:41 —— 语音不正确修复（P198 音频 babble 归因，K893–K895）
+
+用户反馈「视频中的语音不正确，要求重新生成并修改技能」。对 R117 交付的 `r117-p198-taomate.mp4` 抽音频做 ASR，实测输出与提示词（护肤瓶直播讲解）**完全无关**的中文幻听词，确认语音语义错误。
+
+**三轮配置对照（均 864×480/124f/seed 6，画面印相正常，音频 ASR 均乱码）**：
+
+| 版本 | 基座 | 配置 | 音频 teacher 路径 | ASR 结果 | 墙钟 |
+|---|---|---|---|---|---|
+| fix1 `no-i8gemm` | pruned `int8_convrot` + `dit_dir` | `i8_gemm:false` | 基座音频 teacher 9 forwards | 乱码 | 4m14s |
+| fix2 `official-base` | 官方完整 `local/MiniMax-H3-FL2VA-8bit`（无 `dit_dir`/`i8_gemm`） | 官方配方 | 基座音频 teacher 9 forwards | 乱码 | 4m17s |
+| fix3 `standard-fl2va` | 官方 8bit 基座 | `taomate:off`，28 步全去噪 | **绕开流式 teacher**，音视频联合去噪 | 乱码 | 22m30s |
+
+**归因结论（K894 ★★★）**：语音语义错误**不是配置错误，也非 TaoMate 流式路径专属**。f1/f2 走基座 audio teacher，f3 走标准 FL2VA 联合去噪（日志 `baked AdaLN for 28 steps`），ASR 全部只听到与提示词无关的中文幻听词；四版音频 mean 响度 −10.6/−10.6/−10.5/−17.3 dB、max 近 0 dB，证明**全是有内容的非语义 babble，而非静音**。⇒ H3 音频语义生成在本机提示词下产出 babble，印证 K820「Whisper 幻听」现象在有声片段同样出现。
+
+**新增判据（K894）**：语音验收必须 `ffmpeg` 抽 PCM + ASR 逐句比对提示词语义；**不得用「有音轨 / 响度正常 / 无报错」判语音正确**。
+
+**新知识（K893 ★★）**：`i8_gemm` 会耦合 TaoMate clean-KV 缓存位宽——fix1 仅将 `i8_gemm` true→false，缓存即从 `8-bit (groups of 64), two 266 MB slots` 变 `bf16, two 500 MB slots, 1293 MB held`。⇒ 干净对照必须同时记录缓存位宽行。
+
+**修正路径（已写入技能，K895）**：本机当前**无可靠纯生成语义语音通路**。可行方向：① 提示词改 `<d>` dialogue 单句台词降描述占比（待复现）；② 生成静音音轨后外部 TTS 合成语义语音再合入（音频与视频分流，`VAEDecodeAudio` 思路，K810/K820）；③ 换带语音参考音频走 Ref2VA `attach_audio`。**交付前必须 ASR 自检并如实标注「音频为非语义 babble」**。
+
+**证据**：`deliverables/r117/r117-p198-{taomate,fix1-no-i8gemm,fix2-official-base,fix3-standard-fl2va}.mp4`、`logs/r117/p198-{taomate,fix1-no-i8gemm,fix2-official-base,fix3-standard-fl2va}.log`、`*-contact-sheet.png`。技能：`judgment-criteria.md`、`troubleshooting.md` 已追加 R117-补。
