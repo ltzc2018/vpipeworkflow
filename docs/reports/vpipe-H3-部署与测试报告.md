@@ -12199,3 +12199,50 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑②（体积二次低估）**：R114 计划「~4–12 GB」严重低估（bf16 37.46 GiB），照此清盘直接下会把盘打爆（余 ~5 GiB < 15 GiB）；**下盘前必须实读 files API 体积，不以「pruned」推断「小」**。
 - **坑③（DEGRADED 与零生成判据优先级）**：签名第 3 槽无变化触发 DEGRADED，但有真实零生成判据时按 §P3-2 例外记 NORMAL 增量，避免误降级。
 - **结论**：本轮 = **「主仓第 3 同签名静默（DEGRADED 阈值）+ P218 基座体积实测校正磁盘阻塞」**槽；`silent_slot_check` = DEGRADED / SILENT_SLOTS=3，因具备零生成判据按例外记 **NORMAL 增量 K877–K878（2 条）**，跑 1 个零下载零生成判据实验（未生成/未下载）。**P218 由「已解阻塞待实跑」修正为「磁盘分层阻塞」**：下轮 R116 走 int8_convrot 轻量路径（19.53 GiB 基座 + 3.55 GiB 适配器，验装载器）或先清 ≥30 GiB 走 bf16。R+1（R116）具体计划见看板 §9.17。
+
+### 18.116 2026-12-30 12:29 —— 第 116 轮（01:00 主槽 · 手动续跑）：**主仓第 4 同签名静默（DEGRADED / SILENT_SLOTS=4，按实跑判据例外记 NORMAL）+ P218 结案（int8_convrot pruned DiT 跑通 DWD 像素头，36.0 s vs VAE 42.7 s）**
+
+**18.116.1 检索范围与来源清单**
+
+- GitHub REST（`curl`）：`tgo-app-dev/vpipe`（repo/commits×5/releases/issues open 30/pulls open/compare `v0.1.130...main`/`users/tgo-app-dev/repos`）、`leejet/stable-diffusion.cpp`、`ModelTC/LightX2V`（commits + open pulls）、`comfyanonymous/ComfyUI`、`sgl-project/sglang`、`vllm-project/vllm-omni`、`wittech/mmh3`、`pixelaigc/ComfyUI-MiniMax-H3-pi-H3-Workflow`；上游官方 `docs/pipelines/pi-h3-text-to-video.vpipeline` 与 `prepare-pi-h3.vpipeline`（commit `b1b27b5b`）。
+- ModelScope files API（`Recursive=true`）：`lightx2v/Minimax-h3-Turbo`（31 files / 75,804,462,395 B）、`Comfy-Org/MiniMax-H3`（48 files）、`Lakonik/pi-H3`（33 files）、`MATLOWAI/H3-Dials`（106 files）；Range 读三个候选件头。
+- HuggingFace API（**本轮恢复 200**）：`api/models?search=MiniMax-H3`、`api/spaces?search=MiniMax%20H3`、`api/models/Lakonik/pi-H3`。
+- WebSearch（中英双语）：`vpipe MiniMax-H3 FL2VA pi-H3 DWD 768p video_shift 实测 2026`、`vpipe 0.1.130 MiniMax H3 Metal new release changelog December 2026`、`"vpipe" "DWD" OR "pi-H3" OR "HyperFlow" OR "TAE-H3" 2026`、`MiniMax H3 DWD int8_convrot pruned 24GB Mac Metal 实测`、`MiniMax H3 TAE-H3 HyperFlow video_shift LoRA ComfyUI December 2026`、`stable-diffusion.cpp MiniMax H3 GGUF Metal 2026年12月 更新`；WebFetch 侧实读 hanshengchen.com/blog/pi-h3、comfyui-wiki.com、docs.comfy.org、modelscope.cn/models/Lakonik/pi-H3、github.com/kustomzone/h3-metal/blob/main/README.zh、github.com/HeroOnline/minimax-h3-mac。
+- 本机：`libvpipe.0.dylib` 读侧串、`vpipe --version`（`0.1 (395c86f*0)`）、`--list-models`(222)、本地模型目录与磁盘（46→23 GiB）。
+- 原始快照：`logs/r116/github-scan.json`、`logs/r116/models-scan.json`、`logs/r116/p218-int8-header-verdict.json`、`logs/r116/p218-verdict.json`。
+
+**18.116.2 新增知识（K879–K884，6 条）**
+
+- **K879 ★★★ P218 R115 悬置风险判死**：dylib 一等内置 `Comfy-Org/MiniMax-H3-FL2VA-pruned-int8-convrot` / `pruned DiT, int8 ConvRot (Comfy-Org; pi-H3's base)`；官方 `pi-h3-text-to-video.vpipeline`（`b1b27b5b`）`generate-video.dit_dir` 即该 supplement，`vae-decode` 阶段内调用 DWD 像素头；件头 Range 实读 hlen 95,416 B / **932 张量 / F32 210·BF16 220·F16 102·I8 200·U8 200** / `adaln_t_table` 1 / `comfy_quant` 200 + `weight_scale` 200 / `blocks.*.attn.qkv_proj.weight` 102 ⇒ 满足 K293 `comfy_saved`；实跑 50 块流式 DiT 加载成功 ⇒ **无需清 ≥30 GiB 走 37.46 GiB bf16**（结案 R115 K877 待验项）。
+- **K880 ★★★ P218 组装三处路径/选型坑**：`generate-video.dit_dir` 与 `minimax-h3-model-config.lora` 都不接受 registry supplement 名，须传绝对路径到 `.safetensors`；ComfyUI 配对用 INT8 ConvRot DWD 适配器（59,144 B / 544 张量 / 44 `comfy_quant`）会被 vpipe 明确拒（K865），正确件 = `pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors`（54,768 B / **456 全 F16**，含 `dwd_pixel_refiner.*` 与 `dwd_norm_out.linear.{bias,weight}`）；对照臂 = `pi_h3_1_5_4step_adapter/diffusion_pytorch_model.safetensors`（503,383,808 B）。
+- **K881 ★★★ P218 两臂定量判决**：见 18.116.4。
+- **K882 ★★ 主仓/卫星第 4 同签名静默 + HF API 恢复**：HEAD `b1b27b5b` / release `v0.1.130`(tag `395c86f5`) / star 322 / fork 33 / open issue 22 / open PR 0 / compare ahead_by 5 / `pushed_at 2026-12-24T18:21:45Z`；sd.cpp `400a5305`、LightX2V `5b5d8f83`、ModelScope Turbo 31 files / 75,804,462,395 B（第 35 静默槽）不变；ComfyUI `b4856d12`→`b1236404`（12-29 20:35Z #18748 Morphology mask + #18737 manager 4.8，非 H3）；LightX2V 新 open PR #1920（D-OPSD Z-Image-Turbo）/#1922–1929（Triton norm/VAE 融合，含 #1924 magi2 TurboVAE；#1921 gfx1151 H3 仍在）；**HF API 恢复 200**（12-30 新模型 `anyMODE/minimax-h3-fl2va-turbo-8step`、`ooklj2/MiniMax-H3-Phone-NPU`、`unNyx/*-atomicunsloth-uncensored-gguf`，新 Space `Gtaboss22933/MINIMAX_FAST_IMAGE-TO_VIDEO_pi-H3` 02:40Z）。`silent_slot_check` = DEGRADED / SILENT_SLOTS=4。
+- **K883 ★★ Apple Silicon 两条 Metal/MLX 异机锚点（非 vpipe 实现，待本机复现）**：`kustomzone/h3-metal`（M5 Max 128 GB，FastH3 4 步 + 块稀疏注意力 768×448/49f 热机 **18.20 s** vs h3.c 73.3 s / MLX 134.6 s，Metal 4 TensorOps int8 119.3 TOPS；16–24 GB `--ssd-streaming` 640×384/33f/20 步峰值 10.6 GB / 77 s，768×448/49f 10.8 GB / 140 s）；`Argus-AiTeam/minimax-h3-mac`（24 GB M4 Pro MLX 流式 BF16 DiT+TE 1344×768/124f/4 步 47m58.7s / footprint ~15.8 GB；校准 INT8 + MLX Turbo 768×448/124f/8 NFE 1378 s / RSS ~12 GB；Text Encoder 仅执行 H3 条件所需前 50 层）。
+- **K884 ★ 官方 ComfyUI pruned 契约 + LoRA 增量**：`docs.comfy.org/zh-CN/tutorials/video/minimax/minimax-h3` 明写 pruned AdaLN 存共享曲线表 `adaln_t_table`，模板加载 `minimax_h3_*_pruned_int8_convrot.safetensors`；完整构建蒸馏 LoRA 含 adaln 张量在 pruned 上形状不匹配跳过，Turbo LoRA 两构建皆可；默认 shift 12/3、FastH3 10/3、DMAD 4-step 12/2 + `lcm`；ModelScope `Alissonerdx/Minimax-H3-ComfyUI` 12-27 更新至 28.78 GB / 13.70B（新增 Motion Transfer v2.0、LMS v1.0 Repair、Image Multiple by Color v0.1）。
+
+**18.116.3 印证与冲突 / 时效修正**
+
+- **结案 R115 K877 待验风险**：「DiT loader 是否接受 int8_convrot pruned 基座 + bf16 DWD 适配器」⇒ **接受**（读侧 + 实跑四证），无需清 ≥30 GiB 走 bf16；与第 13–17 节及 R102–R115 无量化冲突。
+- **时效修正 SOP 14.10**：「HF API 被沙箱拦、返回非 JSON」本轮实测恢复 200（模型搜索/Space 搜索/模型详情三端点）⇒ 降级为有时效快照，须逐轮复查，不写成永久结论。
+- **K871 异机口径**：mmh3 M6 24 GB DWD 54.5–61.8 s（672×384/73f/2 步）与本机 36.0 s（960×544/22f/4 步）配置不同，不可直接比数值，方向一致。
+- **DEGRADED 例外**：签名连续第 4 槽无变化触发 DEGRADED，但本轮完成 P218 真实生成判据，按 §P3-2「可零生成验证的判据 → 不降级」记 NORMAL 增量。
+
+**18.116.4 本轮实验（P218 结案：int8_convrot pruned DiT + DWD vs VAE 两臂，seed 6）**
+
+- **下载**：ModelScope 实下基座 `minimax_h3_fl2va_pruned_int8_convrot.safetensors`（20,970,379,616 B / **7m12s**，≈48 MB/s）+ 全精度 DWD 适配器（3,806,541,560 B）+ 非 DWD 对照适配器（503,383,808 B）；复用本地 `local/MiniMax-H3-FL2VA-8bit/`，未下 51.5 GiB bf16 文本编码器。磁盘 46→**23 GiB**（≥15 GiB 红线）。
+- **配置**：960×544 / 22f / 24 fps / 4 步 / seed 6 / `autotune:false` / `video_shift 12.0` / `audio_shift 3.0` / `dit_dir` 与 `lora` 绝对路径 / 同 prompt。
+- **结果**：DWD 臂日志 `MetalMiniMaxH3Transformer: '...' overwrites 73 tensors whole -- the pruned AdaLN of 50 blocks, the projections of 4, the output AdaLN, the output norm, the heads -- applied in full while its strength is not 0; a DWD pixel head of 105 tensors (vae-decode runs it)`；`GenerateVideoStage('generate-video'): pi-H3 1.5 4-step on lora slot 0 -- its sampling contract runs 4 steps on its own grid`；`VaeDecodeStage('vae-decode'): DWD pixel head from '...' in 1.0 s -- 8 layers over 5376-wide features, 1123 MB held; GEMMs matmul2d, attention matrix-core flash`；`emitted MiniMax-H3 DWD features #1 -- video [24, 7, 34, 60] ... (7 x 17 x 30 tokens) + audio [2, 32, 37]`。DWD 臂总 **36.0 s**（denoise 27 s）vs VAE 臂 **42.7 s**（denoise 28 s + 加载原生视频 VAE 解码）⇒ **−6.7 s / −15.7%**；两臂 240 KB / 239 KB、960×544/22f/32 kHz stereo，framemd5 聚合 `91a1de98…` vs `b8277823…`；SSIM All **0.910443**（Y 0.883450）、PSNR avg **30.243008**（Y 28.581552）；印相 0/11/21 帧目检同场景、动作连贯无伪影。注：A 先跑（冷）、B 后跑（暖）⇒ 方向保守，非长片外推。
+- **证据**：`logs/r116/p218-{A-dwd,B-vae}.log`、`logs/r116/p218-verdict.json`、`logs/r116/p218-int8-header-verdict.json`、`deliverables/r116/p218-{A-dwd,B-vae}.mp4`、`deliverables/r116/p218-contact-sheet.png`；**未提交任何真人素材**。
+
+**18.116.5 技能包 / 脚本 / 流水线修改**
+
+- `~/.workbuddy/skills/vpipe-model-prepare/references/judgment-criteria.md` 追加「P218 结案：int8_convrot pruned 基座 + 全精度 DWD 适配器（K879–K881）」；`ecosystem-tracking.md` 追加「2026-12-30 R116 上游与生态增量（K882–K884）」。
+- 看板 `report/vpipe-后续计划任务-v2.md` 新增顶部判决行、§4.26（P218 结案）、§9.18（R+1=R117 学习计划）；`report/vpipe-daily-knowledge.md` 追加 R116（K879–K884）。
+- 新增脚本/流水线：`scripts/r116_p218_fetch.sh`、`scripts/r116_p218_fetch_b.sh`、`scripts/r116_p218_make_pipelines.py`、`pipelines/r116-p218-{A-dwd,B-vae}.vpipeline`。
+
+**18.116.6 本轮踩的坑与结论**
+
+- **坑①（registry supplement 名不能直接进 `dit_dir`/`lora`）**：首两跑 4.1 s / 41.2 s 空转（`cannot open Comfy-Org/...` 与 `neither a file, a registered model, nor a directory -- generating WITHOUT that adapter`），改绝对路径后正常。
+- **坑②（ComfyUI 配对 ≠ vpipe 配对）**：ComfyUI-Wiki 的 DWD 工作流用 INT8 ConvRot 适配器配 int8_convrot 基座，vpipe 明确拒 INT8 ConvRot 适配器（K865），须用「int8_convrot 基座 + 全精度 diffusers DWD 适配器」混搭；R115 担心「bf16 适配器能否配 int8 基座」实测为**可以**。
+- **坑③（`setsid` 在当前 shell exit 127）**：改用受管后台执行，未影响结果。
+- **结论**：本轮 = **「主仓第 4 同签名静默（DEGRADED 阈值，按实跑判据例外记 NORMAL）+ P218 结案」**槽；新增 K879–K884（6 条），跑 1 个完整实验，**P218 关闭**（24 GB Mac mini 上 DWD 像素头实跑成功，−15.7% 总时长）。R+1（R117）具体计划见看板 §9.18：优先 P198 → P213，P218 延伸仅作预算充足时的后补。
