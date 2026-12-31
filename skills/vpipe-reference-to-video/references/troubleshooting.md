@@ -149,3 +149,10 @@
 - **★ DWD 权重采购陷阱（K865）**：dylib 明言 `pi-H3's int8 ConvRot copies are ComfyUI's; use the full-precision adapter (pi_h3_<N>step[_dwd]_adapter/)`；ModelScope `Lakonik/pi-H3` 4 个 DWD 文件全是 2,192,176,240 B 的 INT8 ConvRot 版，**不能直接喂 vpipe**；且 DWD 需 ComfyUI pruned DiT、只支持 FL2VA（Ref2VA 仍无 DWD 适配器）。
 - **pi-H3 1.0 vs 1.5 不可混配（K869）**：1.5 两档统一 `max_raw_t=1.0` / `final_step_size_scale=0.5` 并新增 `noise_seed`，1.0 为 0.93(2步)/0.96(4步) + 0.6；video shift 12 / audio shift 3 一致；Sol-Attn 内置路径明显降质。
 - **Apple Silicon 尺度参照（K868，非本机 24 GB 可复现）**：M5 32 GiB + v0.1.130 8-bit FL2VA 832×480 6 步 Turbo：124f 8m06s / 243f 22m12s / 362f 42m05s；`VPIPE_H3_STREAM=1` 分块权重读取；Ref2VA 4 步 vs 8 步 15s 档省 46% 但 13s 快速动作糊 ⇒ 草稿可用、成片留 8 步。
+
+
+## 2026-12-31 R119 语音 babble 归因修正（K902 / K904，P219 结案）
+
+- **症状**：人物张嘴有声但 ASR 只听到与提示词无关的幻听词（R117-补 K894 曾判定为「本机无可靠纯生成语义语音通路」）。
+- **真正根因（本轮推翻旧绝对结论）**：提示词用叙述句描述「她说自己刚收到这个杯子」而非 H3 原生 `<d>` 对白标记；`<d>` 内逐字台词才会被模型念出，标记外一律当描述（官方 `VIDEO_PROMPT_WRITING_GUIDE_base_en.md` §4.4）。同 seed 6 两臂对照：`<d>` 臂 ASR 逐字命中目标英文台词（mean −28.5 dB），叙述臂 ASR 幻听（mean −53.9 dB，低 25.4 dB）。
+- **修法**：把台词写成 `(S1) says: <d>[English] ...</d>`，身份/音色/动作全放 `<d>` 外，`</d>` 后不接文字；用三段式字段并显式写 `overall_soundscape` 与 `non_diegetic_music`；台词时长要覆盖说话段，避免模型自行编话填满。**交付前抽 PCM + ASR 逐句比对仍为硬性判据**。

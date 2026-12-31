@@ -6885,3 +6885,38 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 ### 四、结论（R118）
 
 本轮 = **「主仓破 5 连静默（star 323）+ P213 结案否决」**槽：`silent_slot_check` = NORMAL / SILENT_SLOTS=1；新增 **K896–K901（6 条）**，跑 1 个完整实验（P213 A/B）。**P213 关闭**（社区 degrid VAE 不采用，继续用官方 released 视频 VAE；真正无 tile 路线是官方 `fast_decoder` 或 pi-H3 DWD 像素头）。下一轮 R119 具体计划见权威看板 §9.20。
+
+
+## R119 · 2026-12-31 13:19–13:40（03:00 补偿槽 · 手动触发；P219 结案修正语音 babble 归因，K902–K909）
+
+> **本轮性质**：主仓第 **2** 同签名槽（HEAD `b1b27b5b` / release `v0.1.130`(tag `395c86f5`) / star 323 / fork 33 / issue 22 / PR 0），`silent_slot_check b1b27b5b 395c86f5 323 119` = **NORMAL / SILENT_SLOTS=2**；core API 恢复 200（R118 403 为瞬时配额）。**核心：P219 结案**——用 H3 官方 `<d>` 对白标记做同 seed 两臂对照，A 臂 ASR 逐字命中目标台词、B 臂叙述版复现 K894 幻听 babble ⇒ **推翻 K894/K895「本机无可靠纯生成语义语音通路」的绝对表述**，用户反馈的「语音不正确」根因是提示词未用 `<d>` 语法。同时完成 P220 零下载读侧判据（通过，实跑顺延 R120）。磁盘 50 GiB（≥15 GiB，零下载）。**未提交任何真人素材**。
+
+### 一、新增知识（K902–K909）
+
+| 编号 | ★ | 结论 | 来源 / 日期 | 印证 / 冲突 |
+|---|---|---|---|---|
+| **K902** | ★★★ | **P219 结案：`<d>` 对白标记是本机语义语音通路，推翻 K894/K895 绝对表述**。同 seed 6、864×480/124f/4 步/`autotune:false`/pruned int8_convrot DiT/官方 released VAE，仅提示词对白写法不同：A 臂 `(S1) says: <d>[English] I just got this mug, and I love it.</d>` → ASR 逐字命中 `I just got this mug.` + `And I love it.`，mean −28.5 dB / max −8.9 dB，audio md5 `0c7d92be513315bebf0ebb6c3232f7ef`；B 臂叙述版「she says that she just got this mug and that she loves it」→ ASR `As she takes, I need exercise and she loves him.`，mean −53.9 dB / max −28.0 dB（低 25.4 dB），audio md5 `0a6c85dbe58be7bbaed397762a101a5a`。两臂各 3 m 54 s / 1,429,256 B vs 1,427,129 B / 124 帧；A/B 直比 SSIM Y 0.758321 / All 0.818641、PSNR avg 25.232389（不同提示词=不同轨迹，不作画质比较） | 本机两臂实跑 + AudioTranscribe ASR（2026-12-31），`report/snapshots/r119/p219-verdict.json`、`deliverables/r119/p219-{A,B}-contact-sheet.png`、`logs/r119/p219-*.log` | **与 18.117+ 节 K894/K895 冲突，本轮以量化证据修订**：K894 的「ASR 逐句比对」判据保留，K895 修订为「存在可靠纯生成语义语音通路，条件是严格 `<d>` 语法」；印证 K820 幻听仅在叙述式提示词下出现 |
+| **K903** | ★★★ | **P220 零下载读侧判据通过**：`libvpipe.0.dylib`（80,414,400 B）命中 `fast_decoder`、`minimax-h3-fast-vae`、`Efficient-Large-Model/Open-H3-Regenerate-2K-fast-vae`、`vae_fast/fast_h3_vae_noncausal_24l.safetensors`、`VaeDecodeStage('{}'): fast_decoder '{}': {}; inert`、`'{}' is not MiniMax-H3's fast decoder ...`；HF `Open-H3-Regenerate-2K/tree/main/vae_fast` = **6,471,256,328 B**，Range 实读 header 28,576 B = **297 全 F32 张量**（24 层 `blocks.*` + `x_embedder`/`register_tokens`/`norm_out`/`proj_out`/`post_quant_conv`，无 `__metadata__`），数据区 6,471,227,744 B；独立 `-fast-vae` 模型页返 401，实际文件在公开 `Open-H3-Regenerate-2K`。官方 `prepare-open-h3-regenerate-2k-fast-vae.vpipeline` 以 `model_variant=Efficient-Large-Model/Open-H3-Regenerate-2K-fast-vae` 拉取 | dylib 扫描 + HF API/Range + GitHub API（2026-12-31） | 印证 K897「fast_decoder 是唯一合法无 tile 路线」，补齐 K898 挂载所需件头；无冲突，全 A/B 实跑留 R120 |
+| **K904** | ★★ | **H3 官方 `<d>` 对白语法完整规则**：正文英文三段式 `integrated_multimodal_description`/`overall_soundscape`/`non_diegetic_music`；说话人声音特征、身份、编号 `(S1)`（齐说 `(S1,S2)`）、动词 `says:` 均在 `<d>` 外，`<d>` 内只放语言标签 `[English]` 与逐字台词；保留 `, . ? !`、单一句末标点收尾、`</d>` 后不得接文字（会被继续念出）；画外音固定 `says in an off-screen voiceover` + 嘴唇闭合；台词短于片长时模型自行编话填满，须写够或写明静默段与完整环境音；`overall_soundscape`/`non_diegetic_music` 显式填写防误生语音 | MiniMax 官方 `VIDEO_PROMPT_WRITING_GUIDE_base_en.md` §4.4、ComfyUI 官方提示词指南（12-17）、HelloGen Whisper 对照（10-09）（2026-12-31 实读） | 直接支撑 K902；与 SOP 13.6「未匹配标签是普通文本」互补（`<d>` 为训练原生标记） |
+| **K905** | ★★ | **主仓第 2 同签名静默槽 + core API 恢复**：`silent_slot_check b1b27b5b 395c86f5 323 119` = **NORMAL / SILENT_SLOTS=2**；`api.github.com` 本轮 200（R118 403 为 60/h 瞬时配额）；HEAD `b1b27b5b`(12-24T11:25:08Z)、release `v0.1.130`(tag `395c86f5`)、star 323、fork 33、open issue 22（#70 最新 12-27）、PR 0、`pushed_at 12-24T18:21:45Z` 持平；`updated_at 12-30T19:46:15Z` 变化非代码；`valtz` 151 | GitHub REST + Atom + search/issues（2026-12-31 实读） | 时序修正 K899 的 403 状态；无量化冲突 |
+| **K906** | ★★ | **卫星源与 HF/ModelScope 12-31 增量**：LightX2V main 仍 12-30 五提交 `21036b24`；open PR 新增 #1939/#1938/#1937/#1936/#1933/#1930（`feat(rocm): FP8 attention kernel for MiniMax-H3 on RDNA4`），#1921/#1924/#1926–1929 未并；sd.cpp `400a5305` 不变；ComfyUI `commits/master.atom` 本轮空返回（异常待复查）；HF API 200，12-31 新 `MATLOWAI/minimax-h3-nvfp4`/`turbo-shrink`/`e8-e2m1-hsvd-ldlq-alpha`、`kentskooking/MiniMax-H3-AnimateDiff-LoRAs`（35,841 下载）、`ddalcu/MiniMax-H3-FL2VA-MLX-Serve-{8bit,4bit}`、`AtomicChat/MiniMax-H3-Image-GGUF`（60,040 下载）；ModelScope Turbo 31 files / 75,804,462,395 B（第 38 静默槽）；`MiniMax-AI/MiniMax-H3` star 13,087 | GitHub Atom/API + HF API + ModelScope API（2026-12-31 实读） | 均非本机 build 130 读侧，待复现；无冲突 |
+| **K907** | ★★ | **官方 B200 速度与合并精度表（异机参照）**：`Open-H3-Regenerate-2K` README，768P latent→2560×1440/5s（warm median of 3）：`standard_fwd + released VAE` 87.26 s、`sol_engine_fwd + released VAE` 37.39 s (2.33×)、`sol_engine_fwd + fast H3 VAE` 22.45 s (3.89×)，其中 fast VAE decode 1.6 s vs released 15 s；refiner LoRA rank 576（Open-H3 384 + LightX2V FL2VA Turbo v1.2 128 + LMS Sharp 64 沿 rank 拼接）合并相对误差 2.2e-8；3 Euler steps [0.909375, 0.857143, 0.666667, 0] / CFG 1 | `https://huggingface.co/Efficient-Large-Model/Open-H3-Regenerate-2K`（2026-11-02 更新，12-31 实读） | 支撑 P220 速度预期；**异机数据不并入本机能力表**；无冲突 |
+| **K908** | ★ | **社区工具链与实测（二手待复现）**：ComfyUI-MiniMaxH3 v1.3.1（Auto VRAM BlockSwap / AdaLN pre-bake，24 GB RAM + RTX 5070 Ti 16 GB，int8 non-pruned 1024×640/5s ~15 s/iter）；优云智算 MiniMax-H3 镜像 v1.72（12-31，双采工作流）；Sogni Comfy Worker 1.0.330/331（Singularity V3 vs Prism 分列，+20.3 GB）；M5 Air 16 GB 960×544/3.75s/8 步/4bit ~15 min 且热节流；vpipe.ai 市场 129 条流水线 | `civitaiarchives.com/models/2836500`、`compshare.cn/images/sFGeYcAb1xr7`、`sogni.ai/changelog`、`blog.mushroom.cv`、`vpipe.ai/pipelines`（2026-12-31） | 仅作线索，不并入本机能力表；无冲突 |
+| **K909** | ★ | **接线坑复发（SOP 10.7 再印证）**：`vae-decode` 去掉 `config.hf_dir` 改走默认 released VAE 时，必须把 `model-select` 接进 `vae-decode` iport 1；否则报 `VaeDecodeStage('vae-decode'): no model ... inert`，`save-video` 仍 rc=0 但**只写出 AAC 音频轨（0 视频流）**。验收须检查「H.264 视频流 + 124 帧 framemd5」，不可只看 exit code | 本机 R119 首轮两臂失败日志与修正后重跑（2026-12-31） | 与 SOP 10.7 / R118 K898 同族；无冲突 |
+
+### 二、实验：P219 结案（`<d>` 对白 vs 叙述版两臂，seed 6）
+
+- **A 臂**（`<d>[English] I just got this mug, and I love it.</d>`）：3 m 54 s，1,429,256 B，H.264 864×480 24fps 124 帧 + AAC 32 kHz stereo 5.18 s；ASR 逐字命中两行；mean −28.5 dB / max −8.9 dB；audio md5 `0c7d92be513315bebf0ebb6c3232f7ef`；前 3 帧 framemd5 `f8080190…` / `714bff07…` / `55c32a1a…`。
+- **B 臂**（叙述版无 `<d>`）：3 m 55 s，1,427,129 B，同规格；ASR 幻听 `As she takes, I need exercise and she loves him.`；mean −53.9 dB / max −28.0 dB；audio md5 `0a6c85dbe58be7bbaed397762a101a5a`；前 3 帧 `20393cab…` / `6f83bcca…` / `4984e292…`。
+- **印相目检**：`deliverables/r119/p219-{A,B}-contact-sheet.png`（0/2/4.9 s）两臂同主体同场景、动作连贯无伪影；A 臂首帧张口说话、中段举杯、末帧微笑，与语义一致。
+- **证据**：`report/snapshots/r119/p219-verdict.json`、`logs/r119/p219-{A-dialogue,B-narrative}.log`、`pipelines/r119-p219-*.vpipeline`、`scripts/r119_p219_make_pipelines.py`、`out/r119-p219-*.mp4`（工作区未入库）。**未提交真人素材**。
+
+### 三、踩坑
+
+- **坑①（K909）**：去掉 `vae-decode.config.hf_dir` 时漏接 `model-select` iport 1 → stage `inert` 且 rc=0 只落音频轨；已在生成器加断言并改为「视频流 + 124 帧」验收。
+- **坑②（工作目录）**：`vpipe --launch` 传相对流水线路径时 `local/MiniMax-H3-FL2VA-8bit` 不解析，须 `cd "$HOME/AI-Models/vpipe-workspace"` 并传绝对路径。
+- **坑③（ComfyUI Atom 空返回）**：本轮 `github.com/comfyanonymous/ComfyUI/commits/master.atom` 返回空，R120 须复查（非「无提交」结论）。
+
+### 四、结论（R119）
+
+本轮 = **「主仓第 2 同签名静默（NORMAL）+ P219 结案（修正语音 babble 归因）+ P220 零下载读侧判据通过」**槽：新增 **K902–K909（8 条）**，跑 1 个完整实验（P219 两臂）。**P219 关闭**：`<d>` 对白标记是语义语音正解，用户反馈的语音不正确由提示词写法修复；K895 修订为「存在可靠纯生成语义语音通路（须 `<d>` 语法）」。下一轮 R120 具体计划见权威看板 §9.21。

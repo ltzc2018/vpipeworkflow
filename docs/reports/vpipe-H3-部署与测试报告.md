@@ -12345,3 +12345,42 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑②**：社区 VAE 缺 `__metadata__` ⇒ `latents_mean`/`latents_std` 未知致 stage `inert`；自建 `model-select` 根不被识别 ⇒ 走 `vae-decode.hf_dir` + 外部 `config.json`。
 - **坑③**：GitHub core API 60/h 耗尽返回 403 ⇒ 用 `commits/main.atom`、`releases.atom`、`search/issues` 保持判活。
 - **结论**：`silent_slot_check` = NORMAL / SILENT_SLOTS=1；新增 **K896–K901（6 条）**，1 个完整实验；**P213 结案否决**，不替换本机 released VAE；真正无 tile 路线是官方 `fast_decoder` 或 pi-H3 DWD 像素头。下一轮 R119 具体计划见权威看板 §9.20。
+
+
+### 18.119 2026-12-31 13:19–13:40 —— 主仓第 2 同签名静默 / P219 结案（`<d>` 对白修正语音 babble 归因）/ P220 读侧通过
+
+#### 18.119.1 本轮检索范围与来源清单
+| 源 | URL | 日期 | 结论 | 冲突 |
+|---|---|---|---|---|
+| GitHub `tgo-app-dev/vpipe` | `https://api.github.com/repos/tgo-app-dev/vpipe`、`.../commits/main.atom`、`.../releases.atom`、`api.github.com/search/issues` | 2026-12-31 实读 | core API 本轮恢复 200；star 323 / fork 33 / issue 22 / PR 0 / HEAD `b1b27b5b`(12-24T11:25:08Z) / release `v0.1.130`(tag `395c86f5`) / `pushed_at 12-24T18:21:45Z`；`silent_slot_check b1b27b5b 395c86f5 323 119` = NORMAL / SILENT_SLOTS=2 | 时序修正 R118 K899 的 403 状态 |
+| MiniMax 官方提示词指南 | `https://huggingface.co/MiniMaxAI/MiniMax-H3/raw/main/docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md` §4.4 | 2026-12-31 实读 | `(S1)` 编号、声音描述在 `<d>` 外、`<d>` 内只放语言标签与逐字台词、画外音句式 | **直接解释 K894 babble 根因** |
+| ComfyUI 官方提示词指南 / HelloGen | `https://docs.comfy.org/tutorials/video/minimax/minimax-h3-prompt-guide`、`https://hellogen.ai/zh-cn/blog/minimax-h3-gibberish-speech-fix` | 12-17 / 10-09（12-31 实读） | `</d>` 后不得接文字、标点与静默段规则、Whisper 对照「叙述版幻听 vs `<d>` 逐字命中」 | 支撑 P219 判决 |
+| 官方 `docs/MINIMAX-H3.md` + 官方流水线 | `https://raw.githubusercontent.com/tgo-app-dev/vpipe/b1b27b5b/docs/MINIMAX-H3.md`、`api.github.com/.../prepare-open-h3-regenerate-2k-fast-vae.vpipeline` | 12-31 实读 | `fast_decoder` 为 24 层 StreamRender-H3 蒸馏解码器，~30 dB 偏离 released、3.6× M4 Pro、124f@2K 工作集 12.2 GB；prepare 以 `model_variant=Efficient-Large-Model/Open-H3-Regenerate-2K-fast-vae` 拉取 | 澄清 P220 挂载路径 |
+| HF API / Range + ModelScope API | `https://huggingface.co/api/models/Efficient-Large-Model/Open-H3-Regenerate-2K/tree/main/vae_fast`、`.../resolve/main/vae_fast/fast_h3_vae_noncausal_24l.safetensors`、`https://huggingface.co/Efficient-Large-Model/Open-H3-Regenerate-2K`、`modelscope.cn/api/v1/models/lightx2v/Minimax-h3-Turbo/repo/files` | 12-31 实读 | `fast_h3_vae_noncausal_24l.safetensors` = 6,471,256,328 B，Range header 28,576 B = 297 全 F32 / 24 层 / 无 `__metadata__`；独立 `-fast-vae` repo 401；ModelScope Turbo 31 files / 75,804,462,395 B（第 38 静默槽） | 无 |
+| 卫星仓 Atom / open PR | `github.com/{leejet/stable-diffusion.cpp,ModelTC/LightX2V,comfyanonymous/ComfyUI}/commits/*.atom`、`api.github.com/search/issues` | 12-31 实读 | LightX2V main 仍 12-30 五提交，open PR 新增 #1930/#1933/#1936–1939；sd.cpp `400a5305` 不变；**ComfyUI `master.atom` 本轮空返回**（待复查） | 异常非「无提交」 |
+| 社区与工具链（二手待复现） | `civitaiarchives.com/models/2836500`、`compshare.cn/images/sFGeYcAb1xr7`、`sogni.ai/changelog`、`blog.mushroom.cv`、`vpipe.ai/pipelines`、`lazu.ai`、`cawcut.com` | 12-17 ~ 12-31 | ComfyUI-MiniMaxH3 v1.3.1 Auto VRAM、优云智算镜像 v1.72、Sogni Worker 1.0.330/331、M5 Air 16 GB 15 min/3.75 s、vpipe.ai 129 条流水线 | 仅作线索，不并入本机能力表 |
+
+#### 18.119.2 新增知识（K902–K909）
+新增 **8 条**（完整表格见 `report/vpipe-daily-knowledge.md` R119 节）：K902 ★★★ P219 结案修正 K894/K895；K903 ★★★ P220 零下载读侧判据通过；K904 ★★ 官方 `<d>` 对白语法完整规则；K905 ★★ 主仓第 2 同签名静默 + core API 恢复；K906 ★★ 卫星源与 HF/ModelScope 12-31 增量；K907 ★★ 官方 B200 速度与合并精度表；K908 ★ 社区工具链与实测；K909 ★ `vae-decode` 漏接 `model-select` 致音频轨静默输出坑。
+
+#### 18.119.3 与既有结论的印证 / 冲突
+- **印证**：K904 与 SOP 13.6「未匹配标签是普通文本」互补（`<d>` 为训练原生标记）；K903 印证 K897「fast_decoder 是唯一合法无 tile 路线」并补齐 K898 挂载件头；K909 再次印证 SOP 10.7 iport 契约；K905/K906 续证 SOP 14.10 为时效快照。
+- **冲突与修订（★）**：**与 18.117+ 节 K894/K895 冲突**。R117-补据三轮叙述式提示词得出「本机无可靠纯生成语义语音通路」；R119 P219 两臂同 seed 对照证明根因是提示词未用 `<d>` 标记（A 臂 ASR 逐字命中、B 臂复现 babble），故**修订 K895**：本机存在可靠纯生成语义语音通路，前提是严格 `<d>` 语法；K894 的「抽 PCM + ASR 逐句比对」判据继续有效且为硬性要求。按 SOP 2「不改写历史正文」，本冲突在本节标注，未改写 18.117+ 正文。无本机量化实测冲突。
+
+#### 18.119.4 本轮实验（1 个：P219 结案，同 seed `<d>` 对白 vs 叙述版两臂）
+- **配置**：864×480 / 124f / 24fps / 4 步 / seed 6 / `autotune:false` / `i8_gemm:true` / shift 12.0+3.0 / `local/MiniMax-H3-FL2VA-8bit` + pruned `int8_convrot` DiT + 官方 released VAE；两臂仅 `text-prompt.text` 不同。
+- **A 臂（`<d>`）**：`(S1) says: <d>[English] I just got this mug, and I love it.</d>` + 显式 `overall_soundscape` / `non_diegetic_music: N/A` → 3 m 54 s，1,429,256 B，H.264 864×480 24fps 124 帧 + AAC 32 kHz stereo 5.18 s；ASR 逐字命中 `I just got this mug.` + `And I love it.`；mean −28.5 dB / max −8.9 dB；audio md5 `0c7d92be513315bebf0ebb6c3232f7ef`；前 3 帧 framemd5 `f8080190f3ce9e2367330708d7e14e1d` / `714bff07661a2e2bb06707b9d020aca0` / `55c32a1a21fc9b1e874f1c2efb915604`。
+- **B 臂（叙述版）**：`she says that she just got this mug and that she loves it` → 3 m 55 s，1,427,129 B，同规格；ASR `As she takes, I need exercise and she loves him.`；mean −53.9 dB / max −28.0 dB（低 25.4 dB）；audio md5 `0a6c85dbe58be7bbaed397762a101a5a`；前 3 帧 `20393cab37fc9d1f550b86575e1bff45` / `6f83bccaf4679f060ac6e59c373ce704` / `4984e29273ff5ce718fedb9ee4d5841d`。
+- **A/B 直比**：SSIM Y 0.758321 / All 0.818641、PSNR Y 23.529206 / avg 25.232389（不同提示词=不同 σ 轨迹，不作画质比较，SOP 12.3/13.9）；印相 `deliverables/r119/p219-{A,B}-contact-sheet.png`（0/2/4.9 s）目检两臂同主体同场景、动作连贯无伪影。
+- **证据**：`report/snapshots/r119/p219-verdict.json`、`logs/r119/p219-{A-dialogue,B-narrative}.log`、`pipelines/r119-p219-{A-dialogue,B-narrative}.vpipeline`、`scripts/r119_p219_make_pipelines.py`、`deliverables/r119/`。**未提交真人素材**；零下载，磁盘 50 GiB。
+
+#### 18.119.5 对技能包 / 脚本 / 流水线的修改
+- 追加 `~/.workbuddy/skills/vpipe-model-prepare/references/{h3-prompt-format,judgment-criteria,ecosystem-tracking}.md` 与 `~/.workbuddy/skills/vpipe-reference-to-video/references/troubleshooting.md`（只追加 R119 小节，含 K902–K909 与 P219 判据）。
+- 新增 `pipelines/r119-p219-{A-dialogue,B-narrative}.vpipeline`、`scripts/r119_p219_make_pipelines.py`、`report/snapshots/r119/p219-verdict.json`、`logs/r119/p219-*.log`、`deliverables/r119/p219-*.png`。
+- 更新权威看板第 0 节 R119 判决行、§4.29、§9.21（含 R+1 = R120 具体学习计划）；追加 `report/vpipe-daily-knowledge.md` R119 节；本小节 18.119。
+
+#### 18.119.6 本轮踩的坑与结论
+- **坑①（K909）**：`vae-decode` 去掉 `config.hf_dir` 后漏接 `model-select` iport 1 → stage `inert`、`save-video` rc=0 但只落音频轨；修正后重跑，并在生成器加断言与「视频流 + 124 帧」验收。
+- **坑②（工作目录）**：`vpipe --launch` 须 `cd "$HOME/AI-Models/vpipe-workspace"` 并传绝对路径，否则 `local/MiniMax-H3-FL2VA-8bit` 不解析。
+- **坑③（ComfyUI Atom 空返回）**：本轮 `commits/master.atom` 返回空，R120 复查，不据空返回判「无提交」。
+- **结论**：`silent_slot_check` = NORMAL / SILENT_SLOTS=2；新增 **K902–K909（8 条）**，1 个完整实验；**P219 结案**（`<d>` 对白语法修复语音 babble，K895 修订）；**P220 零下载读侧通过**，实跑与 R+1 学习计划见权威看板 §9.21。
