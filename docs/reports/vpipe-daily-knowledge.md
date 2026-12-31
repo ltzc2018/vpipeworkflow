@@ -6955,3 +6955,38 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 ### 四、结论（R120）
 
 本轮 = **「主仓第 3 同签名静默（DEGRADED 阈值，按卫星源 + 实跑判据例外强制 NORMAL）+ P220 结案」**槽：新增 **K910–K917（8 条）**，跑 1 个完整实验（P220 官方 fast_decoder A/B）。**P220 关闭**：官方 24 层蒸馏 fast_decoder 在本机 24 GB Mac mini 上完整跑通，同 latent 下 SSIM Y 0.987732 / PSNR avg 41.436107、墙钟 −9.7%、无 tile 无接缝，可作为无 tile 快速解码路径；下一轮 R121 具体计划见权威看板 §9.22。
+
+
+## R121 · 2026-12-31 19:19–19:26（03:00 补偿槽 · 手动触发；P198 延伸结案，K918–K926）
+
+> **本轮性质**：主仓第 **4** 同签名槽（HEAD `b1b27b5b` / release `v0.1.130`(tag `395c86f5`) / star 323 / fork 33 / issue 22 / PR 0），`silent_slot_check b1b27b5b 395c86f5 323 121` = **DEGRADED / SILENT_SLOTS=4**；按 §P3-2 例外（LightX2V 12-31 `70da275e` #1946、sd.cpp open PR #2788 H3-Image DGL 模板、HF 12-31 新模型、P198 实跑判据）**强制不降级，记 NORMAL 增量**。核心：**P198 延伸结案**（`taomate_kv:auto` PASS 且 `<d>` 修复 TaoMate 流式语义语音；`taomate_kv:memory` 两次预检硬拒，24 GB 不可行）。磁盘 44 GiB（零下载）。**未提交任何真人素材**。
+
+### 一、新增知识（K918–K926）
+
+| 编号 | ★ | 结论 | 来源 / 日期 | 印证 / 冲突 |
+|---|---|---|---|---|
+| **K918** | ★★★ | **TaoMate clean-KV 官方账与本机的交叉印证 + 内存预检硬门槛**：上游 `docs/MINIMAX-H3.md` @ `b1b27b5b` 实测 832×480 8-bit 缓存文件峰 9.3 GB、5 s 写 10.8 GB / 读 77 GB；24 GB M5 Pro `auto`(disk) ~3½ min/5 s vs `memory` 10 m 42 s（~10 GB 压缩 + 3 GB swap）。R117 本机 864×480 实测 9673/11186/79793 MB / 229 s 与官方差 4–9%。**vpipe 预检硬门槛**：`auto` 需 reclaimable RAM ≥ ~2730 MB；`memory` 需 **20,229 MB**（cache 18,321 MB + scratch + 5% 余量）。24 GB 机器上 `memory` 档实不可行；若另有 Splash `local/qwen4` 20G wired 常驻，连 `auto` 档也拒（SHORT BY 1351 MB） | 上游文档 + 本机 `logs/r121/p198ext-{A-auto,B-memory}.log`（2026-12-31 实读/实跑） | 量化印证 R117 P198 缓存账；新增「vpipe 生成前须停 Splash」操作纪律；无冲突 |
+| **K919** | ★★ | **主仓第 4 同签名静默槽**：`silent_slot_check b1b27b5b 395c86f5 323 121` = **DEGRADED / SILENT_SLOTS=4**；HEAD `b1b27b5b`(12-24T11:25:08Z)、`pushed_at 12-24T18:21:45Z`、release `v0.1.130`(tag `395c86f5`)、star 323、fork 33、open issue 22（#70 最新 12-27）、PR 0、`valtz` 151 全持平；仍无 build 131 / release > v0.1.130 | GitHub REST + Atom + `search/issues`（2026-12-31 实读） | 按 §P3-2 卫星源 + 实跑判据例外强制 NORMAL；无量化冲突 |
+| **K920** | ★★ | **卫星源 12-31 增量与 LightX2V PR #1930 量化**：LightX2V main 新增 `70da275e`（#1946 MLU fused GELU），PR #1930（RDNA4 R9700 `rdna4_fp8_attn`，768×1344/124f 全请求 BF16 DiT 29 步 1057.6→708.9 s −33.0%、FP8 DiT 29 步 913.5→565.5 s −38.1%、4-step Turbo LoRA 175.7→127.5 s −27.4%，单 attention 37,869 tokens 418→196 ms 2.1×，L2 误差 1.1–3.5%，相对 BF16 PSNR 19–27 dB，32 条有台词视频 Whisper 全部转写正确，<2048 tokens 回退 SDPA）仍 open；PR #1941 Intel XPU 以 `torch.compile` 替 MiniMax-H3 SYCL RoPE；sd.cpp HEAD `400a5305` 不变，open PR 新增 #2788（full-frame H3-Image enhancement DGL template）、#2794（T5 换行→空格）、#2791（FLUX.3 Klein ConvRot GGUF）；ComfyUI `507b5830` 不变；HF 12-31 新 `StefanFalkok/Minimax_H3_Workflows`、`PotatoForge/minimax-h3-mini-turbo-loras`、`rzgar/minimax_h3_ref2va_fp8_e4m3fn`、`MATLOWAI/minimax-h3-nvfp4/turbo-shrink`；ModelScope Turbo 31 files / 75,804,462,395 B（第 41 静默槽） | GitHub REST/PR + HF API + ModelScope API（2026-12-31 实读） | 强制不降级依据；异机数据待复现，不并入本机能力表；无冲突 |
+| **K921** | ★★ | **pi-H3 1.5 2-step DWD 全精度件确认 + 社区量化**：HF `Lakonik/pi-H3/pi_h3_1_5_2step_dwd_adapter/diffusion_pytorch_model.safetensors` = **3,806,541,560 B（3.55 GiB）** + `config.json` 863 B；根目录 4 个 INT8 ConvRot 件均 2,192,176,240 B（ComfyUI-only）。ComfyUI Wiki 12-02：2-step DWD RTX 3090/CUDA13 864×480 5/10/15 s = 14.6/36.4/73.2 s、1344×768 = 34.6/80.6/147.7 s；仅 FL2VA 主干、无 Ref2VA；内置 Sol-Attn INT8 明显劣化 pi-H3；1.5 需详细 MiniMax 格式提示词；`max_raw_t=1.0` + `final_step_size_scale=0.5` 官方 2/4 步统一 | `https://huggingface.co/api/models/Lakonik/pi-H3/tree/main/pi_h3_1_5_2step_dwd_adapter`、`https://comfyui-wiki.com/en/news/2026-12-02-pi-h3-1-5`（2026-12-31 实读） | 再印证 K915 官方调度优先级；P218 延伸件来源确认；无冲突 |
+| **K922** | ★★ | **中文对白三套写法冲突（待复现）**：① 官方 K904 `<d>[English] …</d>`；② HelloGen 2026-09-11 中文 A/B（640×384/124f/12 步固定 seed Whisper）实测 `(S1) says: [中文] 我刚收到这个杯子，真的太喜欢了。`（**无 `<d>`**）逐字命中，叙述版误识「杯子」→「衣服」；③ GitHub `drama-skills` / `Wanfeng1028/muse` 中文方言规定 `<d>[Chinese] …</d>`，结构字段英文、中文对白不翻译。P219 延伸须 ASR A/B 裁决，不得凭社区结论选一套 | `https://hellogen.ai/zh-cn/blog/minimax-h3-gibberish-speech-fix`、GitHub `drama-skills`/`muse`（2026-12-31 实读） | 与 K904 互补但有写法分歧；无量化冲突，待复现 |
+| **K923** | ★ | **社区二手加速/工作流（待复现）**：HyperFlow H3 Flash 13.7B fl2va / 13.9B ref2va、4/6/8 步无 CFG、5.2 s 6 步 4×B200 8.7 s / H200 36 s / RTX5090 92 s；The_frizzy1 `pi-h3-12gb` v2.0.1-beta（RTX3060 12GB + 32GB RAM，47.6 GB 磁盘，全模式 pi-H3 4/2 步）；AXERA AX8860 NPU 28 GiB CMM 11 任务实测（Ref2VA 15s 717.26 s、T2VA 5s 175.68 s、H3-Image 1024² 6 步 26.39 s） | best2ai、HF The_frizzy1 README、HF AXERA README（2026-12-31 实读） | 异机数据不并入本机能力表；无冲突 |
+| **K924** | ★ | **中文对白口型绑定与语速（二手待复现）**：`drama-skills` 实测远处小孩喊话 + 近处骑手正脸时 3 次中 2 次口型落到骑手；显式写「The messenger does not speak; his lips remain completely closed.」并交代音色后 3/3 命中。H3 无独立 `speech_rate` 参数、无可靠「中文每秒几字」公式，仅提示词指导 + 生成后 ASR/口型复核 | GitHub `drama-skills/.../minimax-h3.md`（2026-12-31 实读） | 与 K904 说话人规则互补；待复现 |
+| **K925** | ★★★ | **P198 延伸结案 + `<d>` 修复 TaoMate 流式语音**：`taomate_kv:auto` A 臂 864×480/124f/seed 6/`i8_gemm:true`/`autotune:false` + `<d>` 对白提示词 **4 m 21 s（261 s）**，输出 1,424,289 B（H.264 864×480 124 帧 + AAC 32 kHz stereo，audio md5 `6ca4b8ebf587236c0058fe05d8a1d84d`，mean −27.8 dB / max −7.1 dB），**ASR 逐字命中 `I just got this mug and I love it.`**；缓存峰 9673 MB / 回读 79793 MB / 写 11186 MB（与 R117 逐值相同，证明与提示词无关、仅由几何决定）。`taomate_kv:memory` B 臂两次预检硬拒：Splash 在时 reclaimable 2310 < 20229 MB（SHORT 17918 MB）；Splash 停后 15769 < 20229 MB（SHORT 4459 MB）⇒ **24 GB Mac 上 `memory` 档不可行，`auto` 档唯一可行**；且 `<d>` 语法同时修复 TaoMate 流式 audio teacher 的语义语音（R117 P198 曾记 babble） | 本机两臂实跑 + ASR + 印相（2026-12-31），`report/snapshots/r121/p198ext-verdict.json`、`logs/r121/p198ext-{A-auto,B-memory}.log`、`deliverables/r121/r121-p198ext-{A-auto.mp4,contact-sheet.png}` | **扩展 K902/K904 至 TaoMate 流式路径**，解除 P198 的 babble 限制（K894 判据保留）；印证 K918；无冲突 |
+| **K926** | ★ | `~/splash-test/splash-start.sh` 在 `set -u` 下 `echo "已启动 Splash，PID $PID，日志 $LOG"` 因 bash 3.2 把中文全角逗号前的 `$PID` 与多字节字节粘连报 `PID?: unbound variable`；改为 `${PID}`/`${LOG}` 后恢复成功（SOP 9.2.2 变量吞字坑再次复现） | 本机修复与验证（2026-12-31 19:26） | 与 SOP 9.2.2 同族；无冲突 |
+
+### 二、实验：P198 延伸结案（`taomate_kv:auto` vs `memory`，seed 6，零下载）
+
+- **A 臂（auto）**：`pipelines/r121-p198ext-A-auto.vpipeline`；精确命中 `taomate: clean-KV cache 13188 rows x 50 layers on disk, 8-bit (groups of 64), read a layer ahead through two 266 MB slots`；audio teacher 22.2 s + 4 chunk 46.7/45.1/50.9/30.0 s = 172.8 s；124 帧 framemd5 + 音频 md5 `6ca4b8eb…` + ASR 逐字命中 + 印相 `deliverables/r121/r121-p198ext-contact-sheet.png` 目检通过。
+- **B 臂（memory）**：日志命中 `clean-KV cache in memory, 18321 MB`，但预检两次以 `not enough memory for a 5110-row forward ... SHORT BY 17918 MB / 4459 MB` 拒绝（rc=0 但 `Error reported`，无产物）。
+- **证据**：`report/snapshots/r121/p198ext-verdict.json`、`logs/r121/p198ext-*.log`、`logs/r121/p198ext-A-auto.framemd5`、`pipelines/r121-p198ext-*.vpipeline`、`scripts/r121_p198ext_{make_pipelines,run}.py`。**未提交任何真人素材**。
+
+### 三、踩坑
+
+- **坑①（Splash 与 vpipe 互斥）**：Splash `local/qwen4` 20G 预算占 ~20 GB wired，令 vpipe 连 `taomate_kv:auto` 都预检拒绝（SHORT BY 1351 MB）；停 Splash 后 A 臂一次通过，实验结束已用 `splash-start.sh` 恢复 8001 服务。
+- **坑②（K926）**：`splash-start.sh` 中文全角标点紧跟 `$PID` 触发 bash 3.2 `set -u` 变量吞字；改为 `${PID}` 后恢复。
+- **坑③（rc=0 假成功）**：vpipe 内存预检拒绝仍以 rc=0 退出，必须查日志 `Error reported` + 产物文件存在与帧数，不能只看退出码。
+
+### 四、结论（R121）
+
+本轮 = **「主仓第 4 同签名静默（DEGRADED 阈值，按卫星源 + 实跑判据例外强制 NORMAL）+ P198 延伸结案」**槽：新增 **K918–K926（9 条）**，跑 1 个完整实验（P198 延伸两臂）。**P198 延伸关闭**：`taomate_kv:memory` 在 24 GB Mac 上不可行，`auto` 唯一可行且缓存 I/O 与 R117 逐值一致；`<d>` 语法扩展到 TaoMate 流式路径，ASR 逐字命中。下一轮 R122 具体计划见权威看板 §9.23。

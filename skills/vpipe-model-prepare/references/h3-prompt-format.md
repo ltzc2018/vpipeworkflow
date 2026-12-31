@@ -151,3 +151,10 @@ Base 模式（T2VA / I2VA / FL2VA / L2VA）则用**三段**：
 
 - **中文台词写法**：中文社区 pi-H3 1.5 两步工作流（微信公众号「秋叶Ai教程 / comfyui大本营」，2026-12-31 检索）把中文对白写为 `says softly: [Chinese] 跟你分手以后，我一直挺后悔的。`，与 K904 的 `<d>[English] …</d>` 语言标签方向一致；**是否需同样包 `<d>…</d>` 尚无本机 ASR 验证，列入 P219 延伸**。
 - **★ 参数冲突（待复现）**：该社区教程给 2-step DWD `pi-Flow Scheduler` 为 `min_raw_t=0.000`、`max_raw_t=0.930`、`final_step_size_scale=0.60`，而 K891 引用的官方 `Lakonik/pi-H3` ModelScope 卡写 2/4 步统一 `max_raw_t=1.0` + `final_step_size_scale=0.5`。**以官方卡为准**，社区值疑为 pi-Flow 1.0 旧调度混用，不得直接采信；本机 P218 延伸若测 2-step 须先以官方值对照。
+
+## R121 · 2026-12-31 中文对白三套写法冲突（K922 / K924，二手待复现）
+
+- **三套并存约定**：① 官方 K904 `<d>[English] 逐字台词</d>`（说话人声音/身份/`(S1)`/`says:` 全在 `<d>` 外）；② HelloGen（2026-09-11，中文 640×384/124f/12 步固定 seed Whisper 对照）实测 `(S1) says: [中文] 我刚收到这个杯子，真的太喜欢了。`（**无 `<d>`**）逐字命中，叙述版把「杯子」误识为「衣服」；③ GitHub `drama-skills` / `Wanfeng1028/muse` 中文方言规定 `<d>[Chinese] 逐字台词</d>`，H3 结构字段用英文但中文对白不翻译。
+- **⇒ 本机 P219 延伸须做 ASR A/B**：`<d>[Chinese] …</d>` vs `[中文] …`（无 `<d>`）vs 叙述版，不得只凭社区结论选一套；中文台词语言标签 `[Chinese]` 与 `[中文]` 的等价性同样待验。
+- **口型绑定与语速（二手待复现）**：`drama-skills` 实测远处小孩喊话 + 近处骑手正脸时 3 次中 2 次口型落到骑手；显式写「The messenger does not speak; his lips remain completely closed.」并交代音色后 3/3 命中。H3 无独立 `speech_rate` 参数，也无可靠「中文每秒几字」公式，台词时长只能靠提示词指导并在生成后 ASR/口型复核。
+- 来源：`https://hellogen.ai/zh-cn/blog/minimax-h3-gibberish-speech-fix`、`https://github.com/GC1368/drama-skills/blob/main/skills/short-drama-video-prompts/references/minimax-h3.md`（2026-12-31 实读）。

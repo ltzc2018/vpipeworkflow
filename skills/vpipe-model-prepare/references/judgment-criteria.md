@@ -266,3 +266,17 @@ bf16 3,279,869,446 B；自述 RTX 5090 / tela INT8 下 5 s 1280×736 解码 1.66
 - **R120 修正（dylib 原文）**：`libvpipe.0.dylib` 明写 `fast_decoder` 接受「a registry key, its directory or the .safetensors」，且「**the latent statistics still come from `hf_dir`'s VAE**」⇒ 保留 `model-select` 接 `vae-decode` iport 1（提供 released VAE 的 latent 统计）即可；**不另造外部 `config.json`**。
 - **PASS/FAIL 判据**：日志须命中 `VaeDecodeStage('vae-decode'): MiniMax-H3's FAST decoder (lossy) from '...' in {:.1f} s -- 24 layers, ... MB held` 且非 `inert`；产物须含 H.264 视频流 + 22 帧 framemd5（K909）；画质按 SSIM/PSNR + 纹理量/颗粒量双口径 + 16 px 行周期能量裁决。
 - **★ P220 实跑判决（K917，PASS）**：上述判据全命中（`in 2.3 s -- 24 layers, 3086 MB held`）；两臂音频 md5 同 `2807ef28…` ⇒ 同 latent；SSIM Y 0.987732 / PSNR avg 41.436107，纹理量 ±5% 内、16 px 行周期无反升、墙钟 44.9 s vs 49.7 s（−9.7%），印相无接缝。P220 已结案，不复跑核心两臂。
+
+## R121 · 2026-12-31 判据补充：TaoMate clean-KV 内存门槛与 Splash 互斥（K918）
+
+- **官方 vs 本机交叉印证**：`docs/MINIMAX-H3.md` @ `b1b27b5b`（§Three steps, streamed — TaoMate-H3 / Memory: the cache lives on disk）实测 832×480 8-bit：文件峰 9.3 GB、5 s 写 10.8 GB、读 77 GB；24 GB M5 Pro 上 `taomate_kv:auto`(disk) 约 3½ min/5 s，`taomate_kv:memory` 约 10 m 42 s（34.5 s/chunk forward，~10 GB 压缩 + 3 GB swap）。R117 本机 864×480 实测 峰值 9673 MB / 回读 79793 MB / 写 11186 MB / 墙钟 229 s，与官方量级差 4–9% ⇒ **官方磁盘缓存账在本机成立**。
+- **★★★ 预检硬门槛（vpipe 主动拒跑，非 OOM 崩溃）**：`taomate_kv:auto` 864×480 需 reclaimable RAM ≥ ~2730 MB（5110 行 forward scratch 2635 MB + 5% 余量）；`taomate_kv:memory` 864×480 需 cache 18,321 MB + scratch ≈ **20,229 MB reclaimable RAM**。24 GB 机器上 `memory` 档实际上不可行（系统 + 模型本身占 >3.8 GB）；若另有 20 GB wired 引擎（如 Splash `local/qwen4` 20G 预算）常驻，连 `auto` 档都会被预检拒绝（SHORT BY 1351 MB）。
+- **操作纪律**：本机跑 vpipe 生成前先确认 `vm_stat` 的 `Pages wired down < 0.5M`（或停 Splash：`bash ~/splash-test/splash-stop.sh`），跑完用 `bash ~/splash-test/splash-start.sh` 恢复；判据日志为 `taomate: clean-KV cache 13188 rows x 50 layers on disk, 8-bit (groups of 64), read a layer ahead through two 266 MB slots`（auto）vs `clean-KV cache in memory, 18321 MB`（memory）。
+- **证据**：上游 `https://raw.githubusercontent.com/tgo-app-dev/vpipe/b1b27b5b/docs/MINIMAX-H3.md`（2026-12-31 实读）、本机 `logs/r121/p198ext-{A-auto,B-memory}.log` 首跑预检拒绝行与 R117 P198 实跑。
+
+## R121 · 2026-12-31 P198 延伸实跑判决：memory 档否决、`<d>` 修复 TaoMate 流式语音（K925–K926）
+
+- **A 臂 `taomate_kv:auto`（PASS）**：864×480/124f/seed 6/`i8_gemm:true`/`autotune:false` + `<d>[English] I just got this mug, and I love it.</d>`，4 m 21 s（261 s），命中 `clean-KV cache 13188 rows x 50 layers on disk, 8-bit (groups of 64), read a layer ahead through two 266 MB slots`；缓存峰 9673 MB / 回读 79793 MB / 写 11186 MB（与 R117 逐值一致，与提示词无关）；1,424,289 B、124 帧、音频 md5 `6ca4b8ebf587236c0058fe05d8a1d84d`、mean −27.8 dB，**ASR 逐字命中** ⇒ `<d>` 语法同样修复 TaoMate 流式 audio teacher 语义语音（扩展 K902/K904，解除 P198 babble 限制）。
+- **B 臂 `taomate_kv:memory`（REFUSED）**：命中 `clean-KV cache in memory, 18321 MB`，但预检要求 reclaimable RAM ≥ 20,229 MB；Splash 在时 2310 MB（SHORT 17918 MB）、停 Splash 后 15769 MB（SHORT 4459 MB）⇒ **24 GB Mac 上不可用**。PASS/FAIL 判据：日志 `Error reported` + 无产物即预检拒绝，即便 rc=0。
+- **K926**：`~/splash-test/splash-start.sh` 在 `set -u` 下 `$PID` 紧跟中文全角逗号触发 bash 3.2 变量吞字，改 `${PID}`/`${LOG}` 修复；跑 vpipe 生成前须停 Splash、跑完恢复。
+- 证据：`report/snapshots/r121/p198ext-verdict.json`、`logs/r121/p198ext-*.log`、`deliverables/r121/r121-p198ext-contact-sheet.png`。
