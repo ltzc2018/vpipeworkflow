@@ -350,3 +350,14 @@ HF `Comfy-Org/MiniMax-H3-Image` 讨论区：
 
 - **256 px tile 来自官方 released 解码器，不是「degrid VAE」能单独修掉的参数**：vpipe 官方 `docs/MINIMAX-H3.md`（commit `b1b27b5b`，行 4537–4547）明写 released decoder 解码**重叠 256 像素 tile + 7 帧 chunk 并 cross-fade**，而 `fast_decoder`（`prepare-open-h3-regenerate-2k-fast-vae.vpipeline` 拉取 6.5 GB、24 层蒸馏 ViT）整段跑、无 tile 无重叠，M4 Pro 上 3.6× 更快但画面 ~30 dB 偏离 released。社区 `minimax_h3_video_vae_degrid_r4_fp16.safetensors`（36 块同架构改权重）本机 A/B 实测反而纹理量降 17–37%、16 px 行周期能量升 8–26×、印相更糊 ⇒ **要绕开 tile 只能走 `fast_decoder`（或 pi-H3 DWD 像素头，R116 K881），不能靠换同名 degrid 权重**。
 - **音频语义旁证（ModelScope `posts/441690`，12-27 更新，二手待复现）**：16 GB 档与 192 GB AMD 满血部署两条候选的原生音轨均经 ASR 确认**无人声**，作者据此把正式流程改为「原生音全静音 + 单独配音」——与本机 K894/K895「无可靠纯生成语义语音通路、必须 ASR 自检」方向一致。
+
+
+## R120 · 2026-12-31 `fast_decoder` 官方配置契约（K910 / K914，修正 K903 挂载推断）
+
+- **来源**：`libvpipe.0.dylib` strings + `docs/MINIMAX-H3.md` @ `b1b27b5b`（「Faster — the box's tiers and the fast decoder」节）+ HF `Efficient-Large-Model/Open-H3-Regenerate-2K` README/API（2026-12-31 实读）。
+- **`fast_decoder` 取值三形态**：dylib 原文「MiniMax-H3 only: decode through the FAST decoder ... instead of the released one -- **a registry key, its directory or the .safetensors**」。即 `vae-decode.config.fast_decoder` 可直接传绝对路径 `.safetensors`，**或**官方键 `Efficient-Large-Model/Open-H3-Regenerate-2K-fast-vae`，**或**其目录。
+- **★ 修正 K903/R119 的推断**：dylib 原文明写「**the latent statistics still come from `hf_dir`'s VAE**」⇒ `fast_decoder` 无需按 K898 给社区件补外部 `config.json`；保留 `model-select` 接 `vae-decode` iport 1（提供 released VAE 的 latent 统计）即可。不应再为 P220 另造 `config.json` 目录。
+- **架构/容量账**：24 层非因果 ViT（1.62B 参数，源自 NVIDIA StreamRender-H3），5 潜帧 × 16×16 token 窗口、隔层移位、每 5 潜帧 5 个 global token，无 tile 无重叠；权重 3.2 GB（released 4.6 GB），工作集随片段线性增长（124f@2K 12.2 GB；1080p×22f 2.9 GB）；官方 M5 base 1344×768×22f = 9.6 s（`i8_gemm_tier:token` 5.0 s），M4 Pro 2560×1440×39f fast 88 s vs released 318 s（3.6×）；同一次 refine 两路解码，fast 距 released 40.2 dB（luma 38.6），无窗口接缝。
+- **件核对**：`vae_fast/fast_h3_vae_noncausal_24l.safetensors` = 6,471,256,328 B / HF LFS oid `8658f1e8…` / 297 全 F32 张量；仓库 `lastModified 2026-11-02T09:00:31Z`，无 12 月更新。ComfyUI 转换须做 SwiGLU 变换，直接转换权重损坏（二手，待复现）。
+- **纪律**：`fast_decoder` 是 LOSSY 可选路径，验收须同时报 SSIM/PSNR + 中值滤波后纹理量/颗粒量 + 16 px 行周期与接缝能量，并核验输出包含 H.264 视频流（K909）。
+- **★ P220 本机实测结案（K917，2026-12-31）**：6,471,256,328 B 权重（SHA256 `8658f1e8…` = HF LFS oid）以绝对路径挂载 `vae-decode.config.fast_decoder`，保留 `model-select` iport 1；日志命中 `MiniMax-H3's FAST decoder (lossy) from '...' in 2.3 s -- 24 layers, 3086 MB held`。同 latent（音频 md5 `2807ef28…`）A/B 直比：SSIM Y **0.987732** / All 0.988989、PSNR Y **39.938871** / avg **41.436107**；纹理量 f0/f11/f21 A 3.8060/3.3842/3.6362 vs B 3.6199/3.4430/3.6382（±5% 内），16 px 行周期 A 0.0192/0.0051/0.0075 vs B 0.0099/0.0033/0.0108（无反升）；墙钟 **44.9 s vs 49.7 s（−9.7%）**；印相无窗口接缝与网格伪影。⇒ **本机可采用官方 fast_decoder 作无 tile 快速解码路径（lossy ~41 dB）**；证据 `report/snapshots/r120/p220-verdict.json`、`deliverables/r120/p220-contact-sheet.png`。

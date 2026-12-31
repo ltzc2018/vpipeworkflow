@@ -145,3 +145,9 @@ Base 模式（T2VA / I2VA / FL2VA / L2VA）则用**三段**：
 - **来源**：MiniMax 官方 `VIDEO_PROMPT_WRITING_GUIDE_base_en.md` §4.4（2026-12-31 实读）；`https://docs.comfy.org/tutorials/video/minimax/minimax-h3-prompt-guide`（2026-12-17 更新）；`https://hellogen.ai/zh-cn/blog/minimax-h3-gibberish-speech-fix`（2026-10-09，Whisper 对照实测）；本机 R119 两臂实跑。
 - **语法**：正文英文三段式 `integrated_multimodal_description` / `overall_soundscape` / `non_diegetic_music`。说话人身份+声音特征+编号 `(S1)`（多人同说 `(S1,S2)`）+动词 `says:` 全写在 `<d>` **外**；`<d>` **内**只放语言标签与逐字台词，如 `(S1) says: <d>[English] I just got this mug, and I love it.</d>`。标点保留 `, . ? !`、以单一句末标点收尾、`</d>` 后不得再接任何说明文字（会被当台词念出来）；画外音固定 `says in an off-screen voiceover` 并注明嘴唇闭合；台词比片长太短时模型会自行编话填满，须写够台词或写明静默段与完整环境音。
 - **本机定量判决（P219，864×480/124f/4步/seed 6/`autotune:false`/pruned int8_convrot DiT，仅提示词对白写法不同）**：A 臂 `<d>` 标记 → ASR 逐字命中 `I just got this mug.` + `And I love it.`（mean −28.5 dB / max −8.9 dB）；B 臂叙述版「she says that she just got this mug and that she loves it」→ ASR 幻听 `As she takes, I need exercise and she loves him.`（mean −53.9 dB / max −28.0 dB，低 25.4 dB）。**⇒ 语音验收必须用 PCM + ASR 逐句比对；不要再用叙述式台词描述**。证据 `report/snapshots/r119/p219-verdict.json`、`deliverables/r119/p219-{A,B}-contact-sheet.png`。
+
+
+## R120 · 2026-12-31 中文台词与 2-step 调度参数冲突（K915，二手待复现）
+
+- **中文台词写法**：中文社区 pi-H3 1.5 两步工作流（微信公众号「秋叶Ai教程 / comfyui大本营」，2026-12-31 检索）把中文对白写为 `says softly: [Chinese] 跟你分手以后，我一直挺后悔的。`，与 K904 的 `<d>[English] …</d>` 语言标签方向一致；**是否需同样包 `<d>…</d>` 尚无本机 ASR 验证，列入 P219 延伸**。
+- **★ 参数冲突（待复现）**：该社区教程给 2-step DWD `pi-Flow Scheduler` 为 `min_raw_t=0.000`、`max_raw_t=0.930`、`final_step_size_scale=0.60`，而 K891 引用的官方 `Lakonik/pi-H3` ModelScope 卡写 2/4 步统一 `max_raw_t=1.0` + `final_step_size_scale=0.5`。**以官方卡为准**，社区值疑为 pi-Flow 1.0 旧调度混用，不得直接采信；本机 P218 延伸若测 2-step 须先以官方值对照。

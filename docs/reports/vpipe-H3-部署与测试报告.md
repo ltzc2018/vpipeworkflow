@@ -12384,3 +12384,43 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑②（工作目录）**：`vpipe --launch` 须 `cd "$HOME/AI-Models/vpipe-workspace"` 并传绝对路径，否则 `local/MiniMax-H3-FL2VA-8bit` 不解析。
 - **坑③（ComfyUI Atom 空返回）**：本轮 `commits/master.atom` 返回空，R120 复查，不据空返回判「无提交」。
 - **结论**：`silent_slot_check` = NORMAL / SILENT_SLOTS=2；新增 **K902–K909（8 条）**，1 个完整实验；**P219 结案**（`<d>` 对白语法修复语音 babble，K895 修订）；**P220 零下载读侧通过**，实跑与 R+1 学习计划见权威看板 §9.21。
+
+
+### 18.120 2026-12-31 19:08–19:18 —— 主仓第 3 同签名静默（判据例外强制 NORMAL）/ P220 官方 fast_decoder 结案
+
+#### 18.120.1 本轮检索范围与来源清单
+- 主仓：`api.github.com/repos/tgo-app-dev/vpipe`（`commits?per_page=6` / `releases?per_page=3`）、`search/repositories?q=repo:tgo-app-dev/vpipe`、`search/issues`（open / #68–70 / closed>=12-25 / open PR）— 2026-12-31 实读；`silent_slot_check.sh b1b27b5b 395c86f5 323 120`。
+- 官方文档：`docs/MINIMAX-H3.md` @ `b1b27b5b`（「A draft at 2K — Open-H3-Regenerate-2K」/「Faster — the box's tiers and the fast decoder」节）、`docs/pipelines/{prepare-open-h3-regenerate-2k-fast-vae,minimax-h3-regenerate-2k-fast-m5}.vpipeline`、`libvpipe.0.dylib` strings；`https://platform.minimax.cn/docs/guides/local-deploy-h3`。
+- 卫星源：GitHub `comfyanonymous/ComfyUI`、`ModelTC/LightX2V`（PR #1930/#1933/#1936/#1941/#1942/#1943 等）、`leejet/stable-diffusion.cpp`；HF API（`Efficient-Large-Model/Open-H3-Regenerate-2K` 及 `vae_fast` tree、12-31 新 H3 模型）；ModelScope `lightx2v/Minimax-h3-Turbo` files API。
+- 双语社区检索：WebSearch 覆盖 `vpipe 0.1.131`、`MiniMax H3 fast_decoder`、`Open-H3-Regenerate-2K`、`pi-H3 1.5`、`DWD`、`video_shift`、`TAE-H3`、`HyperFlow`、`768p`、`LoRA`、`CrispVAE`、`[Chinese]` 台词，含 ComfyUI Wiki、中文公众号与聚合站（均标「待复现」）。
+
+#### 18.120.2 新增知识（K910–K917）
+- **K910 ★★★**：`fast_decoder` 官方配置契约——接受「a registry key, its directory or the .safetensors」，且 latent 统计仍来自 `hf_dir`/`model-select` 的 released VAE ⇒ **修正 K903/R119「需按 K898 补外部 config.json」推断**；24 层 ViT / 5 潜帧×16×16 token 窗口 / 3.2 GB / 124f@2K 工作集 12.2 GB，官方 M4 Pro 3.6×、~40.2 dB 偏离 released。
+- **K911 ★★**：主仓第 3 同签名槽（DEGRADED / SILENT_SLOTS=3；HEAD `b1b27b5b` / release `v0.1.130`(tag `395c86f5`) / star 323 / fork 33 / issue 22 / PR 0），#68/#69 12-27 关闭、#70 仍开；按卫星源 + 实跑判据例外强制 NORMAL。
+- **K912 ★★**：ComfyUI core API 恢复 200 且 12-31 三提交 `507b5830`/`d23ff2d4`/`986ebad8`（**解除 K906 Atom 空返回异常**）；LightX2V 12-31 合并 #1942/#1943/#1945/#1901/#1807/#1200、新开 #1941/#1939 等，#1930 未并；sd.cpp `400a5305`、ModelScope Turbo 31 files / 75,804,462,395 B 不变。
+- **K913 ★★**：MiniMax 官方自托管硬约束（异机）：CFG 蒸馏 ⇒ `--cfg-parallel-size=1`；H3 VAE 仅原生 tile 并行；纯 Ulysses 会每 rank 复制 DiT；请求合批不提升吞吐。
+- **K914 ★★**：Open-H3-Regenerate-2K 件与合并精度复核（6,471,256,328 B / LFS oid `8658f1e8…` / rank 576 合并误差 2.2e-8 / 3 Euler steps / ComfyUI 转换需 SwiGLU 变换）。
+- **K915 ★**：中文社区 pi-H3 1.5 两步 `max_raw_t=0.930` / `final_step_size_scale=0.60` 与官方 K891 `1.0` / `0.5` **冲突**（二手待复现，以官方卡为准）；`[Chinese]` 台词写法方向与 K904 一致。
+- **K916 ★**：社区 CrispVAE 量化数据（24 层 Sol-H3-VAE 蒸馏，INT8 1.56 GiB / BF16 3.05 GiB，2.2–2.4×，颗粒 +6–18%，二手待复现）。
+- **K917 ★★★**：P220 结案——官方 fast_decoder 本机实测通过，同 latent 下 SSIM Y 0.987732 / PSNR avg 41.436107、墙钟 −9.7%、无 tile 无接缝（详见 18.120.4）。
+
+#### 18.120.3 与既有结论的印证 / 冲突
+- **印证**：K917 的 41.44 dB（Y 39.94）与官方 K907/K910「~40.2 dB / luma 38.6」及 dylib 记载高度一致；A 臂 16 px 行周期无 8–26× 反升，与 K897「真正去 tile 路线是 fast_decoder 或 DWD 像素头」一致；与 K896（社区 degrid VAE 否决）形成「改权重失败 vs 官方蒸馏解码器成功」对照。
+- **修订 / 冲突**：K910 修正 K903/R119「挂载需按 K898 补外部 config.json」；K912 时效修正 K906「ComfyUI Atom 空返回异常」；K915 记录的社区 2-step 调度参数与 K891 官方卡冲突，按官方卡裁决、社区值仅作待复现线索。无推翻既有量化结论的情形。
+
+#### 18.120.4 本轮实验（1 个：P220 结案，官方 `fast_decoder` vs released VAE 两臂，seed 6）
+- **下载**：16 MiB range 测速 7.18 MB/s；整件 6,471,256,328 B / 340.5 s / 19.0 MB/s；SHA256 `8658f1e85b5997c4ba716406a2f148bfa36cf97d4d5fcd402c7bd341f54e77a1` = HF LFS oid；磁盘 50→44 GiB。
+- **配置**：`pipelines/r120-p220-{A-fast,B-released}.vpipeline`，仅 `vae-decode.fast_decoder` 与 `save-video.output_url` 不同；960×544/22f/24fps/4 步/seed 6/`autotune:false`/pruned int8_convrot DiT + pi-H3 1.5 4-step LoRA；保留 `model-select` iport 1。
+- **定量**：A 日志 `MiniMax-H3's FAST decoder (lossy) from '...' in 2.3 s -- 24 layers, 3086 MB held; GEMMs matmul2d, attention matrix-core flash`；两臂音频 md5 同 `2807ef28591881ac93dddb6ca2d090cd`（与 R118 B-released 同，跨轮锚点成立）；SSIM Y **0.987732** / All 0.988989、PSNR Y **39.938871** / avg **41.436107**；纹理量 f0/f11/f21 A 3.8060/3.3842/3.6362 vs B 3.6199/3.4430/3.6382，颗粒量 A 1.0791/0.8765/1.0465 vs B 1.0748/1.0059/1.1415；16 px 行周期 A 0.0192/0.0051/0.0075 vs B 0.0099/0.0033/0.0108；墙钟 **44.9 s vs 49.7 s（−9.7%）**；22 帧 framemd5 全不同，印相目检通过。
+- **证据**：`report/snapshots/r120/p220-verdict.json`、`deliverables/r120/p220-contact-sheet.png`、`logs/r120/p220-{A-fast,B-released}.log`、`pipelines/r120-p220-*.vpipeline`。**未提交任何真人素材**。
+
+#### 18.120.5 对技能包 / 脚本 / 流水线的修改
+- 追加 `~/.workbuddy/skills/vpipe-model-prepare/references/{texture-boiling,ecosystem-tracking,judgment-criteria,h3-prompt-format}.md`（只追加 R120 小节，含 K910–K916 与 P220 判据）。
+- 新增 `pipelines/r120-p220-{A-fast,B-released}.vpipeline`、`scripts/r120_p220_{make_pipelines,analyze}.py`、`report/snapshots/r120/p220-verdict.json`、`deliverables/r120/p220-contact-sheet.png`、`logs/r120/p220-*.log`。
+- 更新权威看板第 0 节 R120 判决行、§4.30、§9.22（含 R+1 = R121 具体学习计划）；追加 `report/vpipe-daily-knowledge.md` R120 节；本小节 18.120。
+
+#### 18.120.6 本轮踩的坑与结论
+- **坑①（K903/R119 推断过度）**：dylib 原文明确 latent 统计来自 `hf_dir` 的 VAE，无需为 fast_decoder 另造外部 `config.json`；保留 `model-select` iport 1 即可。
+- **坑②（SOP 13.7 断言生效）**：流水线生成器首跑漏把 `save-video.output_url` 纳入两臂差异白名单，断言立即拦下，未生成坏流水线。
+- **坑③（K906 时效）**：ComfyUI `commits/master.atom` 空返回为瞬时异常，core API 恢复 200 后见 12-31 三提交；「静默/异常」快照须按日复查。
+- **结论**：`silent_slot_check` = DEGRADED / SILENT_SLOTS=3（按 §P3-2 例外强制 NORMAL）；新增 **K910–K917（8 条）**，1 个完整实验；**P220 结案**（官方 fast_decoder 可作本机无 tile 快速解码路径，lossy ~41 dB）；下一轮 R121 具体计划见权威看板 §9.22。

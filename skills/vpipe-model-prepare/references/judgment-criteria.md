@@ -258,3 +258,11 @@ bf16 3,279,869,446 B；自述 RTX 5090 / tela INT8 下 5 s 1280×736 解码 1.66
 - **★ P220 零下载读侧判据（通过，待 R120 实跑）**：`libvpipe.0.dylib`（80,414,400 B）命中 `fast_decoder`、`minimax-h3-fast-vae`、`Efficient-Large-Model/Open-H3-Regenerate-2K-fast-vae`、`vae_fast/fast_h3_vae_noncausal_24l.safetensors`、`VaeDecodeStage('{}'): fast_decoder '{}': {}; inert`、`'{}' is not MiniMax-H3's fast decoder ...`；HF `Open-H3-Regenerate-2K/tree/main/vae_fast` = **6,471,256,328 B**，Range 件头 28,576 B = **297 全 F32 张量**（`blocks.*` 24 层 + `x_embedder`/`register_tokens`/`norm_out`/`proj_out`/`post_quant_conv`，无 `__metadata__`），数据区 6,471,227,744 B。独立的 `Efficient-Large-Model/Open-H3-Regenerate-2K-fast-vae` 模型页返回 401，实际文件在公开 `Open-H3-Regenerate-2K`。⇒ 挂载需按 K898 补外部 `config.json` latent 统计（`fast_decoder` 走 registry 键或目录/文件路径）。
 - **★ 接线坑（SOP 10.7 再印证）**：`vae-decode` 去掉 `config.hf_dir` 改走默认 released VAE 时，**必须把 `model-select` 接进 `vae-decode` 的 iport 1**；否则报 `VaeDecodeStage('vae-decode'): no model ... inert`，`save-video` 仍 rc=0 但**只写出音频轨**（0 视频流）。验收须检查「H.264 视频流存在 + 124 帧 framemd5」，不能只看 exit code。
 - 证据：`report/snapshots/r119/p219-verdict.json`、`logs/r119/p219-*.log`、`pipelines/r119-p219-*.vpipeline`。
+
+
+## R120 · 2026-12-31 判据修正：`fast_decoder` 无需外部 config.json（K910，修正 R119/K903）
+
+- **R119 推断**：「P220 挂载需按 K898 补外部 `config.json` latent 统计」。
+- **R120 修正（dylib 原文）**：`libvpipe.0.dylib` 明写 `fast_decoder` 接受「a registry key, its directory or the .safetensors」，且「**the latent statistics still come from `hf_dir`'s VAE**」⇒ 保留 `model-select` 接 `vae-decode` iport 1（提供 released VAE 的 latent 统计）即可；**不另造外部 `config.json`**。
+- **PASS/FAIL 判据**：日志须命中 `VaeDecodeStage('vae-decode'): MiniMax-H3's FAST decoder (lossy) from '...' in {:.1f} s -- 24 layers, ... MB held` 且非 `inert`；产物须含 H.264 视频流 + 22 帧 framemd5（K909）；画质按 SSIM/PSNR + 纹理量/颗粒量双口径 + 16 px 行周期能量裁决。
+- **★ P220 实跑判决（K917，PASS）**：上述判据全命中（`in 2.3 s -- 24 layers, 3086 MB held`）；两臂音频 md5 同 `2807ef28…` ⇒ 同 latent；SSIM Y 0.987732 / PSNR avg 41.436107，纹理量 ±5% 内、16 px 行周期无反升、墙钟 44.9 s vs 49.7 s（−9.7%），印相无接缝。P220 已结案，不复跑核心两臂。
