@@ -344,3 +344,9 @@ HF `Comfy-Org/MiniMax-H3-Image` 讨论区：
 
 ⇒ **再次印证已知缺陷 ②（分不清细微锐度/纹理差）与 ④（场景同一性只能靠 SSIM / 相位相关）**。
 **纪律：纹理与锐度只信量化，LFM3-VL 只用它能可靠回答的「有没有运动」这类粗判。**
+
+
+## R118 · 2026-12-31 网格伪影三物件澄清与音频惯例旁证（K897 / K900）
+
+- **256 px tile 来自官方 released 解码器，不是「degrid VAE」能单独修掉的参数**：vpipe 官方 `docs/MINIMAX-H3.md`（commit `b1b27b5b`，行 4537–4547）明写 released decoder 解码**重叠 256 像素 tile + 7 帧 chunk 并 cross-fade**，而 `fast_decoder`（`prepare-open-h3-regenerate-2k-fast-vae.vpipeline` 拉取 6.5 GB、24 层蒸馏 ViT）整段跑、无 tile 无重叠，M4 Pro 上 3.6× 更快但画面 ~30 dB 偏离 released。社区 `minimax_h3_video_vae_degrid_r4_fp16.safetensors`（36 块同架构改权重）本机 A/B 实测反而纹理量降 17–37%、16 px 行周期能量升 8–26×、印相更糊 ⇒ **要绕开 tile 只能走 `fast_decoder`（或 pi-H3 DWD 像素头，R116 K881），不能靠换同名 degrid 权重**。
+- **音频语义旁证（ModelScope `posts/441690`，12-27 更新，二手待复现）**：16 GB 档与 192 GB AMD 满血部署两条候选的原生音轨均经 ASR 确认**无人声**，作者据此把正式流程改为「原生音全静音 + 单独配音」——与本机 K894/K895「无可靠纯生成语义语音通路、必须 ASR 自检」方向一致。

@@ -12309,3 +12309,39 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 **修正路径（已写入技能，K895）**：本机当前**无可靠纯生成语义语音通路**。可行方向：① 提示词改 `<d>` dialogue 单句台词降描述占比（待复现）；② 生成静音音轨后外部 TTS 合成语义语音再合入（音频与视频分流，`VAEDecodeAudio` 思路，K810/K820）；③ 换带语音参考音频走 Ref2VA `attach_audio`。**交付前必须 ASR 自检并如实标注「音频为非语义 babble」**。
 
 **证据**：`deliverables/r117/r117-p198-{taomate,fix1-no-i8gemm,fix2-official-base,fix3-standard-fl2va}.mp4`、`logs/r117/p198-{taomate,fix1-no-i8gemm,fix2-official-base,fix3-standard-fl2va}.log`、`*-contact-sheet.png`。技能：`judgment-criteria.md`、`troubleshooting.md` 已追加 R117-补。
+
+
+### 18.118 2026-12-31 12:42–13:02 —— 主仓破 5 连静默 / P213 结案（社区 degrid VAE 实跑否决）
+
+#### 18.118.1 本轮检索范围与来源清单
+| 源 | URL | 日期 | 结论 | 冲突 |
+|---|---|---|---|---|
+| GitHub `tgo-app-dev/vpipe` | `https://github.com/tgo-app-dev/vpipe`、`.../commits/main.atom`、`.../releases.atom`、`api.github.com/search/issues` | 2026-12-31 实读 | core API 403（60/h 耗尽）⇒ Atom 备选路径；star 322→323，HEAD `b1b27b5b`(12-24T11:25Z) / release `v0.1.130`(tag `395c86f5`) / fork 33 / issue 22 / PR 0；`silent_slot_check b1b27b5b 395c86f5 323 118` = NORMAL / SILENT_SLOTS=1 | 破 R112–R117 连续静默计数 |
+| 官方 `docs/MINIMAX-H3.md` | `https://raw.githubusercontent.com/tgo-app-dev/vpipe/b1b27b5b/docs/MINIMAX-H3.md`（行 4537–4547） | 2026-12-31 实读 | released 视频 VAE 用重叠 256 px tile + 7 帧 chunk + cross-fade；`fast_decoder` 是 24 层蒸馏 ViT（6.5 GB，无 tile 无重叠，M4 Pro 3.6× faster、~30 dB 偏离 released）；社区 degrid_r4 属第三物 | 纠正 P213「换权重去网格」前提 |
+| HF `anyMODE/minimax-h3-fl2va-turbo-8step` | `https://huggingface.co/api/models/anyMODE/minimax-h3-fl2va-turbo-8step`、`.../tree/main?recursive=true`、`.../raw/main/README.md`、`.../resolve/main/minimax_h3_video_vae_degrid_r4_fp16.safetensors` | 12-30T23:47:06Z 更新 / 12-31 实读 | 23 safetensors；degrid VAE 5,207,806,368 B；8-step CFG=1.0 Turbo LoRA v4.1 阵容（推荐 `v4.1_s3c160_80_raw` 1268 MB，shift 6/3）；Range header + 整件下载 + SHA | 与本机官方 VAE 同名同形但权重不同（K896） |
+| HF API / ModelScope API | `huggingface.co/api/models?search=MiniMax-H3`、`modelscope.cn/api/v1/models/lightx2v/Minimax-h3-Turbo/repo/files` | 2026-12-31 实读 | HF API 200（再次证 14.10 时效）；12-31 新 `MATLOWAI/minimax-h3-fused-turbo-int8-convrot`（143,516 下载）等；ModelScope Turbo 31 files / 75,804,462,395 B（第 37 静默槽） | 时效修正 R117 K887 |
+| 卫星仓 Atom | `github.com/{leejet/stable-diffusion.cpp,ModelTC/LightX2V,comfyanonymous/ComfyUI}/commits/*.atom` | 2026-12-31 实读 | LightX2V 12-30 四提交（#1935/#1920/#1931/#1887）；ComfyUI `b1236404`→`efec4b05`（#18777）；sd.cpp 12-27 不变 | 无 |
+| 社区实测（二手待复现） | `https://modelscope.cn/posts/441690`、`https://modelscope.cn/posts/441245`、`https://blog.csdn.net/surfirst/article/details/172834992`、`http://www.sogni.ai/changelog`、微信公众号 16GB Mac mini M6 短剧复盘 | 12-27 ~ 12-31 | 16 GB 档 960×544/124f/4 步 118 s / 15.4 GB、1344×768/141f/8 步首尾帧 424 s、RelayVSR x2 70 s；**原生音轨 ASR 确认无人声⇒全静音+单独配音**；M5 32 GB 5/10/15 s = 8/22/42 min；Sogni Worker 1.0.331 | 音频惯例强印证 K894/K895；其余待复现 |
+
+#### 18.118.2 新增知识（K896–K901）
+新增 **6 条**（完整表格见 `report/vpipe-daily-knowledge.md` R118 节）：K896 ★★★ P213 结案（degrid VAE 同架构改权重 + 同 latent A/B 实跑否决）；K897 ★★★ degrid / 256 px tile / fast_decoder 三物件分层；K898 ★★ 缺 `__metadata__` 社区 VAE 的 `vae-decode.hf_dir` 外部 config.json 挂载法；K899 ★★ 主仓破 5 连静默 + GitHub core 403 Atom 备选路径；K900 ★★ 卫星与 HF/ModelScope/Sogni 12-30/31 增量；K901 ★★ 社区实测聚合与音频无人声旁证。
+
+#### 18.118.3 与既有结论的印证 / 冲突
+- **印证**：K896/K897 印证 K818（256 px decode tile 护栏）与 R116 K881（pi-H3 DWD 像素头绕开 VAE 解码）；K901 的异机 ASR「原生音无人声」强印证 R117-补 K894/K895；K899/K900 续证 SOP 14.10 为时效快照（HF API 本轮 200）。
+- **修正 / 冲突**：① **破 R112–R117 的连续静默链**（star 322→323，NORMAL/SILENT_SLOTS=1）；② **否定 P213 原始前提**——社区 degrid VAE 并非去网格新算法，实跑画质反而下降，P213 结案否决；③ 无本机量化实测冲突。
+
+#### 18.118.4 本轮实验（1 个：P213 结案，件头判据 + 同 latent 两臂 A/B，seed 6）
+- **零下载件头**：HF Range 实读 64,200 B header = 562 全 F16 张量 / 36 块 decoder / 无 `__metadata__`，与本机官方 `minimax_h3_video_vae_fp16.safetensors`（562 F16 / 66,328 B header）**张量名·dtype·shape 562/562 全同、数据区同为 5,207,742,160 B**；整件下载 5,207,806,368 B（266.5 s / 19.5 MB/s），SHA256 `2a03b3bb…` ≠ 官方 `7c1f1314…`。
+- **挂载（K898）**：A 臂 `vae-decode.config.hf_dir` = `models/r118-p213-degrid-vae`（外部 2,049 B `config.json` 补 latent 统计 + 硬链 degrid 权重），B 臂同机制挂官方 released；`model-select` 均保留 `local/MiniMax-H3-FL2VA-8bit`，`vae-decode` 去掉 model-select iport；日志 `VaeDecodeStage('vae-decode'): loading the MiniMax-H3 video VAE from '...'` 且 `0/15→14/15` 正常结束。
+- **两臂定量（960×544 / 22f / 24fps / 4 步 / seed 6 / `autotune:false` / shift 12.0+3.0 / 同 pruned int8_convrot DiT + pi-H3 1.5 4-step LoRA）**：A **44.45 s / 248,690 B**，B **44.92 s / 245,083 B**；**音频解码 md5 相同 `2807ef28591881ac93dddb6ca2d090cd` ⇒ 去噪 latent 相同，差异全来自 VAE 权重**；SSIM Y **0.788182**（All 0.829772）、PSNR Y 24.199614（avg **25.471946**），22 帧 framemd5 全不同；双口径（SOP 14.1）中值滤波后纹理量 A 2.2948/2.8484/2.7989 vs B 3.6199/3.4430/3.6382（f0/f11/f21，−17%~−37%）、颗粒量 A 0.8058/1.1501/1.1236 vs B 1.0748/1.0059/1.1415；A 的 16 px 行周期高频占比 0.0816/0.0843/0.1046 vs B 0.0099/0.0033/0.0108（8–26×）；印相 `deliverables/r118/p213-contact-sheet.png` 目检 A 更糊、涂抹残影更重。证据 `report/snapshots/r118/p213-{degrid-header,p213-verdict}.json`、`logs/r118/p213-{A-degrid,B-released}.log`、`out/r118-p213-{A-degrid,B-released}.mp4`、`pipelines/r118-p213-{A-degrid,B-released}.vpipeline`、`scripts/r118_p213_analyze.py`。**未提交真人素材**；磁盘 54→**50 GiB**。
+
+#### 18.118.5 对技能包 / 脚本 / 流水线的修改
+- 追加 `~/.workbuddy/skills/vpipe-model-prepare/references/{judgment-criteria,ecosystem-tracking,texture-boiling}.md`（只追加 R118 小节，含 K896–K901 与 P213 判据）。
+- 新增 `pipelines/r118-p213-{A-degrid,B-released}.vpipeline`、`scripts/r118_p213_analyze.py`、`report/snapshots/r118/p213-{degrid-header,p213-verdict}.json`、`deliverables/r118/p213-contact-sheet.png`、`logs/r118/p213-*.log`。
+- 更新权威看板第 0 节 R118 判决行、§4.28、§9.20（含 R+1=R119 具体学习计划）；追加 `report/vpipe-daily-knowledge.md` R118 节；本小节 18.118。
+
+#### 18.118.6 本轮踩的坑与结论
+- **坑①**：「degrid」命名易误读为新算法 → 件头 562/562 同官方、同 latent A/B 反更糊，须实测双口径裁决。
+- **坑②**：社区 VAE 缺 `__metadata__` ⇒ `latents_mean`/`latents_std` 未知致 stage `inert`；自建 `model-select` 根不被识别 ⇒ 走 `vae-decode.hf_dir` + 外部 `config.json`。
+- **坑③**：GitHub core API 60/h 耗尽返回 403 ⇒ 用 `commits/main.atom`、`releases.atom`、`search/issues` 保持判活。
+- **结论**：`silent_slot_check` = NORMAL / SILENT_SLOTS=1；新增 **K896–K901（6 条）**，1 个完整实验；**P213 结案否决**，不替换本机 released VAE；真正无 tile 路线是官方 `fast_decoder` 或 pi-H3 DWD 像素头。下一轮 R119 具体计划见权威看板 §9.20。
