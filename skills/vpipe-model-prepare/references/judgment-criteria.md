@@ -280,3 +280,9 @@ bf16 3,279,869,446 B；自述 RTX 5090 / tela INT8 下 5 s 1280×736 解码 1.66
 - **B 臂 `taomate_kv:memory`（REFUSED）**：命中 `clean-KV cache in memory, 18321 MB`，但预检要求 reclaimable RAM ≥ 20,229 MB；Splash 在时 2310 MB（SHORT 17918 MB）、停 Splash 后 15769 MB（SHORT 4459 MB）⇒ **24 GB Mac 上不可用**。PASS/FAIL 判据：日志 `Error reported` + 无产物即预检拒绝，即便 rc=0。
 - **K926**：`~/splash-test/splash-start.sh` 在 `set -u` 下 `$PID` 紧跟中文全角逗号触发 bash 3.2 变量吞字，改 `${PID}`/`${LOG}` 修复；跑 vpipe 生成前须停 Splash、跑完恢复。
 - 证据：`report/snapshots/r121/p198ext-verdict.json`、`logs/r121/p198ext-*.log`、`deliverables/r121/r121-p198ext-contact-sheet.png`。
+
+## R122 · 2027-01-02 中文对白 ASR 验收判据固化（K935，P219 延伸结案）
+
+- **判据**：中文台词验收仍坚持「抽 PCM/音轨 + ASR 逐句逐字比对」（K894/K902），但**不再要求必须 `<d>`**；`(S1) says: [中文] <逐字台词>`（无 `<d>`）在本机 seed 6 下 ASR 16/16 逐字命中，`<d>[Chinese] …</d>` 16/17（开头多「那」1 字），两者均属语义通路；叙述版仍判 FAIL（幻听 babble，mean −42.5 dB，较语义版低 ~16–20 dB）。
+- **对照设计纪律**：A/B 若同时改变 `<d>` 包裹与语言标签 `[Chinese]`/`[中文]`，只能裁决「是否需 `<d>`」，不能推出「两种语言标签等价」；须单变量隔离复测（R123）。CER 计算应含增字（A 的「那」计 1 字错误，不能只看目标子串出现）。
+- 证据：`report/snapshots/r122/p219ext-verdict.json`、`scripts/r122_p219ext_{make_pipelines,run,analyze}.py`。

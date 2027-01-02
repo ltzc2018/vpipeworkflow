@@ -12465,3 +12465,46 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑②（K926）**：bash 3.2 `set -u` 下 `$PID` 紧跟中文全角标点被吞成未定义变量；统一改 `${VAR}`。
 - **坑③（rc=0 假成功）**：vpipe 内存预检拒绝仍 rc=0，必须查 `Error reported` 与产物帧数/大小。
 - **结论**：`silent_slot_check` = DEGRADED / SILENT_SLOTS=4（按 §P3-2 例外强制 NORMAL）；新增 **K918–K926（9 条）**，跑 1 个完整实验；**P198 延伸结案**（`memory` 档否决、`auto` 唯一可行，`<d>` 修复 TaoMate 流式语义语音）。下一轮 R122 具体计划见权威看板 §9.23。
+
+
+### 18.122 2027-01-02 13:06–13:24 —— 主仓破 4 连静默 + P219 延伸结案（中文对白三臂 ASR，K927–K935）
+
+#### 18.122.1 本轮检索范围与来源清单
+- **主仓（2027-01-02 实读）**：`https://api.github.com/search/repositories?q=repo:tgo-app-dev/vpipe`（star **325**、fork **34**、`pushed_at 2026-12-24T18:21:45Z`）、`https://api.github.com/search/issues?q=repo:tgo-app-dev/vpipe+state:open`（open issue **22**，#70 最新 12-27）、`is:pr state:open`（**0**）、`https://github.com/tgo-app-dev/vpipe/commits/main.atom`（HEAD `b1b27b5b`，12-24T11:25:08Z）、`https://github.com/tgo-app-dev/vpipe/releases.atom`（`v0.1.130`，tag `395c86f5`，12-10T09:35:25Z）。`api.github.com/repos/...` 与 `/commits/...` 本轮 403（core 60/h 耗尽，13:30:42 重置）。`silent_slot_check b1b27b5b 395c86f5 325 122` = **NORMAL / SILENT_SLOTS=1**。
+- **卫星源（2027-01-02 实读）**：`https://github.com/comfyanonymous/ComfyUI/commits/master.atom`（`756a14f7` 01-02 00:36Z、`619d70d5` 01-01 15:29Z、`0aa03ca6` 01-01 10:42Z）、`https://github.com/ModelTC/LightX2V/commits/main.atom` + `search/issues`（main `70da275e`；新 open PR **#1955** 01-01 16:44Z；#1930/#1941/#1921/#1888 仍 open）、`https://github.com/leejet/stable-diffusion.cpp/commits/master.atom` + `search/issues`（master `400a5305`；新 open PR **#2804** 01-02 05:07Z；#2788/#2755/#2728/#2764 仍 open）、`https://www.modelscope.cn/api/v1/models/lightx2v/Minimax-h3-Turbo/repo/files`（31 files / 75,804,462,395 B，第 42 静默槽）。
+- **模型与社区（中英双语，2027-01-02 实读）**：`https://huggingface.co/api/models?search=minimax-h3&sort=lastModified&direction=-1&limit=20`、`https://huggingface.co/MATLOWAI/MiniMax-H3-Variable-Clock/raw/main/README.md`（12-24 更正）、`https://huggingface.co/api/models/Lakonik/pi-H3/tree/main/pi_h3_1_5_2step_dwd_adapter`、`https://www.minimax.io/news/minimax-h3-open-source`、`https://github.com/Xiafan828/ai-video-pipeline`、`https://www.atlascloud.ai/nl/blog/guides/minimax-h3-chinese-dialogue-accuracy`（2026-08-21）、`https://mendaoai.com/q/video-audio/video-models-now-generate-sound-too`（2026-12-24）、`https://www.runcomfy.com/comfyui-nodes/comfyui-minimax-h3-audio-T8/mini-max-h3-speech-verify-t8`（2026-12-21）、`https://zenn.dev/yashio_3060/articles/bf051e68e2877b?locale=en`（2026-12-09）、`https://comfyui-wiki.com/zh/news/2026-12-02-pi-h3-1-5`、`https://hellogen.ai/zh-cn/blog/minimax-h3-gibberish-speech-fix`；检索词覆盖 vpipe、MiniMax H3、FL2VA、Ref2VA、TAE-H3、HyperFlow、768p、video_shift、pi-H3、pi-H3 1.5、LoRA、DWD、fast_decoder、中文对白 `<d>` / `[中文]` / ASR。
+
+#### 18.122.2 新增知识（K927–K935）
+- **K927 ★★★**：主仓破 R120–R121 连续 4 同签名静默槽，star 323→**325**、fork 33→**34**，HEAD/release/issue/PR 不变；仍无 build 131。
+- **K928 ★★**：ComfyUI 01-01/02 三新提交（#18794/#18804/cu135+Python 3.14）、LightX2V open PR #1955、sd.cpp open PR #2804、ModelScope Turbo 第 42 静默槽。
+- **K929 ★★**：HF 1 月新件；`MATLOWAI/MiniMax-H3-Variable-Clock` 作者 12-24 更正——四个 K=3 Stage-2 LoRA 均不优于不用 LoRA（24 clips/版，无 LoRA 12.21 dB/0.767 vs 最佳 `k3_flow_step400` 12.20 dB/0.764 p=0.48；σ 0.923 无 LoRA 15.56 dB/0.430），有效杠杆在 `keep_fine_bands=3` + 两遍 `handoff_sigma=0.65` + 阻尼 RYS α=0.20（ComfyUI 分支，非 vpipe 读侧）；`Lakonik/pi-H3` 2-step DWD 全精度件 3,806,541,560 B 未变。
+- **K930 ★★**：`Xiafan828/ai-video-pipeline` 中文 `<d>` 联合音画 + faster-whisper 拼音级相似度 ≥0.85 自动质检 + 双约束防长片漂移（禁末帧硬链，20 段后亮度 147→48）+ 10.8 s≈40 汉字（二手待复现）。
+- **K931 ★**：Atlas Cloud 中文对白五场景 ~83% 准确率与口型延迟；mendaoai 12-24 15 题 Pika H3 Flex vs H3 与日语逗号降语速（二手待复现）。
+- **K932 ★**：RunComfy `MiniMaxH3SpeechVerifyT8` `trim_exact_target` 精确裁切、11 语言含 Chinese、`min_similarity` 默认 0.85（与 K930 交叉印证）。
+- **K933 ★**：Zenn 12-09 RTX 3060 pi-H3 1.5 2-step 实测（T2V 5 s 206.14 s / I2V 5 s 185.79 s / 10 s 359.44 s；GGUF Q3_K_M 主模型不可复用于 pi-H3）。
+- **K934 ★★**：MiniMax 官方开源公告确认 11 种稳定对白语言（含 Chinese）、`<d>` 为 Qwen3-VL-32B tokenizer 特殊标记。
+- **K935 ★★★**：P219 延伸结案与 K922 裁决（详见 18.122.4）。
+
+#### 18.122.3 与既有结论的印证 / 冲突
+- **印证**：K930/K931/K932 印证 K904/K924 的 `<d>` 语义语音与验收纪律；K933 印证 K921 的 pi-H3 1.5 调度与 FL2VA-only 边界；K934 印证 K902/K904 的 `<d>` 官方来源；K935 的 C 臂复现 K894/K902 叙述版 babble，A 臂 `</d>` 后描述未念出再印证 K904。
+- **修订/裁决**：K927 时序修正 R121 K919 的 DEGRADED 计数（star 变化破静默）；K929 修正「Variable-Clock K=3 LoRA 更强」的早期单 seed 印象；**K935 裁决 K922 中文对白写法冲突**——中文对白非必须 `<d>`，`[中文]` 无 `<d>` 在本 seed 下逐字命中 16/16。
+- **无推翻第 13–17 节历史正文**；异机数据均标注「二手待复现」，不并入本机能力表。
+
+#### 18.122.4 本轮实验（1 个：P219 延伸中文对白三臂 A/B/C，seed 6，零下载）
+- **配置**：复用 `pipelines/r119-p219-A-dialogue.vpipeline`，仅改 `text-prompt` 与 `output_url`（生成器 `scripts/r122_p219ext_make_pipelines.py` 按 SOP 13.7 断言）；固定 864×480/124f/24fps/4 步/seed 6/`i8_gemm:true`/`autotune:false`/pruned int8_convrot DiT 绝对路径 + released VAE（`model-select` iport 1）。`scripts/r122_p219ext_run.sh` 串行 + `.done` 幂等。
+- **A 臂 `<d>[Chinese]`**：`(S1) says: <d>[Chinese] 我刚收到这个杯子，真的太喜欢了。</d> She takes a slow sip and smiles at the lens.` → **211 s / 1,426,992 B / 124 帧 / audio md5 `c0eb13f4f585df03938b6e97beb70563` / mean −26.3 dB / max −6.5 dB**；AudioTranscribe ASR `那我刚收到这个杯子，真的太喜欢了。`（目标 16/17，开头多「那」1 字，CER 0.0625；`</d>` 后英文动作描述未被念出）。
+- **B 臂 `[中文]` 无 `<d>`**：`(S1) says: [中文] 我刚收到这个杯子，真的太喜欢了。 She takes a slow sip...` → **218 s / 1,429,330 B / 124 帧 / audio md5 `8958d878fefc2a33d2b104b9f6351225` / mean −22.0 dB / max −2.1 dB**；ASR **`我刚收到这个杯子，真的太喜欢了。` 逐字命中 16/16（CER 0）**。
+- **C 臂英文叙述版**：→ **219 s / 1,420,597 B / 124 帧 / audio md5 `317f01266a7af83dbdb0f30bff91f68b` / mean −42.5 dB / max −22.3 dB**；ASR `And she J. Vz because there guess is say she really loves it.`（幻听 babble，复现 K894）。
+- **A/B 直比（仅作对照说明，不同提示词=不同 σ 轨迹，SOP 12.3/13.9）**：SSIM Y 0.814896 / All 0.863981 / PSNR avg 27.236339；A/C 0.484829 / 18.806086。三臂 124 行 framemd5（`-map 0:v`）、`Error reported` 全为 0；印相 `deliverables/r122/p219ext-contact-sheet.png`（0/60/123 帧）A/B 同主体同场景动作连贯无伪影，C 为不同轨迹不作画质比较。
+- **证据**：`report/snapshots/r122/p219ext-verdict.json`、`logs/r122/p219ext-*.log`、`logs/r122/p219ext-*.done`、`pipelines/r122-p219ext-*.vpipeline`、`scripts/r122_p219ext_{make_pipelines,run,analyze}.py`。**未提交任何真人素材**。
+
+#### 18.122.5 对技能包 / 脚本 / 流水线的修改
+- 追加 `~/.workbuddy/skills/vpipe-model-prepare/references/{ecosystem-tracking,h3-prompt-format,judgment-criteria}.md` 与 `~/.workbuddy/skills/vpipe-reference-to-video/references/troubleshooting.md`（只追加 R122 小节；K927–K929 / K930–K932+K934+K935 / 中文 ASR 验收判据 / K933）。
+- 新增 `pipelines/r122-p219ext-*.vpipeline`、`scripts/r122_p219ext_{make_pipelines,run,analyze}.py`、`logs/r122/*`、`deliverables/r122/p219ext-contact-sheet.png`、`report/snapshots/r122/p219ext-verdict.json`。
+- 更新权威看板 R122 判决行、§4.32、§9.24（含 R123 具体学习计划）；追加 `report/vpipe-daily-knowledge.md` R122 节（K927–K935 + 实验 + 踩坑 + 结论）；本小节 18.122。
+
+#### 18.122.6 本轮踩的坑与结论
+- **坑①（变量耦合）**：R122 原设计 A `<d>[Chinese]` vs B `[中文]` 同时改变 `<d>` 包裹与语言标签，只能裁决「中文是否需 `<d>`」，`[Chinese]` vs `[中文]` 等价性须 R123 单变量隔离。
+- **坑②（GitHub core 60/h 限流）**：core API 403 时走 `search/repositories` + `search/issues` + `commits/*.atom` / `releases.atom` 完整补齐判活与 PR 列表（印证 K899）。
+- **坑③（单 seed 风险）**：B 胜 A 仅 1 字且 A 句首多「那」，结合 K929 的 Variable-Clock 更正与 SOP 10.1，按「本 seed 下 B 最干净」表述，不外推为普适最优；R123 补 seed 42 稳健性复核。
+- **结论**：`silent_slot_check` = **NORMAL / SILENT_SLOTS=1**（star 325 / fork 34 破静默）；新增 **K927–K935（9 条）**，跑 1 个完整实验；**P219 延伸结案**（中文 `[中文]` 无 `<d>` 16/16 逐字命中、`<d>[Chinese]` 16/17、叙述版 babble）。下一轮 R123 具体计划见权威看板 §9.24。

@@ -156,3 +156,8 @@
 - **症状**：人物张嘴有声但 ASR 只听到与提示词无关的幻听词（R117-补 K894 曾判定为「本机无可靠纯生成语义语音通路」）。
 - **真正根因（本轮推翻旧绝对结论）**：提示词用叙述句描述「她说自己刚收到这个杯子」而非 H3 原生 `<d>` 对白标记；`<d>` 内逐字台词才会被模型念出，标记外一律当描述（官方 `VIDEO_PROMPT_WRITING_GUIDE_base_en.md` §4.4）。同 seed 6 两臂对照：`<d>` 臂 ASR 逐字命中目标英文台词（mean −28.5 dB），叙述臂 ASR 幻听（mean −53.9 dB，低 25.4 dB）。
 - **修法**：把台词写成 `(S1) says: <d>[English] ...</d>`，身份/音色/动作全放 `<d>` 外，`</d>` 后不接文字；用三段式字段并显式写 `overall_soundscape` 与 `non_diegetic_music`；台词时长要覆盖说话段，避免模型自行编话填满。**交付前抽 PCM + ASR 逐句比对仍为硬性判据**。
+
+## 2027-01-02 R122 pi-H3 1.5 RTX 3060 2-step 实测补充（K933，异机待复现）
+
+- Zenn 2026-12-09 实测（RTX 3060 12 GB / i5-12600KF / 32 GB RAM，ComfyUI Portable 0.46.0 + ComfyUI-piFlow 1.4.3 + Spark-H3 v0.2.0 SM86/CU130 + `qwen3vl_32b_minimax_h3_nvfp4_awq`）：T2V 5 s 0.97MP 2 步总 **206.14 s**（sampler 157.8 s，含首次 Triton 编译）、I2V 5 s 1:1 **185.79 s**（sampler 144.4 s）、I2V 10 s **359.44 s**（sampler 313.94 s，长度翻倍约 2.17×）；主模型 `minimax_h3_fl2va_pruned_int8_convrot`（~21 GB），**原 GGUF Q3_K_M 主模型不能复用于 pi-H3**（FL2VA-only、无 Ref2VA）；Spark-H3 `install.py` 因嵌入 Python 找不到 `package_manager`，需在目录内设 `sys.path` 用 `runpy` 启动；ComfyUI-piFlow Issue #45「只出噪声」在该环境未复现。
+- 来源：`https://zenn.dev/yashio_3060/articles/bf051e68e2877b?locale=en`（2027-01-02 实读）。印证 K921，异机数据不并入本机能力表。

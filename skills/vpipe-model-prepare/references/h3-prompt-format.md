@@ -158,3 +158,19 @@ Base 模式（T2VA / I2VA / FL2VA / L2VA）则用**三段**：
 - **⇒ 本机 P219 延伸须做 ASR A/B**：`<d>[Chinese] …</d>` vs `[中文] …`（无 `<d>`）vs 叙述版，不得只凭社区结论选一套；中文台词语言标签 `[Chinese]` 与 `[中文]` 的等价性同样待验。
 - **口型绑定与语速（二手待复现）**：`drama-skills` 实测远处小孩喊话 + 近处骑手正脸时 3 次中 2 次口型落到骑手；显式写「The messenger does not speak; his lips remain completely closed.」并交代音色后 3/3 命中。H3 无独立 `speech_rate` 参数，也无可靠「中文每秒几字」公式，台词时长只能靠提示词指导并在生成后 ASR/口型复核。
 - 来源：`https://hellogen.ai/zh-cn/blog/minimax-h3-gibberish-speech-fix`、`https://github.com/GC1368/drama-skills/blob/main/skills/short-drama-video-prompts/references/minimax-h3.md`（2026-12-31 实读）。
+
+## R122 · 2027-01-02 中文对白验收工程闭环与官方语言清单（K930–K932、K934；社区二手待复现）
+
+- **中文生成 + 自动 ASR 质检闭环（K930）**：`https://github.com/Xiafan828/ai-video-pipeline`（RTX 5070 Ti 16 GB / 31 GB RAM，ComfyUI + T8 插件，`minimax_h3_ref2va_pruned_int8_convrot`）确认 `<d>` 标签让 H3 联合生成音画、口型天然对齐；长片分段**禁止「上一段末帧」硬链**（20 段后亮度 147→48、脸型崩坏），须同时约束「上一段末帧 + 原始参考图」；每段生成后 faster-whisper CPU int8 转写并做**拼音级相似度 ≥0.85** 比对（字符级会被繁体/同音错字误判），<0.85 换 seed 重跑，3 次仍失败降级记录；经验语速 10.8 s ≈ 40 汉字；已知限制：唱歌高音区口型松、间奏偶发念水印语音（「字幕by…」）、无独立语速参数。
+- **中文对白 CER 与口型稳定性（K931）**：Atlas Cloud 2026-08-21 五场景实测总体中文对白准确率 ~83%；标准正面叙述 sub-frame <2 帧口型延迟，快语速街谈尾音节截断、多音字/术语 lip-sync 触发不稳、动态范围场景跳切丢环境声。`mendaoai.com` 2026-12-24 汇总 15 道口播题：Pika H3 Flex 9 过/4 部分/2 败 vs H3 10/4/1；日语台词逗号 1→4 个使语速由 9.7 降到 6.4 假名/秒。异机数据，仅作提示词调优线索。
+- **ASR 校验与精确裁切节点（K932）**：RunComfy `comfyui-minimax-h3-audio-T8` 的 `MiniMaxH3SpeechVerifyT8`（扩展更新 2026-12-21，1.3k stars）提供 `verify_mode=off|verify_only|trim_exact_target`，后者仅当完整目标台词按序命中才裁掉 Ref2VA 前导；`language` 11 选含 Chinese，`min_similarity` 默认 0.85（与 K930 的 0.85 阈值形成社区交叉印证）。
+- **官方对白语言与 `<d>` 来源（K934）**：`https://www.minimax.io/news/minimax-h3-open-source` 明确 H3 稳定支持 11 种对白语言（Arabic、Chinese、English、French、German、Italian、Japanese、Korean、Portuguese、Russian、Spanish），输出 4–15 s / 24 fps / 32 kHz stereo；Qwen3-VL-32B tokenizer 中新增 `<d>` 特殊标记。⇒ 中文台词理应走与英文同一套 `<d>` 原生通路，是否必须 `<d>` 由本轮 P219 延伸 ASR A/B 裁决。
+
+## R122 · 2027-01-02 P219 延伸结案：K922 中文写法冲突裁决（K935）
+
+- **三臂同 seed 6 实跑**（864×480/124f/4 步/`autotune:false`/pruned int8_convrot DiT + released VAE，仅改 `text-prompt`）：
+  - A `(S1) says: <d>[Chinese] 我刚收到这个杯子，真的太喜欢了。</d> She takes a slow sip...` → 211 s，mean −26.3 dB，ASR `那我刚收到这个杯子，真的太喜欢了。`（目标 16/17，开头多「那」1 字；`</d>` 后英文动作描述未被念出，再印证 K904）。
+  - B `(S1) says: [中文] 我刚收到这个杯子，真的太喜欢了。 She takes a slow sip...`（**无 `<d>`**）→ 218 s，mean −22.0 dB，**ASR `我刚收到这个杯子，真的太喜欢了。` 逐字命中 16/16（CER 0）**。
+  - C 英文叙述版（无 `<d>`）→ 219 s，mean −42.5 dB，ASR `And she J. Vz because there guess is say she really loves it.`（复现 K894/K902 babble）。
+- **裁决 K922**：中文对白**非必须 `<d>`**，`[中文]` 无 `<d>` 与 `<d>[Chinese]` 均可产出目标语义台词，本 seed 下 HelloGen 的无 `<d>` 写法最干净；**英文叙述版仍必须避免**（即便英文也须 `<d>`，K902）。**局限**：A/B 同时改了 `<d>` 与 `[Chinese]`/`[中文]`，语言标签等价性未隔离；单 seed 不得外推为普适最优（SOP 10.1 / K929），R123 需单变量补测。
+- 证据：`report/snapshots/r122/p219ext-verdict.json`、`deliverables/r122/p219ext-contact-sheet.png`、`logs/r122/p219ext-*.log`。
