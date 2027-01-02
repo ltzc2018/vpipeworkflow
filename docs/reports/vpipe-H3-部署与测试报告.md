@@ -12550,3 +12550,44 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑③（2×2 断言）**：生成器 `<d>` 断言初版语义混乱，改为按臂集合精确断言，确保正交不被模板污染。
 - **坑④（跨实现与单 seed 外推）**：K936 判本机 `<d>` 为 3-token 文本线索，不套用 ComfyUI 151669 结论；A42 逐字命中证明 R122 的「`<d>` 多一字」仅在 seed 6，按条件限定表述（SOP 10.1 / K929）。
 - **结论**：`silent_slot_check` = **NORMAL / SILENT_SLOTS=2**；新增 **K936–K943（8 条）**，跑 1 个完整实验；**P219 延伸② 结案**（`<d>` 单因子致 seed 6 句首「那」、`[Chinese]`≡`[中文]`、seed 42 双 CER 0、`</d>` 后中文描述未念出）。下一轮 R124 具体计划见权威看板 §9.25。
+
+
+### 18.124 2027-01-02 22:47–23:07 —— 主仓破静默 259 文件大提交（CodecOPSD / EverWorld-Omni / int8 VAE / face refine）+ P220 延伸结案（K944–K951）
+
+#### 18.124.1 本轮检索范围与来源清单
+- **主仓（2027-01-02 22:47 实读）**：`https://github.com/tgo-app-dev/vpipe/commits/main.atom`（HEAD `742d7c446d0c353b349bc4e8ded8c846c969d37c`，2027-01-02T10:45:39Z；author 2026-12-31 02:55:06 -0800）、`https://github.com/tgo-app-dev/vpipe/commit/742d7c446d0c353b349bc4e8ded8c846c969d37c.patch`（**259 文件 / 73,149 行**）、`https://github.com/tgo-app-dev/vpipe/releases.atom`（`v0.1.130`）、`https://api.github.com/search/repositories?q=repo:tgo-app-dev/vpipe`（star 325 / fork 34 / `pushed_at 2027-01-02T11:30:23Z` / open_issues 22）、`https://api.github.com/search/issues?q=repo:tgo-app-dev/vpipe+state:open`（22 条，#70 最新 12-27）、`https://raw.githubusercontent.com/tgo-app-dev/vpipe/742d7c44.../docs/MINIMAX-H3.md`（§Fewer reference tokens — CodecOPSD、§Every mode in one DiT — EverWorld-Omni、§Faster — the box's tiers and the fast decoder）；core API `/commits` 与 `/pulls` 60/h 403 限流，改走 Atom + search（再印证 K899/K927/K941）。`silent_slot_check 742d7c44 395c86f5 325 124` = **NORMAL / SILENT_SLOTS=1**。本机 `"$VPIPE" --version` = `0.1 (395c86f*0)`、`libvpipe.0.dylib` = 80,414,400 B。
+- **卫星源与 HF（2027-01-02 实读）**：`https://github.com/leejet/stable-diffusion.cpp/commits/master.atom`（`ec7ae4c1`→`46b35a91`，07:04:34Z）、`https://github.com/ModelTC/LightX2V/commits/main.atom`（`70da275e` 不变）、`https://github.com/ModelTC/LightX2V/pull/1955`（WebFetch 复核仍 open）、`https://github.com/comfyanonymous/ComfyUI/commits/master.atom`（`756a14f7` 不变）、`https://www.modelscope.cn/api/v1/models/lightx2v/Minimax-h3-Turbo/repo/files`（31 files / 75,804,462,395 B，第 44 静默槽）、`https://huggingface.co/api/models/{HikariDawn/CodecOPSD-H3-Ref2VA,EverWorld/EverWorld-Omni-1.0-ComfyUI,Lakonik/pi-H3}` 及 `/tree/main?recursive=true`、`https://huggingface.co/api/models/Comfy-Org/MiniMax-H3-video-vae-int8-convrot`（认证遮罩）。
+- **社区中英双语（2027-01-02 实读）**：`https://github.com/everworld-games/EverWorld-Omni`、`https://comfyui-wiki.com/zh/news/2026-12-26-everworld-omni-comfyui`、`https://comfyui-wiki.com/zh/news/2026-12-02-pi-h3-1-5`、`https://huggingface.co/The-frizzy1/The_frizzy1-Workflows/raw/main/workflows/minimax/pi-h3-12gb/README.md`、`https://sd114.wiki/41665.html`、`https://www.runcomfy.com/zh-CN/comfyui-workflows/pi-h3-1-5-comfyui-workflow`。检索词覆盖 vpipe、MiniMax H3、FL2VA、Ref2VA、TAE-H3、HyperFlow、768p、video_shift、pi-H3、LoRA、DWD、CodecOPSD、EverWorld-Omni、Comfy-Org int8 VAE、face refine。
+
+#### 18.124.2 新增知识（K944–K951）
+- **K944 ★★★**：主仓 `b1b27b5b`→`742d7c44` 259 文件大提交；本机 build 130 读侧 `codec_pruning`/`codecopsd`/`everworld_omni`/`face-track`/`face-stitch`/`shot-detect`/`all_modes_trained` 全 0 命中，`video_vae_dir` 1、`keyframes_with_references` 4、`i8_gemm_tier` 18 ⇒ 新能力未进已装 App（新判据入 `judgment-criteria.md`）。
+- **K945 ★★★**：CodecOPSD V1.5（2,660,835,120 B / 2.48 GiB，rank-128 LoRA 叠 Pika H3 Flex ref2va）；H.264 剪 66–70% 参考 token，新增 `codec_pruning`/`codec_video_drop`/`codec_video_drop_select`/`codec_vlm_drop`/`reference_sizing: codecopsd`，须 `audio: silent`；`exact` 需 libx264（`estimate` Jaccard 0.78–0.93 图 / 0.56–0.83 片），上游 7 golden 逐位复现掩码、M4 Pro 39f 剪枝 42–86 ms/参考；许可 EU/UK/KR/US 禁用。
+- **K946 ★★★**：EverWorld-Omni 1.0（33B 单 DiT 全模式含 Compose2VA，视频 24 fps + 32 kHz 立体声，audio shift 3 / video shift 12 / CFG 1）；Turbo 6 步 sigmas + `diffusion-sampler-select method:dmd`，Base 50 Euler；12 宽 AdaLN 曲线、feature `minimax-h3-everworld-omni/1`；pruned int8_convrot **21,135,268,568 B（19.68 GiB）**；官方 813 例 Overall Base 71.79 / Turbo 70.52 vs H3 Ref2VA 70.43，Turbo 音频 6 指标全胜；地域条款 EU/UK/KR/US 禁用。
+- **K947 ★★★**：Comfy-Org int8 ConvRot 视频 VAE（2.8 GB，144 投影 int8，持留 2.3 GB vs 4.6 GB，与自身 dense 逐位一致、对 released rel-L2 1.0%，挂 `vae-decode.config.video_vae_dir`）；HF API 本轮认证遮罩，体积与存在性按 SOP 14.10 待第二路径复核。
+- **K948 ★★**：`face-track` / `face-stitch` / 逐帧 strength / `er_sde` 入 `diffusion-sampler-select` / `shot-detect` / SAM 3 Neural Engine 分行；`er_sde` 端口语义待新 build 复核，不改 SOP 12.3/13.1 旧结论。
+- **K949 ★★**：sd.cpp `46b35a91` 等 6 提交（CPU/x86 与 GGUF，无 Metal）；LightX2V PR #1955 仍 open（35/35 单测、950PR 1.95–2.56× / −520..−1024 MiB，未跑 E2E）；ComfyUI `756a14f7` 不变；ModelScope Turbo 第 44 静默槽。
+- **K950 ★**：社区 The_frizzy1 pi-H3 12 GB v1.2.0（864×480/124f 2 步热 36.7 s / RAM 21.87 GB）、EverWorld-Omni 中文报道、pi-H3 1.5 提示词敏感度（均二手待复现）。
+- **K951 ★★★**：P220 延伸三臂实跑结案（见 18.124.4）。
+
+#### 18.124.3 与既有结论的印证 / 冲突
+- **印证**：K944 的 `742d7c44` 时序更新 K941 的 `b1b27b5b` 判活快照；K949 印证 K937/K938；K950 印证 K915/K921；K951 印证 K910–K917 并给出 K917 所记 M5 `i8_gemm_tier:token` 在本机 `fast_decoder` 上的首次量化收益与 124f 工作集边界。
+- **冲突 / 口径修订**：K948 的 `er_sde` 纳入 `diffusion-sampler-select` 与 SOP 12.3/13.1 的 σ 网格表述需在 build ≥131 后复核 ⇒ 登记 **P222**，当前不改历史正文；K947 的 HF API 认证遮罩按 SOP 14.10 不判「仓库不存在」。以下 13–17 节历史正文均未改写。
+
+#### 18.124.4 本轮实验（1 个：P220 延伸，3 臂零下载，seed 6）
+- **配置**：`scripts/r124_p220ext_{make_pipelines,run,analyze}.py` 按 SOP 13.7 生成 3 臂 `pipelines/r124-p220ext-{A22-fast-anchor,B22-fast-token,C124-fast-token}.vpipeline` 并断言仅 `vae-decode.i8_gemm`/`i8_gemm_tier`、`generate-video.frames`、`save-video.output_url` 不同；固定 960×544/24fps/4 步/video_shift 12.0+audio_shift 3.0/seed 6/`autotune:false`/`generate-video.i8_gemm:true`/pruned int8_convrot DiT 绝对路径 + `vae-decode.fast_decoder` 绝对路径（model-select iport 1 供 latent 统计）。跑前 `omlx-cli stop` 让位内存，跑完 `omlx-cli start --timeout 180` 恢复并验证 `/v1/models`。
+- **A22 锚点**：`fast_decoder` 22f，**41.7 s / 247,678 B / 22 行 `-map 0:v` framemd5 `acf6fa25…` / audio md5 `2807ef28…`**，与 R120 A-fast **逐位相同**（跨日漂移 = 0，SOP 13.2/13.3）；FAST decoder 持留 **3086 MB**（`GEMMs matmul2d, attention matrix-core flash`）。
+- **B22 量化档**：加 `vae-decode.i8_gemm:true` + `i8_gemm_tier:token`，**40.1 s / 247,716 B / 22 行 framemd5 `a9e6d25b…` / audio md5 同 `2807ef28…`**；日志回显持留 **1552 MB（−49.7%）**、`GEMMs matmul2d + int8 token`；同 latent 直比 SSIM Y **0.997060** / All 0.996500 / PSNR avg **51.485424**（y 51.087225）；3×3 中值后纹理量 f0/f11/f21 3.806004→3.805352 / 3.384162→3.379396 / 3.636236→3.634205（≤0.14%），颗粒量 1.079135→1.094022 / 0.876471→0.882672 / 1.046534→1.047544（≤1.4%），16 px 行周期 0.019157→0.015989 / 0.005125→0.007459 / 0.007457→0.009377（幅值 <0.02，无 tile 接缝级反升）。
+- **C124 长片边界**：同 B22 改 `frames: 124`，**275.0 s（4 m 35 s）/ 1,408,745 B / 124 行 framemd5 `32eb5ca8…` / audio md5 `e4408f71…`**，持留仍 1552 MB，**无 OOM / `Error reported`=0**，H.264 960×544 24 fps + AAC 32 kHz stereo 双轨；B22 vs C124 直比 SSIM Y 0.343253 属不同 rollout（帧数改变 σ 轨迹，SOP 12.3/13.9），仅作对照说明。
+- **印相与证据**：`deliverables/r124/p220ext-contact-sheet.png`（0/11/21 与 0/60/123 帧）目检通过，A22/B22 同主体同场景无接缝，C124 长片动作连贯无伪影；`report/snapshots/r124/p220ext-verdict.json`、`logs/r124/p220ext-*.log`/`*.done`。**未提交任何真人素材**。
+
+#### 18.124.5 对技能包 / 脚本 / 流水线的修改
+- 只追加 `~/.workbuddy/skills/vpipe-model-prepare/references/{ecosystem-tracking,judgment-criteria}.md` 与 `~/.workbuddy/skills/vpipe-reference-to-video/references/troubleshooting.md` 的 R124 小节（K944–K951 + build 读侧判据 + CodecOPSD/EverWorld 准入门槛 + `fast_decoder` 量化档判据）。
+- 新增 `pipelines/r124-p220ext-*.vpipeline`（3 件）、`scripts/r124_p220ext_{make_pipelines,run,analyze}.py`、`logs/r124/*`、`deliverables/r124/p220ext-contact-sheet.png`、`report/snapshots/r124/p220ext-verdict.json`。
+- 更新权威看板顶部 R124 判决行、§0 R124 基线、§4.34（P220 延伸结案、P221/P222 新登记）、§9.26（含 R125 具体学习计划）；追加 `report/vpipe-daily-knowledge.md` R124 节（K944–K951 + 实验 + 踩坑 + 结论）；本小节 18.124。
+
+#### 18.124.6 本轮踩的坑与结论
+- **坑①（GitHub core 60/h 限流）**：`/commits` 与 `/pulls` 403，改走 `commits/main.atom`、`releases.atom`、`search/repositories`、`search/issues` 与 WebFetch 补齐判活与 PR 状态（再印证 K899/K927/K941）。
+- **坑②（HF API 认证遮罩）**：`Comfy-Org/MiniMax-H3-video-vae-int8-convrot` 返回 `Invalid username or password.`，按 SOP 14.10 不判「不存在」，列第二路径复核（K947）。
+- **坑③（内存让位）**：开跑前仅 ~1.1 GB free（oMLX 常驻约 20 GB），先 `omlx-cli stop` 再跑三臂、跑完 `omlx-cli start --timeout 180` 恢复并验证 `/v1/models` 200，全程零 OOM。
+- **坑④（跨帧数比较口径）**：C124 与 B22 帧数不同 ⇒ 不同 rollout，SSIM 0.343253 不得解读为长片画质劣化。
+- **结论**：`silent_slot_check` = **NORMAL / SILENT_SLOTS=1**；新增 **K944–K951（8 条）**，跑 1 个完整实验；**P220 延伸关闭**（`fast_decoder + i8_gemm/token` 持留内存减半、22f SSIM Y 0.997060、124f @960×544 275.0 s 无 OOM）；新登记 **P221（build ≥131 待验新能力）/ P222（`er_sde` 端口语义复核）**。下一轮 R125 具体计划见权威看板 §9.26。
