@@ -1,9 +1,9 @@
 {
   "signature": "742d7c44|395c86f5|325",
-  "silent_slots": 1,
+  "silent_slots": 2,
   "threshold": 3,
   "mode": "NORMAL",
   "first_seen": "2027-01-02 22:48",
-  "last_seen": "2027-01-02 22:48",
-  "last_round": "124"
+  "last_seen": "2027-01-02 23:01",
+  "last_round": "125"
 }

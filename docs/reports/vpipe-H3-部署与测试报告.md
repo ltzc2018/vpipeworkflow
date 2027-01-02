@@ -12591,3 +12591,45 @@ GitHub REST（vpipe repo/commits/releases、sd.cpp commits×10 + open PR、Comfy
 - **坑③（内存让位）**：开跑前仅 ~1.1 GB free（oMLX 常驻约 20 GB），先 `omlx-cli stop` 再跑三臂、跑完 `omlx-cli start --timeout 180` 恢复并验证 `/v1/models` 200，全程零 OOM。
 - **坑④（跨帧数比较口径）**：C124 与 B22 帧数不同 ⇒ 不同 rollout，SSIM 0.343253 不得解读为长片画质劣化。
 - **结论**：`silent_slot_check` = **NORMAL / SILENT_SLOTS=1**；新增 **K944–K951（8 条）**，跑 1 个完整实验；**P220 延伸关闭**（`fast_decoder + i8_gemm/token` 持留内存减半、22f SSIM Y 0.997060、124f @960×544 275.0 s 无 OOM）；新登记 **P221（build ≥131 待验新能力）/ P222（`er_sde` 端口语义复核）**。下一轮 R125 具体计划见权威看板 §9.26。
+
+
+### 18.125 2027-01-02 23:00–23:12 —— 主仓第 2 同签名槽 + K947 第二路径结案 + P218 延伸 2-step DWD 结案（K952–K960）
+
+#### 18.125.1 本轮检索范围与来源清单
+- **主仓（2027-01-02 23:00 实读）**：`https://github.com/tgo-app-dev/vpipe/commits/main.atom`（HEAD `742d7c446d0c353b349bc4e8ded8c846c969d37c`，2027-01-02T10:45:39Z）、`https://github.com/tgo-app-dev/vpipe/releases.atom`（`v0.1.130`）、`https://github.com/tgo-app-dev/vpipe` HTML（`stargazerCount=325`）、`https://api.github.com/search/issues?q=repo:tgo-app-dev/vpipe+is:pr+is:open`（0）与 `is:issue+is:open`（22）、`https://github.com/tgo-app-dev/valtz` HTML（star 153）。core API `/repos/...` 与 `/commits` 60/h 403 限流（23:19:03 重置），改走 Atom/search/HTML 补齐（K899/K927/K941）。`"$VPIPE" --list-models`（222 条含 8 条 `Lakonik/pi-H3-*`）与 `libvpipe.0.dylib` strings 实读。`silent_slot_check 742d7c44 395c86f5 325 125` = **NORMAL / SILENT_SLOTS=2**。
+- **卫星源与 HF/ModelScope（2027-01-02 实读）**：`https://github.com/leejet/stable-diffusion.cpp/commits/master.atom`（`46b35a91` 不变）+ `https://github.com/leejet/stable-diffusion.cpp/pull/2808`（WebFetch）、`https://github.com/ModelTC/LightX2V/commits/main.atom`（`70da275e` 不变）+ `search/issues is:pr is:open`（#1955 仍 open，#1956–#1960 非 H3）、`https://github.com/comfyanonymous/ComfyUI/commits/master.atom`（`756a14f7`）、`https://github.com/zechengtang/spark-h3/blob/HEAD/README.zh-CN.md`（v0.2.2）、`https://huggingface.co/api/models?search=MiniMax-H3&sort=lastModified`、`https://huggingface.co/api/models/{k3scat/Lite-Encoder-2B-for-MiniMax-H3,metalteca-tech/vdn-minimax-h3-edge,Lakonik/pi-H3}` + 两模型页 WebFetch、`https://huggingface.co/api/models/Comfy-Org/MiniMax-H3/tree/main/vae`、`https://huggingface.co/Lakonik/pi-H3/raw/main/pi_h3_1_5_2step_dwd_adapter/config.json`、`https://www.runcomfy.com/comfyui-workflows/model-files/minimax_h3_video_vae_int8_convrot.safetensors`、`https://modelscope.cn/api/v1/models/lightx2v/Minimax-h3-Turbo/repo/files` + `https://www.modelscope.cn/models/Lakonik/pi-H3/resolve/master/pi_h3_1_5_2step_dwd_adapter/diffusion_pytorch_model.safetensors`。
+- **社区中英双语（2027-01-02 实读）**：`https://www.jxxy.net/ai/articles/minimax-h3-two-step-comfyui-speed-test`（觉醒学院，2026-12-29 更新）、`https://github.com/HG-ha/MTools/blob/main/docs/releases/v0.2.18.md`、`https://comfyui-wiki.com/news/2026-11-21-pi-h3`、`https://www.modelscope.cn/models/Lakonik/pi-H3`、`https://www.minimax.io/blog/minimax-h3`。检索词中英双语覆盖 vpipe、MiniMax H3、FL2VA、Ref2VA、TAE-H3、HyperFlow、768p、video_shift、pi-H3、LoRA、DWD、2-step、CodecOPSD、EverWorld-Omni、Spark-H3、Lite-Encoder、sd.cpp、ComfyUI。
+
+#### 18.125.2 新增知识（K952–K960）
+- **K952 ★★★**：P218 延伸结案——2-step DWD 本机 23.3 s vs 4-step DWD 锚点 38.4 s（−15.1 s / −39.3%），DWD 像素头 0.6 s / 8 layers / 5376-wide / 1123 MB held，B 臂与 R116 A-dwd framemd5 + audio md5 逐位相同（漂移 = 0）；A vs B SSIM Y 0.439417 / PSNR avg 17.791473 属不同 σ 轨迹，不作画质排序；mean HSV S 与 clip_frac_ge250 量化核查见 18.125.4。
+- **K953 ★★★**：K947 第二路径复核结案并修正件路径——int8 ConvRot 视频 VAE 正确落点 = `Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_int8_convrot.safetensors`（2,811,065,184 B，SHA256 `52a2c8c7…5c8e60c0e`，RunComfy 2026-12-23 校验）；R124 独立仓名为路径误写，仍须 build ≥131。
+- **K954 ★★**：sd.cpp PR #2808（open，01-02T13:48:14Z）新增 H3-Image honest-mask editing 与 REGEN 2K detailing 两条 DGL 模板；CodeRabbit 风险 3/5；无 Metal 路径。
+- **K955 ★★**：Spark-H3 v0.2.2（01-01）新增 `independent-max` 布局与 `sep-video` 稀疏范围、`spark-h3-kitchen 0.2.45`；1344×768/14.4 s Fidelity 2.19× / Speed 3.12×；Spark-Attn 已正式集成 ComfyUI 0.48.0（Model Sparse Attention `method=spark-attn`）；仅 NVIDIA CUDA，无 Metal。
+- **K956 ★★**：HF 01-02 新件 `k3scat/Lite-Encoder-2B-for-MiniMax-H3`（3.2 GB int8 替代 32B 27.1 GB、需 ComfyUI 节点、提示词遵循率基本持平、32B 专属 embedding 失效）与 `metalteca-tech/vdn-minimax-h3-edge`（FreeVideo FP8 22.9 GB/21.4 GiB，仅 NVIDIA/CUDA）；均异机待复现、非 build 130 读侧。
+- **K957 ★**：觉醒学院 2026-12-29 ComfyUI 实测称 2-step DWD 有颜色过饱和/烧蚀感、4 步更稳；本机 2-step vs 4-step DWD 未复现，跨实现不外推。
+- **K958 ★★**：主仓第 2 同签名槽（NORMAL / SILENT_SLOTS=2）+ 卫星源/HF/ModelScope 复核（ModelScope Turbo 第 45 静默槽）。
+- **K959 ★**：MTools v0.2.18 修复 sd.cpp/GGUF 侧 `audio_vae` 字母序误绑视觉 VAE 与 H3-Image 组件配对。
+- **K960 ★★★**：build 130 dylib 内置 1.0/1.5 pi-Flow 2-step 网格 ⇒ 无需 ComfyUI `max_raw_t`/`final_step_size_scale` 键，只需 `steps=2` + 全精度适配器绝对路径。
+
+#### 18.125.3 与既有结论的印证 / 冲突
+- **印证**：K952 印证 K879–K881/K915/K921/K960（2/4 步 DWD 网格与绝对路径选型）；B 臂跨日逐位锚点印证 SOP 13.2/13.3；K958 印证 K899/K927/K941；K957 与 K952 互补（跨实现色彩结论互不推翻）。
+- **冲突 / 口径修订**：**K953 修正 K947 的件路径表述**（由「HF API 认证遮罩、体积待第二路径复核」改为「正确件位于 `Comfy-Org/MiniMax-H3/vae/`，2,811,065,184 B / SHA256 已双源确认；独立仓名系路径误写」）；K960 澄清 K915 社区 `max_raw_t`/`final_step_size_scale` 属 ComfyUI pi-Flow 调度器参数、非 build 130 配置键。**13–17 节历史正文未改写**。
+
+#### 18.125.4 本轮实验（1 个：P218 延伸，2 臂，seed 6）
+- **配置**：`scripts/r125_p218ext_{fetch,make_pipelines,run,analyze}.*` + `pipelines/r125-p218ext-{A-2step-dwd,B-4step-dwd}.vpipeline`（SOP 13.7 断言仅 `lora`、`generate-video.steps`、`save-video.output_url` 不同）；固定 960×544/22f/24fps/seed 6/video_shift 12.0+audio_shift 3.0/`autotune:false`/`i8_gemm:true`/pruned int8_convrot DiT 绝对路径。下载全精度 2-step DWD 件 3,806,541,560 B（456 张量全 F16 / 105 `dwd_pixel_refiner.*` / 0 量化标尺，53 s @ 68.1 MB/s；磁盘 46→42 GiB）。跑前 `omlx-cli stop`、跑完 `omlx-cli start --timeout 180` 恢复。
+- **A-2step-dwd**：**23.3 s / 244,336 B / 22 行 `-map 0:v` framemd5 `dade305f…` / audio md5 `dbad7082…`**；`VaeDecodeStage('vae-decode'): DWD pixel head from '...' in 0.6 s -- 8 layers over 5376-wide features, 1123 MB held; GEMMs matmul2d, attention matrix-core flash`；`Error reported`=0、无 OOM。
+- **B-4step-dwd（R116 锚点）**：**38.4 s / 245,762 B / 22 行 framemd5 `ce6ec717…` / audio md5 `568440fe…`**；与 R116 A-dwd **framemd5 + audio md5 逐位相同**（跨日漂移 = 0）。墙钟 **−15.1 s / −39.3%**。
+- **直比与色彩核查**：A vs B SSIM Y **0.439417** / All 0.565300 / PSNR avg **17.791473**（不同 σ 轨迹，仅作对照，SOP 12.3/13.9）；f0/f11/f21 mean HSV S A 0.678514/0.639505/0.615863 vs B 0.720505/0.672749/0.661679，`clip_frac_ge250` 两臂均 0，mean_luma A 29.7331/39.1368/44.3898 vs B 26.2873/35.9698/38.6316，纹理/颗粒双口径见 verdict JSON ⇒ 本机未复现 K957 社区「2-step DWD 过饱和/烧蚀」。
+- **印相与证据**：`deliverables/r125/p218ext-contact-sheet.png`（0/11/21 帧×2 臂）目检同场景动作连贯、无过烧/接缝伪影，合成武馆场景；`report/snapshots/r125/p218ext-verdict.json`、`logs/r125/p218ext-*.log`/`*.done`。**未提交任何真人素材**。
+
+#### 18.125.5 对技能包 / 脚本 / 流水线的修改
+- 只追加 `~/.workbuddy/skills/vpipe-model-prepare/references/{ecosystem-tracking,judgment-criteria,h3-ecosystem-map}.md` 的 R125 小节（K952–K960、2-step DWD 准入/判据、K947 第二路径复核纪律、色彩过烧六项口径）。
+- 新增 `pipelines/r125-p218ext-*.vpipeline`（2 件）、`scripts/r125_p218ext_{fetch,make_pipelines,run,analyze}.*`、`logs/r125/*`、`deliverables/r125/p218ext-{A-2step-dwd.mp4,B-4step-dwd.mp4,contact-sheet.png}`、`report/snapshots/r125/p218ext-verdict.json`。
+- 更新权威看板顶部 R125 判决行、§0 R125 基线、§4.35、§9.27（含 R126 具体学习计划）；追加 `report/vpipe-daily-knowledge.md` R125 节（K952–K960 + 实验 + 踩坑 + 结论）；本小节 18.125。
+
+#### 18.125.6 本轮踩的坑与结论
+- **坑①（macOS 无 `setsid`）**：SOP 后台模板 `setsid` 在本机报 `command not found`（exit 127）；改用 Bash 后台任务模式直接跑 runner 脚本（`.done` 幂等保留），两臂 62 s 完成。
+- **坑②（GitHub core 60/h 限流）**：23:00 `api.github.com/repos/...` 与 `/commits` 403（23:19:03 重置），改 Atom + search + HTML 补齐三元组与 PR 状态（再印证 K899/K927/K941）。
+- **坑③（HF 独立仓路径误写）**：R124 K947 独立仓 `Comfy-Org/MiniMax-H3-video-vae-int8-convrot` 404/认证遮罩实为路径误写；查主仓 `Comfy-Org/MiniMax-H3/tree/main/vae` + RunComfy SHA256 交叉验才结案（K953），固化「认证遮罩先查同组织主仓子目录」。
+- **坑④（内存让位）**：跑前停 oMLX 让位约 20 GB、跑完恢复，全程零 OOM（K918/K926/K951）。
+- **结论**：`silent_slot_check` = **NORMAL / SILENT_SLOTS=2**；新增 **K952–K960（9 条）**，跑 1 个完整实验；**P218 延伸关闭**（2-step DWD 23.3 s、较 4-step −39.3%、跨日锚点漂移 = 0、无过烧）；**K953 修正 K947 件路径**。下一轮 R126 具体计划见权威看板 §9.27。
