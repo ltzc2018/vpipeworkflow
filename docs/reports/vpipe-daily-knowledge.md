@@ -7026,3 +7026,47 @@ P197 从「★★ 待验两轮」变成「**四路证据零下载结案**」：`
 ### 四、结论（R122）
 
 本轮 = **「主仓破 4 连静默（star 325 / fork 34，NORMAL）+ P219 延伸结案」**槽：新增 **K927–K935（9 条）**，跑 1 个完整实验（中文对白三臂 ASR）。**K922 冲突裁决**：中文对白 `[中文]` 无 `<d>` 逐字命中（16/16）、`<d>[Chinese]` 命中但开头多「那」1 字，叙述版复现 babble；中文非必须 `<d>`，语言标签等价性留 R123 单变量补测。下一轮 R123 具体计划见权威看板 §9.24。
+
+
+## R123 · 2027-01-02 13:23–13:47（03:00 补偿槽 · 手动触发；主仓第 2 同签名槽，P219 延伸② 结案，K936–K943）
+
+> **本轮性质**：主仓第 **2** 同签名槽（HEAD `b1b27b5b` / release `v0.1.130`(tag `395c86f5`) / star 325 / fork 34 / issue 22 / PR 0 / `pushed_at 2026-12-24T18:21:45Z` 全持平），`silent_slot_check b1b27b5b 395c86f5 325 123` = **NORMAL / SILENT_SLOTS=2**；卫星侧 sd.cpp PR #2804 由 open 转 MERGED、LightX2V PR #1955 量化、Sogni ForecastCache 托管落地、vLLM-Omni 双 DiT 强制不降级。核心：**`<d>` 特殊 token 跨实现机制级实 read（K936）+ P219 延伸② 2×2 单变量隔离 + 双 seed 稳健性结案（K943）**。磁盘 47 GiB（零下载）。**未提交任何真人素材**。
+
+### 一、新增知识（K936–K943）
+
+| 编号 | ★ | 结论 | 来源 / 日期 | 印证 / 冲突 |
+|---|---|---|---|---|
+| **K936** | ★★★ | **MiniMax 官方 7 个对白特殊 token 与本机 vpipe build 130 的读侧落差**：ComfyICU `M3H3OfficialDialogueTokenizer_leoleexh` 与 Rust `oxinfer::minimax_h3::video::EXTRA_TOKENS` 一致给出 Qwen3-VL-32B 词表追加 7 项：`<d>`=**151669**、`</d>`=**151670**、`<|cutoff|>`=151671、`<|lyrics_start|>`=151672、`<|lyrics_end|>`=151673、`<|caption_start|>`=151674、`<|caption_end|>`=151675；release `tokenizer.json` 与 GGUF 不含它们，缺时 `<d>`/`</d>` 各切 3 个普通 token，ComfyUI 侧退化为惰性文本。本机 build 130 实 read：`text_encoder/tokenizer.json` 7,032,403 B / `added_tokens` 26 条 / 最大 ID 151668 `</think>`，`model.vocab` 151643 条无 `<d>`，7 项仅列 `tokenizer_config.json.additional_special_tokens`（11,003 B，FL2VA/Ref2VA 逐字节同）；`libvpipe.0.dylib` 无 151669/151670 硬编码；上游 `docs/MINIMAX-H3.md` @ `b1b27b5b` 无 `<d>` 章节。⇒ **本机 `<d>` 是普通文本 3-token 提示线索，非 ComfyUI 原生 151669 单 token**，与 K935「`[中文]` 无 `<d>` 逐字命中」机制自洽；跨实现结论不得互套。官方 `VIDEO_PROMPT_WRITING_GUIDE_base_en.md` §4.4/§4.6 要求 `<d>` 内只放语言标签+逐字台词、说话人属性全在 `<d>` 外、`overall_soundscape` 不重复对白；另 `<scenetrans>`/`<cutoff>` 本机 `additional_special_tokens` 亦无，按普通文本切分（待验） | ComfyICU、docs.rs oxinfer、Smite79 HF commit、Nereo、HF 官方指南 + 本机 tokenizer.json / tokenizer_config.json / dylib / 上游 docs（2027-01-02 实读） | 机制级解释 K904/K922/K935；无数值冲突；读侧判据固化于 `judgment-criteria.md` |
+| **K937** | ★★★ | **sd.cpp PR #2804 由 open 转 MERGED（R122 K928 状态变化）**：`closed` / `merged_at 2027-01-02T05:19:18Z`，合并提交 `ec7ae4c1cd891f5a7e86b104f325faac8c5cb0f4`（`perf: accelerate projections, attention and VAE decoding on CUDA, HIP and Vulkan`），含 SOL VAE HIP INT8 FFN、CUDA/HIP/Vulkan 投影与 GEGLU/RMSNorm 融合、direct 3D conv 视频 VAE 解码、Wave64 SageAttention2、CM2 Flash Attention、Qwen Image 2.1 INT8。**仅 CUDA/HIP/Vulkan 后端，无 Apple Metal 路径** ⇒ 不直接影响 vpipe build 130 / `locmodel-h3-video` Metal GGUF 路线 | `https://api.github.com/repos/leejet/stable-diffusion.cpp/pulls/2804`（2027-01-02 实读） | 时序更新 K928；无本机冲突 |
+| **K938** | ★★ | **LightX2V PR #1955 量化（仍 open，异机待复现）**：01-01 16:44Z，head `ff09852` / base `70da275e` 不变，Ascend 910PR/950PR persistent 2-pass row-tiled Triton `fused_adaln`（D=5376，35/35 单测通过）：950PR L=16k–32k **1.95–2.56×**、峰值分配 −520..−1024 MiB；910B4 1.18–1.38×，短 L=4096 反慢 0.85–0.98×；残差 `torch.equal` bit-exact，CUDA 零回归；**未跑 H3 全片 E2E**。01-02 另开 #1956/#1957（非 H3） | `https://github.com/ModelTC/LightX2V/pull/1955`（2027-01-02 实读） | 更新 K928；异机不并入本机能力表 |
+| **K939** | ★★ | **Sogni ForecastCache 托管默认上线**：Create v1.92.1 标准 MiniMax H3 最快 **−50% 耗时 / −25% 成本**，Video Control −40%，同全质量模型、默认开启且兼容 LoRA，可选 Conservative/Off；2K 两段仅首段省钱故收益更小。属 K771/K847 的托管落地 | `https://www.sogni.ai/changelog/2027-01-01-create-standard-minimax-h3-videos-now-finish-up-to-50-faster-and-cost-up-to-25-less`（2027-01-02 实读） | 印证 K771/K847；无本机量化证据 |
+| **K940** | ★ | **Nereo 乱码语音三类失败与 3 段式模板（二手待复现）**：区分音频乱码 / 口型不同步 / 循环伪影三类独立故障；4 个紧凑模板（`integrated_multimodal_description` / `overall_soundscape` / `non_diegetic_music: N/A`，`<d>` 内仅放逐字台词、单人单语单动作，静音镜明写嘴唇闭合）；6 条修法含换 seed、拆长对白、时长严格匹配；连续 3 次严谨尝试失败即停手转后期配音 | `https://www.nereo.io/zh/blog/minimax-h3-gibberish-fix`（2026-12-24，2027-01-02 实读） | 与 K894/K902/K904 一致；无冲突 |
+| **K941** | ★★ | **主仓第 2 同签名静默槽**：`silent_slot_check b1b27b5b 395c86f5 325 123` = **NORMAL / SILENT_SLOTS=2**；HEAD/release/star 325/fork 34/issue 22/PR 0/`pushed_at` 全持平。core API 60/h 限流 13:30:42 重置，重置前 `search/repositories` + `search/issues` + `commits/main.atom` + `releases.atom` 完整补齐；HF 01-02 顶新仍 `HardGravy2/...6_Step_Turbo_Merge`(02:11Z)，ModelScope Turbo 31 files / 75,804,462,395 B（第 43 静默槽） | GitHub REST/Atom/search + HF/ModelScope API（2027-01-02 实读） | 再印证 K899/K927；无量化冲突 |
+| **K942** | ★ | **vLLM-Omni 双 DiT 与 ROCm 约束（异机待复现）**：#5720 起单服务默认同时加载 FL2VA+Ref2VA 两个 52 层 66.3 GB DiT、共享 Qwen3-VL 第 50 层 51.5 GB 编码器与视频/音频 VAE；ROCm 4×MI355X `--enforce-eager` 勿加（regional compile 约 +9.5%，首请求需预热），`--cfg-parallel-size` **必须为 1**（H3 CFG-distilled），VAE 仅原生 tile 模式 | `https://recipes.vllm.com.cn/MiniMaxAI/MiniMax-H3`（2027-01-02 实读） | 异机待复现；无冲突 |
+| **K943** | ★★★ | **P219 延伸② 结案：2×2 单变量隔离 + 双 seed 稳健性，句首「那」由 `<d>` 单因子造成**。零下载 5 新臂 + R122 两锚点，固定 864×480/124f/24fps/4 步/video_shift 12.0+audio_shift 3.0/`autotune:false`/`i8_gemm:true`/pruned int8_convrot DiT 绝对路径 + released VAE，仅改 `text-prompt.config.text`、`seed`、`output_url`。seed 6 正交：**A6 `<d>[Chinese]</d>` 与 B6 `<d>[中文]</d>` ASR 同为 `那我刚收到这个杯子，真的太喜欢了。`（16/17，CER 0.0625）**；**C6 `[Chinese]` 与 D6 `[中文]`（无 `<d>`）同为 `我刚收到这个杯子，真的太喜欢了。`（16/16，CER 0）** ⇒ `<d>` 包裹是句首增「那」的唯一主效应，`[Chinese]`≡`[中文]` 语言标签无影响。seed 42 复跑 A42 `<d>[Chinese]</d>` 与 D42 `[中文]` **均逐字命中（CER 0）** ⇒ `<d>` 致「那」非必然（SOP 10.1 / K929 单 seed 风险量化确认）。E6 `<d>[Chinese] …</d> 她把杯子轻轻放下。` ASR 仅 `那我刚收到这个杯子，真的太喜欢了。`，`</d>` 后中文动作**未被念出**（再印证 K904）。七臂 124 帧 framemd5、`Error reported`=0、墙钟 209–218 s，`A6 vs A42` SSIM Y 0.357327 / `D6 vs D42` 0.365601（不同 seed=不同 σ 轨迹，仅作对照，SOP 12.3/13.9）。**裁决 K922 补题**：中文对白推荐无 `<d>` 的 `[中文]`/`[Chinese]`（seed 6/42 CER 均 0）；带 `<d>` 时本机是 3-token 文本线索，须 ASR 复核句首增字，不得把 R122 单 seed 差异写成 `<d>` 必然劣化 | 本机 5 新臂 + 2 锚点实跑 + PCM/AudioTranscribe ASR + 印相（2027-01-02），`report/snapshots/r123/p219ext2-verdict.json`、`deliverables/r123/p219ext2-contact-sheet.png`、`logs/r123/p219ext2-*.log`、`pipelines/r123-p219ext2-*.vpipeline` | **结案 P219 延伸②**，补齐 R122 变量耦合缺口；印证 K902/K904/K935/K936；无量化冲突 |
+
+### 二、实验：P219 延伸②（中文对白 2×2 单变量隔离 + 双 seed，5 新臂 + 2 锚点，零下载）
+
+| 臂 | seed / 写法 | 墙钟 / 字节 | audio md5 / 音量 | ASR 与 CER（含增字） |
+|---|---|---|---|---|
+| A6（R122 锚点） | 6 `<d>[Chinese] …</d>` | 210 s / 1,426,992 B | `c0eb13f4…` / −26.3 dB | `那我刚收到这个杯子，真的太喜欢了。`（16/17，0.0625） |
+| B6 | 6 `<d>[中文] …</d>` | 211 s / 1,432,320 B | `16498d70…` / −28.6 dB | `那我刚收到这个杯子，真的太喜欢了。`（16/17，0.0625） |
+| C6 | 6 `[Chinese] …`（无 `<d>`） | 218 s / 1,422,318 B | `797cb63d…` / −21.9 dB | **`我刚收到这个杯子，真的太喜欢了。`（16/16，0）** |
+| D6（R122 锚点） | 6 `[中文] …`（无 `<d>`） | 219 s / 1,429,330 B | `8958d878…` / −22.0 dB | **`我刚收到这个杯子，真的太喜欢了。`（16/16，0）** |
+| E6 | 6 `<d>[Chinese] …</d> 她把杯子轻轻放下。` | 218 s / 1,436,096 B | `1327cd5a…` / −25.4 dB | `那我刚收到这个杯子，真的太喜欢了。`（16/17；中文描述未念出） |
+| A42 | 42 `<d>[Chinese] …</d>` | 209 s / 1,443,041 B | `a03c5b48…` / −24.6 dB | **`我刚收到这个杯子，真的太喜欢了。`（16/16，0）** |
+| D42 | 42 `[中文] …`（无 `<d>`） | 218 s / 1,436,582 B | `2e0c7963…` / −23.5 dB | **`我刚收到这个杯子，真的太喜欢了。`（16/16，0）** |
+
+- **直比 SSIM/PSNR（仅作对照，不同提示词/seed = 不同 σ 轨迹，SOP 12.3/13.9）**：A6/C6 0.703271/23.413533、A6/B6 0.774551/25.906118、D6/B6 0.836482/27.778221、A6/E6 0.581525/19.633863、A6/A42 0.357327/15.428860、D6/D42 0.365601/15.114443。
+- **证据**：`report/snapshots/r123/p219ext2-verdict.json`（含全臂 ASR/CER/framemd5/audio_md5/音量/墙钟）、`deliverables/r123/p219ext2-contact-sheet.png`（0/60/123 帧，seed 6 五臂同主体同场景、seed 42 两臂独立轨迹，动作连贯无伪影）、`logs/r123/p219ext2-*.log`/`*.done`、`pipelines/r123-p219ext2-*.vpipeline`、`scripts/r123_p219ext2_{make_pipelines,run,analyze}.py`。**未提交任何真人素材**。
+
+### 三、踩坑
+
+- **坑①（GitHub core 60/h 限流）**：13:30:42 前 `api.github.com/repos/...` 全部 403 且错误 JSON 被当 list 解析报 `TypeError: string indices must be integers`；改用 `search/repositories`、`search/issues`、`commits/*.atom`、`releases.atom` 与 WebFetch，重置后复核核心 API（再印证 K899/K927）。
+- **坑②（墙钟正则）**：vpipe 日志为 `ran for 3 m 29 s`，初版 `([\d.]+) s` 不匹配；改为 `ran for (?:(\d+) m )?([\d.]+) s` 并保留 `wall_text`。
+- **坑③（`<d>` 断言语义）**：生成器初版 `"<d>" in prompt == ("<d>" in (...) and arm in (...))` 语义混乱；改为按臂集合精确断言 `("<d>" in prompt) == (arm in (...))`，确保 2×2 正交不被流水线模板污染。
+- **坑④（单 seed 与实现外推）**：K936 证明本机 `<d>` 非 151669 单 token，不可把 ComfyUI 侧「缺 token 退化」直接套到 vpipe；A42 逐字命中亦证 R122 的「`<d>` 多一字」只在 seed 6 出现，不得外推为普适规律（SOP 10.1 / K929）。
+
+### 四、结论（R123）
+
+本轮 = **「主仓第 2 同签名静默（NORMAL / SILENT_SLOTS=2）+ `<d>` 机制级实 read + P219 延伸② 结案」**槽：新增 **K936–K943（8 条）**，跑 1 个完整实验（5 新臂 + 2 锚点 ASR）。**P219 延伸② 关闭**：seed 6 下句首「那」由 `<d>` 单因子造成、`[Chinese]`≡`[中文]`，无 `<d>` 两臂 CER 0；seed 42 `<d>` 亦 CER 0；`</d>` 后中文描述未念出。下一轮 R124 具体计划见权威看板 §9.25。
